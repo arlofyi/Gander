@@ -13,6 +13,7 @@ pub mod clipboard;
 mod com;
 #[cfg(windows)]
 pub mod config_store;
+#[cfg(windows)]
 pub mod dpapi;
 #[cfg(windows)]
 pub mod input;

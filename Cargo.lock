@@ -1708,14 +1708,17 @@ name = "gander-win"
 version = "0.1.1"
 dependencies = [
  "gander-core",
+ "libc",
  "proptest",
  "redb",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "time",
  "windows 0.62.2",
  "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]
@@ -4480,6 +4483,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -5711,6 +5715,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

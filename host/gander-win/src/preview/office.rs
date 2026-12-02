@@ -234,6 +234,22 @@ impl Probe for SystemProbe {
     }
 }
 
+#[cfg(not(windows))]
+mod registry {
+    //! No registry off Windows: every lookup misses (LibreOffice is found on `PATH`).
+    #[derive(Clone, Copy)]
+    pub enum Hive {
+        Classes,
+        LocalMachine,
+    }
+    pub const VIEW_32: u32 = 0;
+    pub const VIEW_64: u32 = 0;
+    pub fn default_value(_hive: Hive, _subkey: &str, _view: u32) -> Option<String> {
+        None
+    }
+}
+
+#[cfg(windows)]
 mod registry {
     use std::ptr;
 
