@@ -175,7 +175,7 @@ fn sniff_utf16_without_bom(sample: &[u8]) -> Option<Encoding> {
     }
     let units = even_len / 2;
     let (mut zero_even, mut zero_odd) = (0usize, 0usize);
-    for pair in sample[..even_len].chunks_exact(2) {
+    for pair in sample[..even_len].as_chunks::<2>().0 {
         zero_even += usize::from(pair[0] == 0);
         zero_odd += usize::from(pair[1] == 0);
     }
@@ -210,7 +210,7 @@ fn mostly_control(sample: &[u8]) -> bool {
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
-    let units = bytes.chunks_exact(2).map(|p| {
+    let units = bytes.as_chunks::<2>().0.iter().map(|p| {
         if little_endian {
             u16::from_le_bytes([p[0], p[1]])
         } else {
