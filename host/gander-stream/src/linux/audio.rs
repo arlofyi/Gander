@@ -319,8 +319,10 @@ fn run(root: u32, ctl: Arc<AudioControl>, tx: mpsc::Sender<AudioPacket>, mut fra
                     rest.extend_from_slice(&bytes);
                     let whole = rest.len() / (2 * CHANNELS) * (2 * CHANNELS);
                     let pcm: Vec<f32> = rest[..whole]
-                        .chunks_exact(2)
-                        .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0)
                         .collect();
                     rest.drain(..whole);
                     let frames = (pcm.len() / CHANNELS) as u64;
