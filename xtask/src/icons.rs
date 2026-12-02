@@ -136,7 +136,7 @@ fn decode_ico_sizes(ico: &[u8]) -> Option<Vec<u32>> {
 /// Alpha-composites straight RGBA `src` over an opaque `background` colour, returning RGBA.
 fn over(background: [u8; 3], src: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(src.len());
-    for p in src.chunks_exact(4) {
+    for p in src.as_chunks::<4>().0 {
         let a = u32::from(p[3]);
         for c in 0..3 {
             let v = (u32::from(p[c]) * a + u32::from(background[c]) * (255 - a) + 127) / 255;
@@ -238,6 +238,28 @@ fn tray_sheet(root: &Path) -> Result<Output> {
 }
 
 /// Every generated file, in a stable order.
+/// The hicolor theme sizes `cargo xtask install-linux` installs the app icon at.
+pub const HICOLOR_SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
+
+/// The app icon as PNGs for the freedesktop hicolor theme: `(edge, PNG bytes)` for every
+/// [`HICOLOR_SIZES`] entry, the small-size drawing up to 32 px like the Windows icon. Rendered at
+/// install time, so nothing new is committed.
+pub fn hicolor_pngs(root: &Path) -> Result<Vec<(u32, Vec<u8>)>> {
+    let app = read_svg(root, "brand/gander-app-icon.svg")?;
+    let app_small = read_svg(root, "brand/gander-app-icon-small.svg")?;
+    HICOLOR_SIZES
+        .iter()
+        .map(|&size| {
+            let tree = if size <= SMALL_UP_TO {
+                &app_small
+            } else {
+                &app
+            };
+            Ok((size, png_of(tree, size)?))
+        })
+        .collect()
+}
+
 pub fn outputs(root: &Path) -> Result<Vec<Output>> {
     let mut out = Vec::new();
 

@@ -2,7 +2,7 @@
 //! Repository automation for Gander, run as `cargo xtask <task>` (see `.cargo/config.toml`).
 //!
 //! Plain Rust on purpose: the same tasks run on Windows (developer machines, CI) and Linux
-//! (Android CI) with no shell-script dependency.
+//! (the Linux host, Android CI) with no shell-script dependency.
 
 mod docs;
 mod e2e;
@@ -13,6 +13,7 @@ mod host;
 mod icons;
 mod installer;
 mod jsonschema;
+mod linux_install;
 mod mockups;
 mod notices;
 mod preflight;
@@ -70,6 +71,13 @@ Tasks:
                                     Android one from `./gradlew cyclonedxSbom`
   docs-check [--root <dir>]         check that every relative link, image and #anchor in the Markdown
                                     files resolves (case-sensitively); exit 1 and list the broken ones
+  install-linux [--release] [--prefix <dir>] [--no-build] [--no-autostart]
+                                    Linux, per user, no root: build the release host and worker (--locked),
+                                    install them in <prefix>/lib/gander (default ~/.local), the launcher
+                                    <prefix>/bin/gander, the menu entry and icons under <prefix>/share, and
+                                    the sign-in entry through `gander-host --autostart on`; idempotent
+  uninstall-linux [--prefix <dir>]  turn the sign-in entry off and remove exactly what install-linux wrote
+                                    (configuration and data are kept)
   help                              show this message
 ";
 
@@ -92,6 +100,8 @@ fn main() -> ExitCode {
         Some("notices") => notices::run(&args[1..]),
         Some("sbom") => sbom::run(&args[1..]),
         Some("docs-check") => docs::run(&args[1..]),
+        Some("install-linux") => linux_install::run_install(&args[1..]),
+        Some("uninstall-linux") => linux_install::run_uninstall(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
