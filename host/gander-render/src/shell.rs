@@ -125,8 +125,8 @@ unsafe fn bitmap_to_rgba(obj: HGDIOBJ) -> Rendered<RgbaImage> {
         if lines == 0 {
             return Err(Failure::decode("GetDIBits failed"));
         }
-        let all_zero_alpha = px.chunks_exact(4).all(|p| p[3] == 0);
-        for p in px.chunks_exact_mut(4) {
+        let all_zero_alpha = px.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+        for p in px.as_chunks_mut::<4>().0 {
             p.swap(0, 2); // BGRA -> RGBA
             if all_zero_alpha {
                 p[3] = 255;

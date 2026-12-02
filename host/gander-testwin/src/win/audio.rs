@@ -107,8 +107,10 @@ mod tests {
         assert_eq!(&w[8..16], b"WAVEfmt ");
         assert_eq!(w.len(), 44 + 9600 * 2);
         let peak = w[44..]
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b).unsigned_abs())
             .max()
             .unwrap();
         // -30 dBFS is 1036 of 32767.
