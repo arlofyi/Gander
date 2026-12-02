@@ -57,11 +57,11 @@ fn temp_config(dir: &std::path::Path) -> HostConfig {
         "version = 1\n[listener]\nport = 42637\nadapter = \"generic\"\n",
     )
     .unwrap();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let store = gander_win::config_store::WindowsConfigStore;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     return HostConfig::load(&store, dir).unwrap();
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     HostConfig::from_toml_str(&std::fs::read_to_string(dir.join("config.toml")).unwrap()).unwrap()
 }
 
@@ -152,7 +152,7 @@ async fn no_bound_socket_is_a_wildcard() {
         assert_eq!(a.ip(), LOOPBACK);
     }
     // The OS view of every listening socket of this test process agrees.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let os = gander_win::net::socket::listening_sockets_of_current_process().unwrap();
         for a in &ours {

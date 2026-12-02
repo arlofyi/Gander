@@ -16,7 +16,7 @@
 //! - [`single_instance`]: one host per data directory, and how a second start asks the first to open
 //!   its window (the Start menu entry).
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod api;
 pub mod audit;
 pub mod clipboard;

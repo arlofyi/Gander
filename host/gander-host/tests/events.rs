@@ -63,12 +63,12 @@ impl Drop for TempDir {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn store() -> SharedStore {
     Arc::new(gander_win::config_store::WindowsConfigStore)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn store() -> SharedStore {
     #[derive(Debug)]
     struct Plain;
@@ -805,7 +805,7 @@ async fn phase_two_can_push_to_one_device_and_install_a_signalling_handler() {
 
 // ---------- the real filesystem (Windows) ----------
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod real_filesystem {
     use super::*;
     use gander_host::events::system::WindowsWatch;

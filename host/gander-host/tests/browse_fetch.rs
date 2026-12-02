@@ -8,13 +8,13 @@
 //! asserts in release builds:
 //! `cargo test --release -p gander-host --test browse_fetch list_10k -- --nocapture`.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -101,6 +101,30 @@ fn data_byte(i: usize) -> u8 {
 }
 
 /// `mklink /J` (junctions need no privilege).
+/// A link that leaves the share: a junction on Windows, a symbolic link on Linux.
+#[cfg(not(windows))]
+fn junction(link: &Path, target: &Path) -> bool {
+    std::os::unix::fs::symlink(target, link).is_ok()
+}
+
+/// A hidden file named `name` in `dir`: the hidden attribute on Windows; on Linux, where hidden
+/// means a leading dot, `.name`.
+fn hidden_file(dir: &Path, name: &str) {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    let path = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_ATTRIBUTE_HIDDEN
+        o.attributes(0x2);
+        dir.join(name)
+    };
+    #[cfg(not(windows))]
+    let path = dir.join(format!(".{name}"));
+    o.open(path).unwrap();
+}
+
+#[cfg(windows)]
 fn junction(link: &Path, target: &Path) -> bool {
     Command::new("cmd")
         .args(["/C", "mklink", "/J"])
@@ -155,13 +179,7 @@ fn fixture() -> &'static Fixture {
         for n in UNICODE_NAMES {
             fs::write(docs.join(n), n.as_bytes()).unwrap();
         }
-        // FILE_ATTRIBUTE_HIDDEN
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .attributes(0x2)
-            .open(docs.join("hidden.txt"))
-            .unwrap();
+        hidden_file(&docs, "hidden.txt");
         fs::write(docs.join("desktop.ini"), b"[.ShellClassInfo]").unwrap();
         fs::create_dir_all(share.join(".git")).unwrap();
         fs::write(share.join(".git").join("config"), b"[core]").unwrap();
@@ -516,8 +534,14 @@ async fn me_and_shares() {
     assert_eq!(me["device"]["id"], host.device.as_str());
     assert_eq!(me["device"]["name"], "Pixel 9");
     let os_version = me["host"]["os_version"].as_str().unwrap();
-    assert_eq!(os_version.split('.').count(), 3, "{os_version}");
-    assert_eq!(me["host"]["os"], "windows");
+    if cfg!(windows) {
+        assert_eq!(os_version.split('.').count(), 3, "{os_version}");
+        assert_eq!(me["host"]["os"], "windows");
+    } else {
+        // "Ubuntu 26.04.1 LTS (Linux 7.0.0-44-generic)": the distribution and the kernel.
+        assert!(os_version.contains("Linux"), "{os_version}");
+        assert_eq!(me["host"]["os"], "linux");
+    }
     assert_eq!(me["network"]["adapter"], "generic");
     assert_eq!(me["capabilities"]["search"], true);
     assert_eq!(me["capabilities"]["fetch"]["range"], true);
@@ -809,6 +833,7 @@ async fn unicode_hidden_and_junction() {
         assert!(listed.contains(n), "{n:?} returned byte-identical");
     }
     assert!(!listed.contains("hidden.txt"), "hidden attribute");
+    assert!(!listed.contains(".hidden.txt"), "dot file (Linux)");
     assert!(!listed.contains("desktop.ini"), "always omitted");
     if fix.junction {
         let j = v["entries"]

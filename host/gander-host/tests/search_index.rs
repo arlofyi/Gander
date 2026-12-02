@@ -8,6 +8,9 @@
 //! listing filter refuses may come back. The real index is exercised by
 //! `host/gander-win/tests/search_index.rs` (`#[ignore]`, needs an indexed folder).
 
+// Windows only: the fake index speaks Windows Search rows (`file:C:/...`, case-insensitive
+// paths, the hidden attribute). On Linux there is no index (`IndexSession::open` always fails)
+// and `/search` is the bounded walk, covered by the browse tests and `api::query`.
 #![cfg(windows)]
 
 use std::fs;

@@ -191,7 +191,7 @@ pub struct Server {
     host_id: HostId,
     shutdown: watch::Sender<bool>,
     supervisor: tokio::task::JoinHandle<()>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     _watcher: Option<gander_win::net::interfaces::AddressChangeWatcher>,
 }
 
@@ -225,7 +225,7 @@ impl Server {
             return Err(StartError::NothingBound);
         }
 
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let watcher = if options.watch_address_changes {
             let s = Arc::clone(&shared);
             match gander_win::net::interfaces::AddressChangeWatcher::new(move || {
@@ -252,7 +252,7 @@ impl Server {
             host_id: options.identity.host_id().clone(),
             shutdown,
             supervisor,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             _watcher: watcher,
         })
     }

@@ -277,8 +277,6 @@ fn read_key_file(path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// Reads the key without following a symbolic link, and narrows a file that others can read
 /// (copied in by hand, a loose umask) back to 0600 before using it.
-// TODO(linux-merge): use the owner-only `SecureFileStore` of `gander_win::config_store` once the
-// Linux store is merged, so the key and the config files share one implementation.
 #[cfg(unix)]
 fn read_key_file(path: &Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read as _;
@@ -311,7 +309,14 @@ fn libc_nofollow() -> i32 {
     }
 }
 
-#[cfg(unix)]
+/// Linux: the owner-only store (temp file + rename in a 0700 folder it checks, `O_NOFOLLOW`).
+#[cfg(target_os = "linux")]
+fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use gander_core::config::SecureFileStore as _;
+    gander_win::config_store::PlatformConfigStore.write_owner_only(path, bytes)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
 fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};

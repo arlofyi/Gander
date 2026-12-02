@@ -159,7 +159,7 @@ pub struct Capabilities {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PreviewsUnavailable {
-    /// `gander-render.exe` is not next to the host executable (for example a bare
+    /// The `gander-render` worker is not next to the host executable (for example a bare
     /// `cargo run -p gander-host`, which does not build it).
     RenderWorkerMissing,
     /// The thumbnail or preview cache could not be opened.
@@ -171,7 +171,7 @@ impl PreviewsUnavailable {
     pub fn describe(self) -> &'static str {
         match self {
             PreviewsUnavailable::RenderWorkerMissing => {
-                "Previews and thumbnails are off: gander-render.exe is missing next to gander-host.exe. Build both with `cargo xtask build-host` (or reinstall)."
+                "Previews and thumbnails are off: the gander-render worker is missing next to gander-host. Build both with `cargo xtask build-host` (or reinstall)."
             }
             PreviewsUnavailable::CacheUnavailable => {
                 "Previews and thumbnails are off: the preview cache could not be opened (see the log)."

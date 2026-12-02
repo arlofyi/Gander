@@ -38,7 +38,7 @@ pub async fn connectivity_self_check(network: Option<&TrustNetwork>) -> SelfChec
     report
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 async fn blocking_rules_for(
     exe: String,
 ) -> (Vec<gander_core::net::firewall::FirewallRule>, Vec<String>) {
@@ -49,7 +49,7 @@ async fn blocking_rules_for(
     .unwrap_or_else(|e| (Vec::new(), vec![format!("firewall check failed: {e}")]))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 async fn blocking_rules_for(
     _exe: String,
 ) -> (Vec<gander_core::net::firewall::FirewallRule>, Vec<String>) {

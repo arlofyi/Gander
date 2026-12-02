@@ -3,8 +3,8 @@
 
 use std::fs;
 use std::io::{Cursor, Read as _};
-use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 
 use gander_core::path::HiddenPatterns;
@@ -32,6 +32,27 @@ impl Drop for Tmp {
     }
 }
 
+/// A link that leaves the share: a junction on Windows, a symbolic link on Linux.
+#[cfg(not(windows))]
+fn junction(link: &Path, target: &Path) -> bool {
+    std::os::unix::fs::symlink(target, link).is_ok()
+}
+
+/// A hidden file: the hidden attribute on Windows, a leading dot elsewhere (the name already has
+/// one).
+fn hidden_file(path: &Path) {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_ATTRIBUTE_HIDDEN
+        o.attributes(0x2);
+    }
+    o.open(path).unwrap().set_len(0).unwrap();
+}
+
+#[cfg(windows)]
 fn junction(link: &Path, target: &Path) -> bool {
     Command::new("cmd")
         .args(["/C", "mklink", "/J"])
@@ -81,15 +102,7 @@ impl Fixture {
         fs::write(tree.join("sub/deeper/d.txt"), b"d").unwrap();
         fs::write(tree.join("private/secret.txt"), b"hidden by pattern").unwrap();
         fs::write(tree.join("desktop.ini"), b"[.ShellClassInfo]").unwrap();
-        // FILE_ATTRIBUTE_HIDDEN
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .attributes(0x2)
-            .open(tree.join(".hidden.txt"))
-            .unwrap()
-            .set_len(0)
-            .unwrap();
+        hidden_file(&tree.join(".hidden.txt"));
         fs::write(outside.join("secret.txt"), b"outside the share").unwrap();
         let junction = junction(&tree.join("link"), &outside);
         Self { tmp, junction }

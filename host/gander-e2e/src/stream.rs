@@ -37,7 +37,9 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::time::Duration;
+use std::time::Instant;
 
 use anyhow::{Context as _, bail};
 use serde_json::{Value, json};
@@ -239,7 +241,10 @@ pub async fn run(o: &StreamOptions) -> anyhow::Result<bool> {
         }
     }
     #[cfg(not(windows))]
-    report.defer("host", "Stream mode is Windows only");
+    report.defer(
+        "host",
+        "Stream on this platform needs the owner at the share dialog; not automated here",
+    );
     let (unlocked_end, state_end) = interactive();
     report.session.insert(
         "at_end".into(),

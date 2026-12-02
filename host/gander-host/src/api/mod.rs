@@ -401,7 +401,7 @@ impl ApiState {
             audit,
             host: RwLock::new(host),
             associations: Arc::new(CachedAssociations {
-                inner: Arc::new(gander_win::assoc::WindowsAssociations),
+                inner: system_associations(),
                 ttl: Duration::from_secs(60),
                 memo: Mutex::new(HashMap::new()),
             }),
@@ -945,6 +945,32 @@ fn none_match(header: &str, etag: &str) -> bool {
         .split(',')
         .map(str::trim)
         .any(|t| t == "*" || strip(t) == ours)
+}
+
+/// The system's file associations: the registry on Windows, freedesktop `.desktop` files and
+/// `mimeapps.list` on Linux.
+fn system_associations() -> Arc<dyn AssociationResolver + Send + Sync> {
+    #[cfg(windows)]
+    {
+        Arc::new(gander_win::assoc::WindowsAssociations)
+    }
+    #[cfg(not(windows))]
+    {
+        Arc::new(gander_win::assoc::WindowsAssociations::default())
+    }
+}
+
+/// Reads up to `buf.len()` bytes at `offset` without using the file's cursor position as
+/// input (`seek_read` on Windows, `pread` on Unix); may return fewer bytes, 0 at the end.
+pub(crate) fn read_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> std::io::Result<usize> {
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::FileExt::seek_read(file, buf, offset)
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::FileExt::read_at(file, buf, offset)
+    }
 }
 
 #[cfg(test)]

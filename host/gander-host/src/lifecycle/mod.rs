@@ -42,6 +42,9 @@
 #[cfg(windows)]
 pub mod windows;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 use std::any::Any;
 use std::fmt;
 use std::net::IpAddr;

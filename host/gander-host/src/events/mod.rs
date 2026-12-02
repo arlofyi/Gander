@@ -23,7 +23,7 @@
 //! # Wiring (application)
 //!
 //! ```no_run
-//! # #[cfg(windows)]
+//! # #[cfg(any(windows, target_os = "linux"))]
 //! # async fn demo(registry: std::sync::Arc<gander_host::pairing::DeviceRegistry>,
 //! #               config: gander_core::config::HostConfig) -> anyhow::Result<()> {
 //! use std::sync::Arc;
@@ -57,7 +57,7 @@
 
 pub mod hoststate;
 mod socket;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod system;
 pub mod watch;
 

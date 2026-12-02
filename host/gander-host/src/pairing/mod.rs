@@ -97,7 +97,9 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 pub fn host_details(id: HostId, addresses: Vec<IpAddr>, magic_dns: Option<String>) -> HostDetails {
     let name = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "Gander host".to_owned());
+        .ok()
+        .or_else(kernel_host_name)
+        .unwrap_or_else(|| "Gander host".to_owned());
     let os = if cfg!(windows) {
         HostOs::Windows
     } else if cfg!(target_os = "macos") {
@@ -116,12 +118,27 @@ pub fn host_details(id: HostId, addresses: Vec<IpAddr>, magic_dns: Option<String
     }
 }
 
-#[cfg(windows)]
+/// The host name from the kernel (Linux: `HOSTNAME` is a shell variable, not in the environment
+/// of a host started from the desktop).
+fn kernel_host_name() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let uname = rustix::system::uname();
+        let name = uname.nodename().to_string_lossy().trim().to_owned();
+        (!name.is_empty()).then_some(name)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 fn platform_os_version() -> String {
     gander_win::sysinfo::os_version()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn platform_os_version() -> String {
     String::new()
 }

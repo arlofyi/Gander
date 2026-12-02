@@ -10,7 +10,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io;
-use std::os::windows::fs::FileExt as _;
 use std::sync::{Arc, Mutex};
 
 use gander_core::protocol::host::HashAlgo;
@@ -87,7 +86,7 @@ fn digest(file: &File, algo: HashAlgo, expected: u64) -> io::Result<String> {
     let mut buf = vec![0u8; CHUNK];
     let mut offset = 0u64;
     loop {
-        let n = file.seek_read(&mut buf, offset)?;
+        let n = super::read_at(file, &mut buf, offset)?;
         if n == 0 {
             break;
         }

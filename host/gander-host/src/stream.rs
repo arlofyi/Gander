@@ -196,6 +196,30 @@ pub fn windows_engine(
     )
 }
 
+/// The production engine on Linux (ADR-0009 #6, #8): the same configuration as
+/// [`windows_engine`] over `gander_stream::linux::engine_deps` (the portal-backed GStreamer
+/// source, the PipeWire output streams of the launched app unless `[stream] audio = false`, logind
+/// and UPower state).
+#[cfg(target_os = "linux")]
+pub fn linux_engine(
+    config: &HostConfig,
+    events: &Events,
+    server: ServerHandle,
+    lock: std::sync::Arc<dyn LockSource>,
+) -> StreamEngine {
+    use std::sync::Arc;
+
+    StreamEngine::new(
+        engine_config(config),
+        gander_stream::linux::engine_deps(
+            lock,
+            Arc::new(ServerAddrs(server)),
+            Arc::new(EventsSink(events.clone())),
+            config.stream.audio,
+        ),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;

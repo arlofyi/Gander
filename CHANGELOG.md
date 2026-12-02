@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Linux host wiring: `gander-host` on Linux is the full host. XDG directories (config, data,
+  cache), the owner-only config store for the configuration and the host key, Browse/Fetch,
+  previews and thumbnails (`gander-render` beside the host), folder zips, events (logind/GNOME
+  lock, idle, UPower, inotify watches), Tailscale identity, exclusive binds, the firewall
+  self-check, and Stream: the portal engine (`stream::linux_engine`), the
+  `lifecycle::linux::LinuxPlatform` (launch through the GNOME share dialog, restore token in the
+  data directory, the portal session closed when a stream ends and by the kill switch), and a
+  hard refusal of programs and scripts (ELF, `#!`, execute bit, refused extensions) before any
+  app is chosen. The host name comes from the kernel when `HOSTNAME` is not exported; the
+  missing-worker message no longer names `.exe`.
 ### Host (Linux, Rust)
 
 - Linux path resolver (`gander_win::path`, ADR-0009 #3): per-segment `openat2` with

@@ -202,6 +202,21 @@ pub(super) async fn stream(
             tracing::warn!(error = %e, "stream: the file's path could not be read");
             ApiError::new(ErrorCode::NotFound, "No such file or folder.")
         })?;
+        // Linux (ADR-0009 #10): the policy sees only the name, so the file itself is checked
+        // too: an ELF binary, a script with `#!`, anything with an execute bit or a refused
+        // extension is never handed to an app, whatever the catalogue says.
+        #[cfg(target_os = "linux")]
+        if let Some(why) = gander_win::assoc::refused_file(&file) {
+            api.audit.record(
+                ev.outcome(Outcome::Refused)
+                    .detail("result", ErrorCode::StreamRefused.as_str())
+                    .detail("refused_file", format!("{why:?}")),
+            );
+            return Err(ApiError::new(
+                ErrorCode::StreamRefused,
+                "This file cannot be opened in Stream mode: it is a program or script.",
+            ));
+        }
         api.audit
             .record(ev.detail("decision", decision.reason.as_str()));
         Ok(Some(crate::lifecycle::NewSession {

@@ -9,7 +9,6 @@
 //! they belong to a worker operation (WP-16 or later).
 
 use std::fs::File;
-use std::os::windows::fs::FileExt as _;
 
 use gander_core::protocol::files::{EntryMeta, ImageMeta};
 
@@ -29,7 +28,7 @@ pub fn sniff(file: &File, ext: Option<&str>) -> Option<EntryMeta> {
     let mut buf = vec![0u8; SNIFF_BYTES];
     let mut filled = 0;
     while filled < buf.len() {
-        match file.seek_read(&mut buf[filled..], filled as u64) {
+        match super::read_at(file, &mut buf[filled..], filled as u64) {
             Ok(0) => break,
             Ok(n) => filled += n,
             Err(_) => return None,

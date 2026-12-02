@@ -47,11 +47,11 @@ pub trait CacheControl: Send + Sync + std::fmt::Debug + 'static {
 }
 
 /// The Windows render caches (`gander_win::thumbs::cache::ThumbCache`: thumbnails and previews).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[derive(Debug)]
 pub struct ThumbCaches(pub Vec<Arc<gander_win::thumbs::cache::ThumbCache>>);
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl CacheControl for ThumbCaches {
     fn used_bytes(&self) -> u64 {
         self.0.iter().map(|c| c.total_bytes()).sum()
@@ -82,7 +82,7 @@ pub struct LiveParts {
     /// The Browse/Fetch/events API state. A share edit goes through `ApiState::set_config`, which
     /// also replaces the events channel's share view and sends `shares.updated` (the API is
     /// Windows only).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub api: Arc<crate::api::ApiState>,
     /// The render caches, if they opened.
     pub caches: Option<Arc<dyn CacheControl>>,
@@ -168,14 +168,14 @@ impl LiveController {
 
     /// The owner-facing sentence for why previews are off, if they are.
     fn previews_problem(&self) -> Option<String> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.p()
                 .api
                 .previews_unavailable()
                 .map(|why| why.describe().to_owned())
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             None
         }
@@ -207,22 +207,22 @@ impl LiveController {
             .save(&*self.p().store, &self.p().config_dir)
             .map_err(|e| ControlError::new(format!("config.toml could not be saved: {e}")))?;
         *self.config() = candidate.clone();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if shares_changed {
             self.p().api.set_config(candidate);
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let _ = shares_changed;
         Ok(())
     }
 
     /// The Stream lifecycle, when the host runs one.
     fn streams(&self) -> Option<crate::lifecycle::StreamSessions> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.p().api.streams()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             None
         }
@@ -551,7 +551,7 @@ impl HostController for LiveController {
 }
 
 /// The Windows adapter alias that owns the non-loopback bound addresses.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn interface_name(bound: &[SocketAddr]) -> Option<String> {
     let wanted: Vec<_> = bound
         .iter()
@@ -568,7 +568,7 @@ fn interface_name(bound: &[SocketAddr]) -> Option<String> {
         .map(|i| i.alias)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn interface_name(_bound: &[SocketAddr]) -> Option<String> {
     None
 }
@@ -687,7 +687,7 @@ mod tests {
             HostStateConfig::default(),
         );
         // Only the API (Windows until the Linux wiring lands) holds the events channel.
-        #[cfg_attr(not(windows), allow(unused_variables))]
+        #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
         let events = Events::new(EventsOptions {
             registry,
             shares: shares.clone(),
@@ -697,7 +697,7 @@ mod tests {
         });
         // The same wiring as the binary: a share edit goes through ApiState::set_config, which also
         // replaces the events channel's share view.
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let api = Arc::new(
             crate::api::ApiState::new(
                 config.clone(),
@@ -731,7 +731,7 @@ mod tests {
             config_dir: dir.join("cfg"),
             config,
             pause,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             api,
             caches: Some(caches.clone()),
             autostart: Arc::new(StubAutostart::new()),
@@ -814,7 +814,7 @@ mod tests {
 
     // The push to the events channel goes through `ApiState`, Windows only until the Linux host
     // wiring lands (then drop this gate).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[tokio::test]
     async fn shares_are_validated_saved_and_pushed_to_the_events_channel() {
         let rig = rig().await;
