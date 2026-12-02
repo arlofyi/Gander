@@ -443,6 +443,7 @@ fn vectors_from_paths_json() {
     for v in vectors {
         let id = v["id"].as_str().unwrap();
         let may_skip = v.get("privilege").is_some()
+            || v["platform"].as_str() == Some("posix")
             || v["fixture"].get("reparse").is_some()
             || id == "short-name-8dot3";
         if !may_skip {

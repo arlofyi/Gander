@@ -21,7 +21,7 @@ Template tokens inside `input` and fixture values:
 | `{{same}}` | the same value as `input` |
 
 Fixture keys: `files` (created with small content), `dirs`, `symlinks` (`dir: true` for directory
-links), `junctions` (Windows), `reparse` (creates a file carrying the named reparse tag where the
+links), `junctions` (Windows; a POSIX runner creates a directory symlink instead), `fifos` (POSIX named pipes), `reparse` (creates a file carrying the named reparse tag where the
 harness can; otherwise the vector is skipped), `attrs` (Windows attributes per name), `share`
 (share-level options for this vector), `race` (a described mutation the test performs after
 `resolve` returns).

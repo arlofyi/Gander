@@ -66,6 +66,12 @@
     { "id": "hidden-pattern-blocks-resolve", "input": ".git/config", "fixture": { "files": [".git/config"], "share": { "hidden_patterns": [".git/**"] } }, "expect": "reject", "reason": "not_found", "platform": "all" },
     { "id": "hidden-attr-resolvable", "input": "hidden.txt", "fixture": { "files": ["hidden.txt"], "attrs": { "hidden.txt": ["hidden"] } }, "expect": "ok", "platform": "windows", "note": "Hidden files are omitted from listings by default but a direct request still resolves; the listing test covers omission" },
 
-    { "id": "toctou-swap-after-resolve", "input": "dir/a.txt", "fixture": { "files": ["dir/a.txt"], "race": "replace 'dir' with a junction to {{outside}} after resolve returns" }, "expect": "ok", "platform": "windows", "note": "Reads MUST use the returned handle; the test reads via the handle and asserts the original content" }
+    { "id": "toctou-swap-after-resolve", "input": "dir/a.txt", "fixture": { "files": ["dir/a.txt"], "race": "replace 'dir' with a junction to {{outside}} after resolve returns" }, "expect": "ok", "platform": "windows", "note": "Reads MUST use the returned handle; the test reads via the handle and asserts the original content" },
+
+    { "id": "posix-case-sensitive-duplicates", "input": "readme.md", "fixture": { "files": ["README.md", "readme.md"] }, "expect": "ok", "platform": "posix", "note": "Two names differing only in case are two files; the request resolves to the exact one (the test reads its content)" },
+    { "id": "posix-magic-link-proc-fd", "input": "fds/0", "fixture": { "symlinks": [{ "name": "fds", "target": "/proc/self/fd", "dir": true }] }, "expect": "reject", "reason": "reparse_point", "platform": "posix", "note": "A link to /proc magic links is a link like any other" },
+    { "id": "posix-magic-link-proc-root", "input": "sysroot/etc/passwd", "fixture": { "symlinks": [{ "name": "sysroot", "target": "/proc/self/root", "dir": true }] }, "expect": "reject", "reason": "reparse_point", "platform": "posix" },
+    { "id": "posix-fifo-not-opened", "input": "pipe", "fixture": { "fifos": ["pipe"] }, "expect": "reject", "reason": "forbidden", "platform": "posix", "note": "FIFOs, sockets and devices are never opened (opening a FIFO would block, a device may have side effects)" },
+    { "id": "posix-nul-in-name", "input": "a{{bytes:0x00}}b.txt", "fixture": { "files": ["a"] }, "expect": "reject", "reason": "invalid_char", "platform": "posix", "note": "A C API would truncate at the NUL and open 'a'; the segment is refused before any syscall" }
   ]
 }
