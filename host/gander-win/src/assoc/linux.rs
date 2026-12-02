@@ -732,6 +732,8 @@ pub enum RefusedFile {
     Shebang,
     /// The file has an execute bit.
     Executable,
+    /// A Windows/DOS executable (`MZ` magic), which Wine-style handlers could run.
+    WindowsExecutable,
 }
 
 /// Whether `ext` (any case, no dot) is refused on Linux.
@@ -769,10 +771,36 @@ pub fn refused_file(path: &Path) -> Option<RefusedFile> {
     if n >= 2 && head[..2] == *b"#!" {
         return Some(RefusedFile::Shebang);
     }
-    if meta.permissions().mode() & 0o111 != 0 {
+    if n >= 2 && head[..2] == *b"MZ" {
+        return Some(RefusedFile::WindowsExecutable);
+    }
+    if meta.permissions().mode() & 0o111 != 0 && stores_exec_bits(path) {
         return Some(RefusedFile::Executable);
     }
     None
+}
+
+/// Whether the filesystem holding `path` keeps real POSIX execute bits.
+///
+/// NTFS through ntfs-3g (`fuseblk`), the kernel ntfs3 driver, FAT and exFAT show every file with
+/// a fixed mode (often 0755), so the execute bit says nothing there; the content checks above
+/// (ELF, `#!`, `MZ`) and the extension list still apply. FUSE is treated as mode-less because
+/// ntfs-3g is FUSE; other FUSE filesystems lose only this one extra signal. When the type cannot
+/// be read the bit counts (fail closed).
+fn stores_exec_bits(path: &Path) -> bool {
+    const FUSE: i64 = 0x6573_5546;
+    const NTFS3: i64 = 0x7366_746e;
+    const NTFS_OLD: i64 = 0x5346_544e;
+    const MSDOS: i64 = 0x4d44;
+    const EXFAT: i64 = 0x2011_bab0;
+    match rustix::fs::statfs(path) {
+        Ok(st) => {
+            #[allow(clippy::unnecessary_cast, clippy::cast_possible_wrap)]
+            let t = st.f_type as i64;
+            !matches!(t, FUSE | NTFS3 | NTFS_OLD | MSDOS | EXFAT)
+        }
+        Err(_) => true,
+    }
 }
 
 fn glob_prefix_match(pattern: &str, name: &str) -> bool {
@@ -1166,10 +1194,31 @@ mod tests {
         );
         assert_eq!(refused_file(&w("f.pdf", b"%PDF-1.7", 0o644)), None);
         assert_eq!(
+            refused_file(&w("g.pdf", b"MZ\x90\x00", 0o644)),
+            Some(RefusedFile::WindowsExecutable)
+        );
+        assert_eq!(
             refused_file(&dir.join("missing.pdf")),
             Some(RefusedFile::Executable)
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn exec_bits_count_only_where_the_filesystem_stores_them() {
+        // /proc keeps real modes; an unreadable path fails closed.
+        assert!(stores_exec_bits(Path::new("/proc")));
+        assert!(stores_exec_bits(Path::new("/nonexistent/gander")));
+        // On an ntfs-3g checkout (this repository on the owner's NTFS drive) every file shows
+        // 0755: the bit must not count there, while the content checks still do.
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let fuse = rustix::fs::statfs(&here).is_ok_and(|s| s.f_type == 0x6573_5546);
+        if fuse {
+            assert!(!stores_exec_bits(&here));
+            assert_eq!(refused_file(&here), None);
+        } else {
+            eprintln!("not on FUSE/NTFS here; the mode-less branch is checked by f_type only");
+        }
     }
 
     /// A fixture XDG tree: globs, mimeapps (default, added, removed), desktop files.
