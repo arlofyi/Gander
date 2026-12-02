@@ -63,6 +63,10 @@ windows = { workspace = true, features = ["Win32_System_Com", "Win32_System_Sear
 rustix.workspace = true
 libc.workspace = true
 zbus.workspace = true
+# D-Bus work runs on threads with their own current-thread runtime (session, power), and the
+# session watcher waits on signal streams (net worker, ADR-0009 #5).
+tokio.workspace = true
+futures-util.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

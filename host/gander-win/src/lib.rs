@@ -19,7 +19,7 @@ pub mod dpapi;
 pub mod input;
 #[cfg(windows)]
 pub mod launch;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod net;
 #[cfg(windows)]
 pub mod path;
@@ -27,9 +27,10 @@ pub mod preview;
 pub mod render;
 #[cfg(windows)]
 pub mod search;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod session;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "sysinfo_linux.rs")]
 pub mod sysinfo;
 pub mod thumbs;
 #[cfg(windows)]
