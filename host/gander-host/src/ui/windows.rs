@@ -139,7 +139,7 @@ fn page_layer(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
                     se: 0,
                 },
                 p.layer_2,
-                Stroke::new(1.0, p.stroke),
+                Stroke::new(1.0_f32, p.stroke),
                 StrokeKind::Inside,
             );
             let inner = rect.shrink2(Vec2::new(26.0, 20.0));
@@ -475,7 +475,7 @@ fn toast_card(ui: &mut egui::Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)
     let p = pal(ui);
     egui::Frame::new()
         .fill(p.mica)
-        .stroke(Stroke::new(1.0, p.stroke_2))
+        .stroke(Stroke::new(1.0_f32, p.stroke_2))
         .corner_radius(8)
         .inner_margin(Margin {
             left: 14,
@@ -602,7 +602,7 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
         .frame(
             egui::Frame::new()
                 .fill(p.mica)
-                .stroke(Stroke::new(1.0, p.stroke_2))
+                .stroke(Stroke::new(1.0_f32, p.stroke_2))
                 .corner_radius(8)
                 .inner_margin(Margin::same(14)),
         )
@@ -783,7 +783,7 @@ fn tile_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
         rect,
         6,
         fill,
-        Stroke::new(1.0, p.stroke),
+        Stroke::new(1.0_f32, p.stroke),
         StrokeKind::Inside,
     );
     glyphs::paint(

@@ -182,7 +182,7 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             // The QR sits on white in both themes, as scanners expect.
             egui::Frame::new()
                 .fill(egui::Color32::WHITE)
-                .stroke(egui::Stroke::new(1.0, p.stroke_2))
+                .stroke(egui::Stroke::new(1.0_f32, p.stroke_2))
                 .corner_radius(8)
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {

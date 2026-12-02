@@ -406,7 +406,7 @@ fn style(s: &mut egui::Style, p: &Palette) {
     v.hyperlink_color = p.accent_text;
     v.warn_fg_color = p.warn;
     v.error_fg_color = p.bad;
-    v.window_stroke = Stroke::new(1.0, p.stroke_2);
+    v.window_stroke = Stroke::new(1.0_f32, p.stroke_2);
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(8);
     let shadow = egui::Shadow {
@@ -420,15 +420,15 @@ fn style(s: &mut egui::Style, p: &Palette) {
     v.striped = false;
     v.button_frame = true;
     v.selection.bg_fill = p.accent_container;
-    v.selection.stroke = Stroke::new(1.0, p.accent);
+    v.selection.stroke = Stroke::new(1.0_f32, p.accent);
 
     let hovered = mix(p.layer, p.text, 0.04);
     let active = mix(p.layer, p.text, 0.08);
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = p.layer;
     w.noninteractive.weak_bg_fill = p.layer;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, p.stroke);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+    w.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.stroke);
+    w.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text);
     w.noninteractive.corner_radius = CornerRadius::same(6);
     for (st, fill) in [
         (&mut w.inactive, p.layer),
@@ -438,13 +438,13 @@ fn style(s: &mut egui::Style, p: &Palette) {
     ] {
         st.bg_fill = fill;
         st.weak_bg_fill = fill;
-        st.bg_stroke = Stroke::new(1.0, p.stroke_2);
-        st.fg_stroke = Stroke::new(1.0, p.text);
+        st.bg_stroke = Stroke::new(1.0_f32, p.stroke_2);
+        st.fg_stroke = Stroke::new(1.0_f32, p.text);
         st.corner_radius = CornerRadius::same(4);
         st.expansion = 0.0;
     }
-    w.hovered.bg_stroke = Stroke::new(1.0, mix(p.stroke_2, p.text, 0.2));
-    w.active.bg_stroke = Stroke::new(1.0, p.accent);
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, mix(p.stroke_2, p.text, 0.2));
+    w.active.bg_stroke = Stroke::new(1.0_f32, p.accent);
 }
 
 // ---- tones, used by the older helpers and by format-level code ----

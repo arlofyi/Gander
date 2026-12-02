@@ -217,7 +217,7 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
                 egui::Color32::TRANSPARENT
             })
             .stroke(Stroke::new(
-                1.0,
+                1.0_f32,
                 if sel {
                     p.stroke
                 } else {
@@ -611,7 +611,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let mut browse = false;
     let frame = egui::Frame::new()
         .fill(p.layer)
-        .stroke(Stroke::new(1.0, p.stroke_2))
+        .stroke(Stroke::new(1.0_f32, p.stroke_2))
         .corner_radius(8)
         .shadow(ui.visuals().window_shadow);
     let modal = egui::Modal::new(egui::Id::new("share-a-folder"))
@@ -859,7 +859,7 @@ mod tests {
         if cfg!(windows) {
             PathBuf::from("E:\\Media\\Music")
         } else {
-            PathBuf::from("/media/music")
+            PathBuf::from("/media/Music")
         }
     }
 
