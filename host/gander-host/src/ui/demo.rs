@@ -132,6 +132,19 @@ pub fn sample_pending(id: &str, name: &str, flow: Flow, identity: bool) -> Pendi
     }
 }
 
+/// A sample root as this platform writes it: the Windows path, or on other systems a Unix path
+/// with the same folders (`D:\\Projects` becomes `/data/d/Projects`), so the sample passes the
+/// config validation (absolute roots) everywhere.
+fn demo_root(windows: &str) -> PathBuf {
+    if cfg!(windows) {
+        return PathBuf::from(windows);
+    }
+    let (drive, rest) = windows.split_once(":\\").unwrap_or(("c", windows));
+    let mut p = PathBuf::from("/data").join(drive.to_lowercase());
+    p.extend(rest.split('\\').filter(|s| !s.is_empty()));
+    p
+}
+
 fn share(
     id: &str,
     name: &str,
@@ -142,7 +155,7 @@ fn share(
     ShareConfig {
         id: ShareId::from(id),
         name: name.into(),
-        root: PathBuf::from(root),
+        root: demo_root(root),
         show_hidden: false,
         show_path: false,
         hidden_patterns: hidden.iter().map(|s| (*s).to_owned()).collect(),

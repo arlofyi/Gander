@@ -15,6 +15,9 @@
 //!    (`%LOCALAPPDATA%\Gander\logs`), rotated to `host.log.1` once it passes
 //!    [`MAX_LOG_BYTES`], so a failure to start is never silent.
 //!
+//! On Linux standard output normally reaches a terminal or the user journal; only output that
+//! would be discarded (`/dev/null`, closed) is sent to `host.log` (`$XDG_DATA_HOME/gander/logs`).
+//!
 //! Nothing here adds logging; it only makes the existing output reachable. The no-secrets rule
 //! for logs is unchanged (the host never prints tokens or pairing secrets).
 
@@ -128,8 +131,47 @@ pub fn init(log_dir: &Path) -> Output {
     }
 }
 
+/// Linux: output that reaches a terminal, a pipe, a file or the journal (a desktop session
+/// started from a `.desktop` entry connects it to the user journal) is left alone. Output that
+/// goes nowhere (closed, or `/dev/null`) is sent to `host.log` instead, so a failure to start is
+/// never silent there either.
+#[cfg(target_os = "linux")]
+pub fn init(log_dir: &Path) -> Output {
+    use std::os::fd::AsRawFd as _;
+
+    fn discarded(fd: i32) -> bool {
+        // SAFETY: `fstat`/`stat` write one `stat` struct through the pointer, which refers to a
+        // live, zeroed value; the path is a NUL-terminated literal.
+        unsafe {
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::fstat(fd, &mut st) != 0 {
+                return true;
+            }
+            let mut null: libc::stat = std::mem::zeroed();
+            libc::stat(c"/dev/null".as_ptr(), &mut null) == 0
+                && st.st_mode & libc::S_IFMT == libc::S_IFCHR
+                && st.st_rdev == null.st_rdev
+        }
+    }
+
+    let need = [1, 2].map(discarded);
+    if !need.contains(&true) {
+        return Output::Inherited;
+    }
+    let Ok(file) = open_log(log_dir) else {
+        return Output::Discarded;
+    };
+    for (fd, needed) in [1, 2].into_iter().zip(need) {
+        if needed {
+            // SAFETY: both descriptors are valid; dup2 atomically points `fd` at the log file.
+            unsafe { libc::dup2(file.as_raw_fd(), fd) };
+        }
+    }
+    Output::LogFile(log_dir.join(LOG_FILE))
+}
+
 /// Other platforms keep their console.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn init(_log_dir: &Path) -> Output {
     Output::Inherited
 }

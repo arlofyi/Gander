@@ -21,7 +21,7 @@ default = ["ui"]
 test-hooks = []
 # The tray icon and settings windows (WP-18, `src/ui/`). Without it the host runs headless
 # (integration harnesses, CI): `cargo build -p gander-host --no-default-features`.
-ui = ["dep:eframe", "dep:egui", "dep:qrcode", "dep:png", "dep:tray-icon", "dep:rfd"]
+ui = ["dep:eframe", "dep:egui", "dep:qrcode", "dep:png", "dep:tray-icon", "dep:rfd", "dep:gtk", "dep:winit", "dep:libappindicator"]
 
 [dependencies]
 gander-core.workspace = true
@@ -64,6 +64,19 @@ gander-win.workspace = true
 tray-icon = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# Linux host (ADR-0009): single instance (flock, unix socket), autostart entry, notifications
+# (org.freedesktop.Notifications), the AppIndicator tray on a GTK thread (libappindicator directly,
+# not tray-icon: see src/ui/tray/linux.rs), the portal folder dialog and the X11/Wayland windows.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+libc.workspace = true
+zbus.workspace = true
+libappindicator = { workspace = true, optional = true }
+rfd = { workspace = true, optional = true, features = ["xdg-portal"] }
+gtk = { workspace = true, optional = true }
+eframe = { workspace = true, optional = true, features = ["wayland", "x11"] }
+winit = { workspace = true, optional = true, features = ["x11", "wayland"] }
 
 [lints]
 workspace = true

@@ -84,14 +84,25 @@ bytes = "1"
 # Tray and settings UI (WP-18, ADR-0007). Pure Rust, no WebView. eframe uses the glow (OpenGL)
 # renderer, so there is no wgpu tree; the UI screenshots come from the software rasteriser in
 # `host/gander-host/src/ui/raster.rs`, not from a GPU or the real desktop. `default_fonts` brings
-# the bundled egui fonts (see the licence exceptions in deny.toml). tray-icon is used on Windows
-# only: its Linux backend needs GTK, and non-Windows hosts do not exist yet.
+# the bundled egui fonts (see the licence exceptions in deny.toml). On Linux (ADR-0009 #13) the
+# host enables eframe's `wayland` and `x11` backends, an AppIndicator tray (GTK 3 and
+# libayatana-appindicator through `libappindicator`, loaded at run time; tray-icon stays Windows
+# only) and rfd's xdg-desktop-portal dialog (no GTK dialog).
 eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
 egui = { version = "0.33", default-features = false }
 egui_kittest = { version = "0.33", default-features = false }
 tray-icon = { version = "0.26", default-features = false }
 qrcode = { version = "0.14", default-features = false }
 rfd = { version = "0.17", default-features = false }
+# GTK 3 bindings (MIT), Linux only: the AppIndicator tray needs `gtk::init` and `gtk::main` on its
+# own thread. The 0.18 line that libappindicator 0.9 uses.
+gtk = "0.18"
+# AppIndicator bindings (Apache-2.0 OR MIT; libayatana-appindicator3 is loaded at run time), Linux
+# tray only. tray-icon's own Linux backend is not used: it pulls `dirs`, whose `option-ext` is MPL-2.0.
+libappindicator = "0.9"
+# winit (Apache-2.0), the one eframe 0.33 already uses, named directly only for its X11 event-loop
+# switch on Linux (`EventLoopBuilderExtX11`, see host/gander-host/src/ui/mod.rs).
+winit = { version = "0.30", default-features = false }
 
 # Tooling (xtask)
 # zlib for the `.dep-v0` dependency list embedded in the host and render executables (WP-82):

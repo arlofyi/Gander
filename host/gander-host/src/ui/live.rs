@@ -686,6 +686,8 @@ mod tests {
             Arc::default(),
             HostStateConfig::default(),
         );
+        // Only the API (Windows until the Linux wiring lands) holds the events channel.
+        #[cfg_attr(not(windows), allow(unused_variables))]
         let events = Events::new(EventsOptions {
             registry,
             shares: shares.clone(),
@@ -810,6 +812,9 @@ mod tests {
         }
     }
 
+    // The push to the events channel goes through `ApiState`, Windows only until the Linux host
+    // wiring lands (then drop this gate).
+    #[cfg(windows)]
     #[tokio::test]
     async fn shares_are_validated_saved_and_pushed_to_the_events_channel() {
         let rig = rig().await;

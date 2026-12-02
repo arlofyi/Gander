@@ -184,6 +184,9 @@ impl GanderApp {
             if let Some(ctx) = slot.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 ctx.request_repaint();
             }
+            // The tray's events arrive on another thread here, not as messages to this one.
+            #[cfg(not(windows))]
+            super::idle::wake();
         };
         // A request from another thread (the Start menu entry) wakes whichever loop runs.
         let slot = Arc::clone(&session);
@@ -196,6 +199,8 @@ impl GanderApp {
             }
             #[cfg(windows)]
             post_wake(main_thread);
+            #[cfg(not(windows))]
+            super::idle::wake();
         }));
         let (tray, tray_error) = match Tray::new(tx, wake) {
             Ok(t) => (Some(t), None),
@@ -469,9 +474,16 @@ impl GanderApp {
             toast.kind,
             ToastKind::Notice | ToastKind::DeviceConnected | ToastKind::StreamStarted
         );
+        // Someone viewing this computer is told with a notice that stays until dismissed.
+        let urgent = matches!(toast.kind, ToastKind::StreamStarted);
         if plain
             && let Some(tray) = &self.tray
-            && tray.notify(&toast.title, &toast.body).is_ok()
+            && if urgent {
+                tray.notify_urgent(&toast.title, &toast.body)
+            } else {
+                tray.notify(&toast.title, &toast.body)
+            }
+            .is_ok()
         {
             return;
         }
@@ -555,6 +567,7 @@ impl GanderApp {
             .with_inner_size([1040.0, 700.0])
             .with_min_inner_size([860.0, 540.0])
             .with_icon(window_icon());
+        let builder = with_app_id(builder);
         ctx.show_viewport_immediate(main_id(), builder, |ctx, _class| {
             if ctx.input(|i| i.viewport().close_requested()) {
                 self.main_open = false;
@@ -599,6 +612,7 @@ impl GanderApp {
             .with_inner_size([720.0, 600.0])
             .with_min_inner_size([560.0, 480.0])
             .with_icon(window_icon());
+        let builder = with_app_id(builder);
         ctx.show_viewport_immediate(add_device_id(), builder, |ctx, _class| {
             if ctx.input(|i| i.viewport().close_requested()) {
                 self.outbox.close_add_device = true;
@@ -829,6 +843,19 @@ impl GanderApp {
             wake = wake.min(Duration::from_millis(50));
         }
         wake.max(Duration::from_millis(16))
+    }
+}
+
+/// On Linux the windows carry the application id (`WM_CLASS` on X11, `app_id` on Wayland), so the
+/// desktop shows them under the installed `fyi.arlo.Gander.desktop` entry and its icon.
+fn with_app_id(builder: ViewportBuilder) -> ViewportBuilder {
+    #[cfg(target_os = "linux")]
+    {
+        builder.with_app_id(super::autostart::linux::APP_ID)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder
     }
 }
 

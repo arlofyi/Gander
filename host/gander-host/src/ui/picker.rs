@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Folder pickers: the Windows dialog for the application, fakes for tests.
+//! Folder pickers: the system dialog for the application, fakes for tests.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use super::controller::FolderPicker;
 
-/// The native "choose a folder" dialog (rfd, Windows `IFileDialog`).
-#[cfg(windows)]
+/// The native "choose a folder" dialog (rfd: Windows `IFileDialog`; on Linux the
+/// xdg-desktop-portal `FileChooser`, which GNOME draws in its own process, ADR-0009 #13).
+#[cfg(any(windows, target_os = "linux"))]
 #[derive(Debug, Default)]
 pub struct SystemPicker;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl FolderPicker for SystemPicker {
     fn pick_folder(&self) -> Option<PathBuf> {
         rfd::FileDialog::new()

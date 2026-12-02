@@ -20,6 +20,10 @@ use std::sync::{Arc, Mutex};
 
 use super::controller::{AutostartView, ControlError, ControlResult};
 
+/// The freedesktop autostart entry (Linux, ADR-0009 #14).
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 /// Reads and changes the logon autostart.
 pub trait Autostart: Send + Sync + std::fmt::Debug + 'static {
     /// Whether autostart is on, with a caveat to show under the switch if there is one.
@@ -319,8 +323,17 @@ pub fn system_autostart() -> Arc<dyn Autostart> {
     }
 }
 
+/// The autostart the application uses on Linux: the freedesktop autostart entry.
+#[cfg(target_os = "linux")]
+pub fn system_autostart() -> Arc<dyn Autostart> {
+    match linux::DesktopAutostart::for_current_exe() {
+        Ok(a) => Arc::new(a),
+        Err(e) => Arc::new(UnavailableAutostart(e)),
+    }
+}
+
 /// The autostart the application uses on a computer without Task Scheduler: none.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn system_autostart() -> Arc<dyn Autostart> {
     Arc::new(UnavailableAutostart(
         "this computer has no Task Scheduler".to_owned(),
@@ -587,12 +600,15 @@ impl TaskScheduler for FakeScheduler {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     const SID: &str = "S-1-5-21-1111111111-2222222222-3333333333-1001";
 
+    #[cfg(windows)]
     fn exe() -> PathBuf {
         PathBuf::from(r"C:\Users\Owner\AppData\Local\Programs\Gander\gander-host.exe")
     }
 
+    #[cfg(windows)]
     fn autostart(fake: &Arc<FakeScheduler>) -> TaskSchedulerAutostart {
         TaskSchedulerAutostart::new(fake.clone(), exe(), SID)
     }
@@ -615,6 +631,8 @@ mod tests {
         assert!(err.to_string().contains("Task Scheduler"));
     }
 
+    // Task Scheduler and its Windows paths: Windows only (Linux: `autostart::linux`).
+    #[cfg(windows)]
     #[test]
     fn the_template_is_a_least_privilege_logon_task() {
         let xml = render_task_xml(TASK_TEMPLATE, SID, &exe()).unwrap();
@@ -633,6 +651,8 @@ mod tests {
         ));
     }
 
+    // Task Scheduler and its Windows paths: Windows only (Linux: `autostart::linux`).
+    #[cfg(windows)]
     #[test]
     fn values_are_xml_escaped_and_bad_input_is_refused() {
         let tricky = PathBuf::from(r"C:\Tom & Jerry\<x>\gander-host.exe");
@@ -653,6 +673,8 @@ mod tests {
         );
     }
 
+    // Task Scheduler and its Windows paths: Windows only (Linux: `autostart::linux`).
+    #[cfg(windows)]
     #[test]
     fn turning_it_on_registers_the_task_and_off_removes_it() {
         let fake = Arc::new(FakeScheduler::new());
@@ -680,6 +702,8 @@ mod tests {
         a.set_enabled(false).unwrap();
     }
 
+    // Task Scheduler and its Windows paths: Windows only (Linux: `autostart::linux`).
+    #[cfg(windows)]
     #[test]
     fn scheduler_errors_surface_in_the_switch() {
         let fake = Arc::new(FakeScheduler::new());
@@ -697,6 +721,8 @@ mod tests {
         assert!(status.note.unwrap().contains("Access is denied"));
     }
 
+    // Task Scheduler and its Windows paths: Windows only (Linux: `autostart::linux`).
+    #[cfg(windows)]
     #[test]
     fn a_task_edited_by_hand_is_reported() {
         let fake = Arc::new(FakeScheduler::new());
