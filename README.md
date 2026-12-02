@@ -63,6 +63,46 @@ phone viewer and the opt-in clipboard text bridge). A per-user MSI is built by
 next steps, and [`docs/`](./docs) for the vision, research, architecture, security model, specs
 and plan.
 
+## Linux host
+
+The host also runs on Linux (built and tested on Ubuntu 26.04 with GNOME on Wayland; decisions in
+[`docs/decisions/0009-linux-host.md`](./docs/decisions/0009-linux-host.md)). It installs per user,
+from a checkout, without root:
+
+```sh
+cargo xtask install-linux            # release build, then installs into ~/.local
+cargo xtask uninstall-linux          # removes exactly what the install wrote
+```
+
+The install puts the binaries in `~/.local/lib/gander/`, a `gander` launcher in `~/.local/bin/`,
+a "Gander" entry and its icon in your app menu, and turns on "start when I sign in"
+(`~/.config/autostart/gander.desktop`; the switch in Settings or `gander --autostart off` turns it
+off). `--prefix <dir>` installs somewhere else. Running it again updates in place. Uninstalling
+keeps your configuration and paired devices (`~/.config/gander`, `~/.local/share/gander`).
+
+Build needs: Rust (stable), CMake 3.16 or newer, `pkg-config` and the GTK 3 and
+libayatana-appindicator3 development packages. At run time, `pdftoppm` (poppler-utils) and
+LibreOffice give PDF and Office previews, and Stream uses GStreamer (`gst-launch-1.0` with the
+PipeWire and x264 plugins). `cargo xtask preflight` says what is missing.
+
+What is different from Windows:
+
+- **Stream asks on the computer.** Wayland lets an app capture a window or send input only through
+  the desktop's screen-sharing dialog, so each Stream session waits for someone at the computer
+  to pick the window and allow it. GNOME also shows its own "screen is being shared" indicator
+  for as long as it runs.
+- **No firewall changes.** The host binds only to loopback and your private-network address, as
+  on Windows, but it never edits firewall rules (that needs root). If you run `ufw` or
+  `nftables`, allow the Gander port on the private-network interface yourself.
+- **The tray icon needs a tray.** On GNOME that is the AppIndicator extension (Ubuntu ships it;
+  `gnome-extensions enable ubuntu-appindicators@ubuntu.com` turns it on). Without it Gander
+  still runs, opens from the app menu, and tells you through desktop notifications when a device
+  connects or is viewing the computer.
+- **The windows use XWayland** when it is available, because the tray-and-toast window design
+  does not work on native Wayland yet (`GANDER_UI_BACKEND=wayland` forces it).
+- **The host key is protected by file permissions only** (mode 0600, like an SSH key), since there
+  is no DPAPI equivalent without a keyring prompt.
+
 ## Design
 
 <p align="center">

@@ -2,7 +2,31 @@
 
 ## Unreleased
 
-Nothing yet.
+- Linux host UI (ADR-0009 #13): single instance per data directory (`flock` on
+  `$XDG_RUNTIME_DIR/gander/<key>.lock`, `--open` over a same-user unix socket), the tray as an
+  AppIndicator on its own GTK thread (libappindicator; the tray-only loop wakes on a condition
+  variable), desktop notifications through `org.freedesktop.Notifications` (the "is viewing"
+  notice with critical urgency), the folder dialog through the xdg-desktop-portal FileChooser
+  (rfd), the windows on XWayland by default (native Wayland measured not to work with the
+  session design; `GANDER_UI_BACKEND` overrides) with the `fyi.arlo.Gander` app id, and output
+  that would be discarded sent to `host.log`.
+- Linux autostart (ADR-0009 #14): `gander-host --autostart on|off|status` and the Settings switch
+  write `$XDG_CONFIG_HOME/autostart/gander.desktop` (Exec quoted by the Desktop Entry rules,
+  pointing at the installed launcher).
+- Host key on Unix: created in a 0700 folder, never read or written through a symbolic link, a
+  loosened file narrowed back to 0600.
+- `cargo xtask install-linux [--prefix <dir>] [--no-build] [--no-autostart]` and
+  `uninstall-linux`: per-user install of the release host and worker into `~/.local/lib/gander`,
+  the `gander` launcher, the `fyi.arlo.Gander.desktop` menu entry and hicolor icons (rendered from
+  `brand/`), and the autostart entry through the host itself; idempotent, no root.
+- `cargo xtask preflight` on Linux: Windows-only checks skipped with a reason, the Android
+  toolchain optional, new checks for CMake, the GStreamer elements, `pdftoppm`, `soffice` and the
+  portal interfaces; free disk measured with `df`. `test-all` gains a `linux-packaging` step
+  (`desktop-file-validate` on the menu entry, icon rendering).
+- CI: `host-linux` workflow (ubuntu-latest): fmt, clippy, build, test, vectors-check, preflight
+  (report only) and an install/uninstall round trip into a temporary prefix.
+- UI code made warning-free on Rust 1.100 (`f32` literal fallback, `as_chunks`), and the sample
+  shares and Task Scheduler tests made platform-correct so the UI tests pass on Linux.
 
 ## 0.1.1 - 2026-11-03
 
