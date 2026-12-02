@@ -167,7 +167,7 @@ pub fn render(
             ((prim.clip_rect.max.x * ppp).round().min(w as f32)) as i32,
             ((prim.clip_rect.max.y * ppp).round().min(h as f32)) as i32,
         ];
-        for tri in mesh.indices.chunks_exact(3) {
+        for tri in mesh.indices.as_chunks::<3>().0 {
             let v = |i: u32| &mesh.vertices[i as usize];
             fill_triangle(
                 &mut buf,
@@ -316,7 +316,7 @@ mod tests {
         let bg = dominant(&img);
         assert_eq!(bg[3], 255);
         assert!(
-            img.rgba.chunks_exact(4).all(|p| p == bg),
+            img.rgba.as_chunks::<4>().0.iter().all(|p| *p == bg),
             "nothing but background"
         );
     }
@@ -348,12 +348,20 @@ mod tests {
         };
         let small = render((160, 60), 1.0, false, draw);
         let bg = dominant(&small);
-        let ink = small.rgba.chunks_exact(4).filter(|p| *p != bg).count();
+        let ink = small
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| **p != bg)
+            .count();
         assert!(ink > 40, "glyphs left {ink} non-background pixels");
         let big = render((320, 120), 2.0, false, draw);
         let ink2 = big
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| **p != dominant(&big))
             .count();
         assert!(ink2 > ink * 2, "{ink2} vs {ink}");

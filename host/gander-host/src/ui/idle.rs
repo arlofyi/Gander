@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The tray-only message loop: waits for a message to the main thread (the tray icon's window
 //! lives there) or a timeout, then dispatches everything queued. No winit, no window of our own.
+//! On Linux the tray has its own GTK thread, so this only waits for a timeout or a [`wake`].
 //!
 //! Between eframe sessions the thread also owns winit's hidden helper window; its messages are
 //! dispatched here too, and winit buffers what arrives while no session runs.
@@ -35,10 +36,30 @@ pub fn pump(timeout: Duration) {
     }
 }
 
-/// There is no tray on this platform yet: just waits.
+/// Set by [`wake`], taken by [`pump`].
+#[cfg(not(windows))]
+static WOKEN: (std::sync::Mutex<bool>, std::sync::Condvar) =
+    (std::sync::Mutex::new(false), std::sync::Condvar::new());
+
+/// Elsewhere the tray runs on its own thread (Linux: the GTK thread), so the main thread has no
+/// messages to dispatch: waits up to `timeout` or until [`wake`] is called.
 #[cfg(not(windows))]
 pub fn pump(timeout: Duration) {
-    std::thread::sleep(timeout);
+    let (lock, cvar) = &WOKEN;
+    let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut woken, _) = cvar
+        .wait_timeout_while(guard, timeout, |w| !*w)
+        .unwrap_or_else(|e| e.into_inner());
+    *woken = false;
+}
+
+/// Ends the current (or next) [`pump`] wait at once: a tray menu pick or an open request from
+/// another thread.
+#[cfg(not(windows))]
+pub fn wake() {
+    let (lock, cvar) = &WOKEN;
+    *lock.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    cvar.notify_all();
 }
 
 /// Gives the pages a session touched back to the system once the session is gone (the GL driver
@@ -55,3 +76,20 @@ pub fn trim_working_set() {
 /// Nothing to do on other platforms.
 #[cfg(not(windows))]
 pub fn trim_working_set() {}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wake_ends_the_wait_early() {
+        let t = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(50));
+            wake();
+        });
+        let start = std::time::Instant::now();
+        pump(Duration::from_secs(10));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        t.join().unwrap();
+    }
+}

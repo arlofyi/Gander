@@ -28,6 +28,13 @@ macro_rules! tray_png {
 /// The window icon (the app icon at 64 px).
 const WINDOW_PNG: &[u8] = include_bytes!("../../assets/gander-window-64.png");
 
+/// The embedded PNG for a tray state at the shipped size for `size` (the Linux indicator reads
+/// icons from files).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn tray_png_bytes(state: TrayState, size: u32) -> &'static [u8] {
+    tray_png(state, tray_size_for(size))
+}
+
 /// The embedded PNG for a tray state and one of [`TRAY_SIZES`].
 fn tray_png(state: TrayState, size: u32) -> &'static [u8] {
     match (state, size) {
@@ -136,7 +143,13 @@ mod tests {
                     .unwrap_or_else(|| panic!("{state:?} {size}: not an RGBA8 PNG"));
                 assert_eq!((icon.width, icon.height), (size, size), "{state:?}");
                 assert_eq!(icon.rgba.len(), (size * size * 4) as usize);
-                let opaque = icon.rgba.chunks_exact(4).filter(|p| p[3] == 255).count();
+                let opaque = icon
+                    .rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[3] == 255)
+                    .count();
                 assert!(opaque > 20, "{state:?} {size}: only {opaque} opaque pixels");
                 // The corner stays transparent: the lens does not fill its square.
                 assert_eq!(

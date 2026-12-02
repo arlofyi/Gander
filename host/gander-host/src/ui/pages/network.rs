@@ -167,7 +167,7 @@ fn check_row(ui: &mut egui::Ui, bar: Bar, title: &str, detail: &str) {
     };
     egui::Frame::new()
         .fill(p.layer)
-        .stroke(egui::Stroke::new(1.0, p.stroke))
+        .stroke(egui::Stroke::new(1.0_f32, p.stroke))
         .corner_radius(6)
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {

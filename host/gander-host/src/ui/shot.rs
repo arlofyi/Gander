@@ -262,7 +262,12 @@ pub fn render(shot: Shot, dark: bool) -> Image {
 /// Number of pixels that differ from the top-left pixel (the background of every window).
 pub fn drawn_pixels(img: &Image) -> usize {
     let bg = img.pixel(0, 0);
-    img.rgba.chunks_exact(4).filter(|p| **p != bg).count()
+    img.rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| **p != bg)
+        .count()
 }
 
 /// Renders every screenshot in both themes into `dir` (created if missing).
@@ -330,12 +335,16 @@ mod tests {
         let img = render(Shot::AddDeviceQr, true);
         let dark = img
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] < 40 && p[1] < 40 && p[2] < 40)
             .count();
         let white = img
             .rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] > 250 && p[1] > 250 && p[2] > 250)
             .count();
         assert!(dark > 1500, "{dark} near-black pixels: the QR modules");

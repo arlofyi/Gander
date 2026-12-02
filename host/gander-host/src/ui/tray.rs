@@ -12,6 +12,9 @@
 //! (`Shell_NotifyIconW` with `NIF_INFO`; Windows 10 and 11 show it as a toast in the Action
 //! Center), so "Pixel 9 connected" costs no window and no GL context.
 //!
+//! On Linux the icon is an AppIndicator on its own GTK thread and notifications go to
+//! `org.freedesktop.Notifications`: see [`linux`].
+//!
 //! Menu ids and their mapping to commands are plain data ([`command_for_menu_id`]) and tested; the
 //! Windows icon itself is exercised by `gander-host --ui-smoke`.
 
@@ -74,8 +77,16 @@ pub fn pause_label(paused: bool) -> String {
 #[cfg(windows)]
 pub use imp::Tray;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use linux::Tray;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub use stub::Tray;
+
+/// The AppIndicator tray (libappindicator on a GTK thread) and freedesktop notifications
+/// (ADR-0009 #13).
+#[cfg(target_os = "linux")]
+pub mod linux;
 
 #[cfg(windows)]
 mod imp {
@@ -243,10 +254,16 @@ mod imp {
             }
             Err("the shell did not accept the notification".to_owned())
         }
+
+        /// The "is viewing" notice: the same balloon on Windows (the tray icon and the viewing
+        /// pill stay on screen meanwhile).
+        pub fn notify_urgent(&self, title: &str, body: &str) -> Result<(), String> {
+            self.notify(title, body)
+        }
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 mod stub {
     use super::{Command, Sender, TrayState};
 
@@ -265,6 +282,11 @@ mod stub {
 
         /// Never called (there is no `Tray` value).
         pub fn notify(&self, _title: &str, _body: &str) -> Result<(), String> {
+            Err("no notifications on this platform".to_owned())
+        }
+
+        /// Never called (there is no `Tray` value).
+        pub fn notify_urgent(&self, _title: &str, _body: &str) -> Result<(), String> {
             Err("no notifications on this platform".to_owned())
         }
 

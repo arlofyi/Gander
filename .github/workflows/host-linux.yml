@@ -1,0 +1,109 @@
+name: host-linux
+
+# Host gates on a real Linux runner (ADR-0009): format, lint, build, tests and the per-user install.
+# Every #[cfg(target_os = "linux")] branch is only proven by building and testing it on Linux, as
+# host-windows.yml does for Windows. The dependency policy (cargo deny, all features and targets)
+# and the SBOM run once, in host-windows.yml.
+# Actions are pinned to commit SHAs (tag in the trailing comment); bump deliberately (WP-82).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: host-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  host:
+    name: fmt, clippy, test, install (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Build: GTK 3 and libayatana-appindicator3 (the tray, ADR-0009 #13) and pkg-config. The windows (winit, glutin), the portal dialog and D-Bus are
+      # pure Rust or loaded at run time, so they need no headers. CMake for the libopus build is
+      # on the image. Run time, for the render and Stream tests: poppler-utils (pdftoppm) and the
+      # GStreamer tools and plugins; desktop-file-utils validates the menu entry.
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libgtk-3-dev libayatana-appindicator3-dev \
+            poppler-utils desktop-file-utils \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-ugly gstreamer1.0-pipewire
+          cmake --version
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Cache cargo registry and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: host-linux-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            host-linux-${{ runner.os }}-
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --workspace
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Test vectors parse
+        run: cargo xtask vectors-check
+
+      - name: Preflight (Linux checks; report only)
+        continue-on-error: true
+        run: cargo xtask preflight
+
+      # ADR-0009 #14: the per-user install into a throw-away prefix and config folder, then the
+      # uninstall; both must leave nothing of theirs behind.
+      - name: install-linux and uninstall-linux
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+        run: |
+          prefix="$RUNNER_TEMP/gander prefix"
+          cargo xtask install-linux --prefix "$prefix"
+          test -x "$prefix/bin/gander"
+          test -x "$prefix/lib/gander/gander-host"
+          test -x "$prefix/lib/gander/gander-render"
+          desktop-file-validate "$prefix/share/applications/fyi.arlo.Gander.desktop"
+          test -f "$prefix/share/icons/hicolor/48x48/apps/fyi.arlo.Gander.png"
+          test -f "$XDG_CONFIG_HOME/autostart/gander.desktop"
+          "$prefix/bin/gander" --autostart status | grep -q 'autostart: on'
+          cargo xtask install-linux --prefix "$prefix" --no-build
+          cargo xtask uninstall-linux --prefix "$prefix"
+          test ! -e "$prefix/bin/gander"
+          test ! -e "$prefix/lib/gander"
+          test ! -e "$XDG_CONFIG_HOME/autostart/gander.desktop"
