@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-Nothing yet.
+- Linux host (ADR-0009): `gander_win::net` on Linux: interfaces from `getifaddrs` (the
+  `tailscale*` TUN device is reported as the Tailscale adapter), address and link changes from a
+  netlink route socket, the Tailscale LocalAPI over `/run/tailscale/tailscaled.sock` with the CLI
+  as fallback, `/proc/self/net/tcp{,6}` for this process's listeners, exclusive binding by
+  turning `SO_REUSEADDR`/`SO_REUSEPORT` off, and a read-only ufw summary for the self-check.
+- Linux host: `gander_win::session` on Linux: lock state from GNOME ScreenSaver and logind
+  `LockedHint`/`Active` (fail closed), lock and unlock signals with a 15 s re-query, idle time
+  from Mutter's IdleMonitor, power from UPower, keep-awake through logind and GNOME session
+  inhibitors; `gander_win::sysinfo::os_version` from os-release and the kernel release. The
+  session state types moved to `session/state.rs` and the Windows code to `session/windows.rs`
+  (no behaviour change).
 
 ## 0.1.1 - 2026-11-03
 
