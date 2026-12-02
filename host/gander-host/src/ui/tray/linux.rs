@@ -235,6 +235,17 @@ fn gtk_thread(
 /// Whether a StatusNotifier host (the GNOME AppIndicator extension, KDE Plasma, waybar...) owns
 /// `org.kde.StatusNotifierWatcher` on the session bus. `true` when the bus cannot be asked.
 pub fn tray_host_present() -> bool {
+    // On its own thread: the caller may be inside the host's tokio runtime, where a nested
+    // `block_on` panics ("Cannot start a runtime from within a runtime").
+    std::thread::Builder::new()
+        .name("gander-tray-probe".into())
+        .spawn(tray_host_present_blocking)
+        .ok()
+        .and_then(|h| h.join().ok())
+        .unwrap_or(true)
+}
+
+fn tray_host_present_blocking() -> bool {
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -390,6 +401,15 @@ mod tests {
             escape_body("<b>Pixel</b> & co"),
             "&lt;b&gt;Pixel&lt;/b&gt; &amp; co"
         );
+    }
+
+    /// The host calls this from inside its tokio runtime; a nested `block_on` used to panic.
+    #[test]
+    fn tray_probe_is_safe_inside_a_runtime() {
+        let rt = tokio::runtime::Builder::new_multi_thread().build().unwrap();
+        rt.block_on(async {
+            let _ = tray_host_present();
+        });
     }
 
     #[test]
