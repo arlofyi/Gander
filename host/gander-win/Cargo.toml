@@ -63,6 +63,11 @@ windows = { workspace = true, features = ["Win32_System_Com", "Win32_System_Sear
 rustix.workspace = true
 libc.workspace = true
 zbus.workspace = true
+# The portal module (Stream on Linux, ADR-0009 #6/#7/#9) runs its D-Bus calls on a private
+# runtime; futures-util for the signal streams.
+tokio.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

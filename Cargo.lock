@@ -1676,6 +1676,7 @@ dependencies = [
  "bytes",
  "gander-core",
  "gander-win",
+ "libc",
  "log",
  "opusic-c",
  "rtc",
@@ -1707,6 +1708,7 @@ dependencies = [
 name = "gander-win"
 version = "0.1.1"
 dependencies = [
+ "futures-util",
  "gander-core",
  "libc",
  "proptest",
@@ -1716,6 +1718,8 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "time",
+ "tokio",
+ "tracing",
  "windows 0.62.2",
  "windows-sys 0.61.2",
  "zbus",

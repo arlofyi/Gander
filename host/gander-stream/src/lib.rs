@@ -15,7 +15,10 @@
 //!   ports inside `[firewall] udp_ports`.
 //! - [`source`]: the capture + encode contract; [`win`] the Windows implementation (WGC, D3D11,
 //!   Media Foundation hardware H.264) and the lock and power adapters.
-//! - [`input`]: the data channels wired to `gander_win::input` (WP-52).
+//! - `linux` (Linux only, ADR-0009): the portal + GStreamer source, PipeWire application sound,
+//!   the lock and power adapters and `linux::engine_deps`.
+//! - [`input`]: the data channels wired to `gander_win::input` (WP-52; on Linux the portal's
+//!   input calls).
 //! - [`audio`]: the application's sound (WP-55): the [`audio::AudioSource`] contract, Opus
 //!   framing, the gate; [`win::audio`] the WASAPI process-loopback capture.
 //! - [`testing`]: the loopback viewer, the impairment relay and a synthetic source (test support,
@@ -28,9 +31,11 @@ pub mod engine;
 pub mod error;
 pub mod estimator;
 pub mod h264;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod input;
 pub mod interceptor;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod peer;
 pub mod ports;
 pub mod rate;
