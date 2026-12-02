@@ -51,6 +51,27 @@
   `preview::procs` reads `/proc` there. The worker spawner's shared types moved to
   `render/worker.rs` with `worker/windows.rs` and `worker/linux.rs` behind them (Windows code
   unchanged).
+- Linux Stream (ADR-0009 #6): `gander_win::portal`, one xdg-desktop-portal RemoteDesktop session
+  with a ScreenCast window source per Stream session (the owner picks the window in the GNOME
+  dialog; restore token kept owner-only), plus a registry that maps the engine's window handle to
+  that session and the started process.
+- Linux Stream capture: `gander_stream::linux::GstSource` runs a `gst-launch-1.0` child
+  (`pipewiresrc` -> `vah264enc` when it works, else `x264enc` -> RTP over a pipe) and rebuilds
+  access units; pause, keyframes, large bitrate changes and window resizes restart the child
+  (about 150 ms, IDR first).
+- Linux Stream sound: `gander_stream::linux::PipeWireAudio` captures only the PipeWire playback
+  streams of the launched process tree (`pw-dump`, server-recorded pids, no fallback to a device)
+  into the existing Opus path.
+- Linux input, clipboard and lock/power adapters: `gander_win::input` and `gander_win::clipboard`
+  on the portal session (evdev keys, Unicode keysyms, wheel notches; text clipboard, 64 KiB),
+  `gander_stream::linux::{SessionLock, SystemPower, engine_deps}`.
+- Linux launch and associations (ADR-0009 #10): `gander_win::assoc` resolves handlers from
+  `mimeapps.list`, `mimeinfo.cache` and `.desktop` files without running anything and refuses
+  ELF, `#!` and executable files, `.desktop`/AppImage/`.deb`/`.rpm`/`.run`/`.sh`/Flatpak/Snap
+  bundles, shells, interpreters, terminals, installers and (for now) browsers; `gander_win::launch`
+  expands `Exec` without a shell and starts the app in its own session.
+- `cargo run -p gander-stream --example portal_probe [-- --share [--input]]`: the owner's
+  attended check of the portal, the encoder and the capture.
 
 ## 0.1.1 - 2026-11-03
 
