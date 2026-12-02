@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! End-to-end tests of `gander-render.exe` through the host's spawner
-//! (`gander_win::render::worker::run_job`): job object, low integrity, handle duplication,
-//! exit codes, and golden checks (dimensions + perceptual hash, never bytes).
+//! End-to-end tests of `gander-render` through the host's spawner
+//! (`gander_win::render::worker::run_job`): job object, low integrity and handle duplication on
+//! Windows; process group, resource limits and descriptor passing on Linux; exit codes, and
+//! golden checks (dimensions + perceptual hash, never bytes).
 //!
 //! Every fixture is generated here; nothing binary is committed.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::fs::File;
 use std::io::{Cursor, Write};
@@ -415,6 +416,7 @@ fn pdf_page_one() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[cfg(windows)]
 #[test]
 fn shell_fallback_renders_and_rejects_icon_only() {
     let dir = temp_dir("shell");
@@ -505,21 +507,31 @@ fn png_bomb_under_pixel_limit_is_held_by_the_job_object() {
     }
 
     // The same file under a 100 ms CPU cap is killed by the job object and reported as a timeout.
-    let mut tight = config();
-    tight.limits.cpu_time = Duration::from_millis(100);
-    let report = run_with(&path, RenderKind::Image, 256, tight, |_| {});
-    assert_eq!(report.outcome, WorkerOutcome::TimedOut, "{}", report.stderr);
+    // (Linux: the `image` crate refuses this one at its allocation limit within a few
+    // milliseconds, so the CPU cap is shown on a decodable image in
+    // `linux_cpu_cap_and_memory_cap_hold`.)
+    #[cfg(windows)]
+    {
+        let mut tight = config();
+        tight.limits.cpu_time = Duration::from_millis(100);
+        let report = run_with(&path, RenderKind::Image, 256, tight, |_| {});
+        assert_eq!(report.outcome, WorkerOutcome::TimedOut, "{}", report.stderr);
+    }
 
     // And the worker's own watchdog ends it with exit code 3.
+    #[cfg(windows)]
     let report = run_with(&path, RenderKind::Image, 256, config(), |j| {
         j.timeout_ms = 100
     });
-    assert_eq!(
-        report.exit_code, 3,
-        "{:?} {}",
-        report.outcome, report.stderr
-    );
-    assert_eq!(report.outcome, WorkerOutcome::TimedOut);
+    #[cfg(windows)]
+    {
+        assert_eq!(
+            report.exit_code, 3,
+            "{:?} {}",
+            report.outcome, report.stderr
+        );
+        assert_eq!(report.outcome, WorkerOutcome::TimedOut);
+    }
 
     // A tiny memory cap holds too.
     let mut small = config();
@@ -538,7 +550,11 @@ fn host_wall_clock_kill_reports_timeout() {
     cfg.limits.wall_timeout = Duration::from_millis(150);
     let report = run_with(&path, RenderKind::Image, 256, cfg, |_| {});
     assert_eq!(report.outcome, WorkerOutcome::TimedOut, "{}", report.stderr);
+    // Windows terminates the job with exit code 3; Linux kills the group with SIGKILL.
+    #[cfg(windows)]
     assert_eq!(report.exit_code, 3);
+    #[cfg(target_os = "linux")]
+    assert_eq!(report.exit_code, 128 + 9);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -554,6 +570,122 @@ fn garbage_image_is_a_decoder_error() {
         matches!(
             report.outcome,
             WorkerOutcome::DecoderError | WorkerOutcome::Unsupported
+        ),
+        "{:?} {}",
+        report.outcome,
+        report.stderr
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Linux: a PNG the decoder accepts (8000 x 8000, 256 MB of pixels) takes well over 100 ms of
+/// CPU, so the host's CPU poll ends it; the worker's own watchdog ends it with exit code 3; and a
+/// 64 MiB memory cap (`RLIMIT_DATA`) makes the decode fail without touching the host.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_cpu_cap_and_memory_cap_hold() {
+    let dir = temp_dir("caps");
+    let path = dir.join("big.png");
+    std::fs::write(&path, zero_png(8_000, 8_000)).unwrap();
+
+    let mut tight = config();
+    tight.limits.cpu_time = Duration::from_millis(100);
+    let report = run_with(&path, RenderKind::Image, 256, tight, |_| {});
+    assert_eq!(report.outcome, WorkerOutcome::TimedOut, "{}", report.stderr);
+
+    let report = run_with(&path, RenderKind::Image, 256, config(), |j| {
+        j.timeout_ms = 100
+    });
+    assert_eq!(
+        report.exit_code, 3,
+        "{:?} {}",
+        report.outcome, report.stderr
+    );
+    assert_eq!(report.outcome, WorkerOutcome::TimedOut);
+
+    let mut small = config();
+    small.limits.memory_bytes = 64 * 1024 * 1024;
+    let report = run_with(&path, RenderKind::Image, 256, small, |_| {});
+    assert!(
+        matches!(
+            report.outcome,
+            WorkerOutcome::DecoderError | WorkerOutcome::Crashed(_)
+        ),
+        "{:?} {}",
+        report.outcome,
+        report.stderr
+    );
+    assert!(report.peak_memory_bytes <= 64 * 1024 * 1024, "{report:?}");
+
+    // Without the caps the same file renders.
+    let report = run(&path, RenderKind::Image, 256);
+    assert_eq!(decode_output(&report).dimensions(), (256, 256));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Linux has no shell thumbnail providers: the generic fallback is "unsupported" (exit 2).
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_shell_kind_is_unsupported() {
+    let dir = temp_dir("shell");
+    let png = dir.join("card.png");
+    std::fs::write(
+        &png,
+        encode(&DynamicImage::ImageRgb8(test_card()), ImageFormat::Png),
+    )
+    .unwrap();
+    let report = run(&png, RenderKind::Shell, 256);
+    assert_eq!(
+        report.outcome,
+        WorkerOutcome::Unsupported,
+        "{}",
+        report.stderr
+    );
+    assert_eq!(report.exit_code, 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Linux video posters through GStreamer. The clip is made with `gst-launch-1.0` (`x264enc`,
+/// `mp4mux`); the test is skipped with a message when those are not installed.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_video_poster_through_gstreamer() {
+    let dir = temp_dir("video");
+    let path = dir.join("clip.mp4");
+    let made = std::process::Command::new("gst-launch-1.0")
+        .args([
+            "-q",
+            "videotestsrc",
+            "num-buffers=60",
+            "pattern=smpte",
+            "!",
+            "video/x-raw,width=640,height=360,framerate=30/1",
+            "!",
+            "x264enc",
+            "!",
+            "mp4mux",
+            "!",
+            "filesink",
+        ])
+        .arg(format!("location={}", path.display()))
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("SKIP: gst-launch-1.0 with x264enc and mp4mux is not available");
+        return;
+    }
+    let report = run(&path, RenderKind::Video, 256);
+    let out = decode_output(&report);
+    assert_eq!(out.width().max(out.height()), 256, "{:?}", out.dimensions());
+    assert_eq!(out.dimensions(), (256, 144));
+
+    // Garbage with a video extension: no poster, never a crash of the host.
+    let bad = dir.join("bad.mp4");
+    std::fs::write(&bad, vec![0x42u8; 4096]).unwrap();
+    let report = run(&bad, RenderKind::Video, 256);
+    assert!(
+        matches!(
+            report.outcome,
+            WorkerOutcome::Unsupported | WorkerOutcome::DecoderError
         ),
         "{:?} {}",
         report.outcome,

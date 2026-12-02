@@ -32,6 +32,25 @@
   inhibitors; `gander_win::sysinfo::os_version` from os-release and the kernel release. The
   session state types moved to `session/state.rs` and the Windows code to `session/windows.rs`
   (no behaviour change).
+- Linux render worker (ADR-0009 #11): `gander-render` builds and runs on Linux. Each job runs in
+  its own process group with `RLIMIT_DATA` 512 MiB (`RLIMIT_AS` 2 GiB backstop), `RLIMIT_CPU`
+  20 s plus a host-side CPU poll, `RLIMIT_NOFILE`, `RLIMIT_FSIZE`, no core files,
+  `PR_SET_NO_NEW_PRIVS`, `PR_SET_PDEATHSIG`, nice 10, a clean environment and only stdio plus the
+  file (read-only, fd 3); the whole group is killed after every job and at the wall-clock
+  timeout.
+- Linux renderers: images through the `image` crate (EXIF orientation, pixel and allocation
+  limits; large photos scaled before the RGBA conversion), RAW embedded previews, PDF thumbnails,
+  pages, tiles and page counts through poppler (`pdfinfo`, `pdftoppm`), video posters and audio
+  cover art through GStreamer (`gst-video-thumbnailer`, `gst-audio-thumbnailer`, first-frame
+  `gst-launch-1.0` fallback), Office embedded thumbnails (EMF unsupported). No shell-thumbnail
+  fallback on Linux ("unsupported").
+- Linux Office previews through LibreOffice headless: private profile, own process group killed
+  and waited for (plus any process carrying the profile URL), no display or session bus in its
+  environment, `RLIMIT_DATA` 2 GiB; found in `/usr/lib/libreoffice/program` or on `PATH`.
+- `preview` (runner, service, LibreOffice), `thumbs::service` and `render::worker` build on Linux;
+  `preview::procs` reads `/proc` there. The worker spawner's shared types moved to
+  `render/worker.rs` with `worker/windows.rs` and `worker/linux.rs` behind them (Windows code
+  unchanged).
 
 ## 0.1.1 - 2026-11-03
 

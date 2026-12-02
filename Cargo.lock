@@ -1659,6 +1659,7 @@ dependencies = [
  "gander-core",
  "gander-win",
  "image",
+ "libc",
  "png",
  "serde_json",
  "webp",

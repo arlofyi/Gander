@@ -5,7 +5,7 @@
 //! without an embedded thumbnail); outputs are compared by dimensions, sampled pixels and a
 //! perceptual hash, never by bytes. Office COM is covered separately in `office_com.rs`.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 mod common;
 
@@ -382,6 +382,95 @@ fn pptx_with_an_embedded_thumbnail_degrades_to_it_and_without_one_has_no_preview
         bare.preview_kinds().office,
         gander_core::protocol::host::OfficePreview::Thumbnail
     );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Linux: the real LibreOffice converts a Word document and a workbook to PDF (throw-away
+/// profile, contained process group) and the pages come from that PDF. Prints the measured
+/// times. Skipped with a message when LibreOffice is not installed.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_libreoffice_renders_word_and_excel_pages() {
+    use std::time::Instant;
+    let env = OfficeEnv::detect();
+    let Some(soffice) = env.libreoffice.clone() else {
+        eprintln!("SKIPPED: no LibreOffice on this machine");
+        return;
+    };
+    let dir = temp_dir("lo-live");
+    let docx = write(&dir, "letter.docx", &common::docx());
+    let xlsx = write(&dir, "sheet.xlsx", &common::xlsx());
+    // A cold LibreOffice with a fresh profile takes seconds: let the call wait for it.
+    let config = PreviewServiceConfig {
+        page_wait: Duration::from_secs(120),
+        info_wait: Duration::from_secs(120),
+        ..PreviewServiceConfig::default()
+    };
+    let svc = PreviewService::new(cache(&dir), WorkerRunner { config: worker() }, env, config);
+    assert_eq!(svc.predict("docx"), PreviewKind::Office);
+
+    let started = Instant::now();
+    let p1 = page(&svc, &docx, 1, 800).unwrap();
+    let first = started.elapsed();
+    assert_eq!(p1.renderer, "libreoffice");
+    assert!(!p1.degraded);
+    let img = decode(&p1);
+    assert_eq!(img.width(), 800);
+    assert!(
+        img.height() > img.width(),
+        "a portrait page: {:?}",
+        img.dimensions()
+    );
+    // Some ink on a white page ("First page").
+    let gray = img.to_luma8();
+    assert!(gray.pixels().any(|p| p.0[0] < 100), "text was rendered");
+
+    let started = Instant::now();
+    let p2 = page(&svc, &docx, 2, 800).unwrap();
+    let second = started.elapsed();
+    assert_eq!(p2.pages, Some(2), "the page break gives two pages");
+    let meta = info(&svc, &docx).unwrap();
+    assert_eq!(meta.pages, Some(2));
+    assert_eq!(
+        page(&svc, &docx, 3, 800).unwrap_err(),
+        PreviewError::BadRequest("page out of range")
+    );
+
+    let started = Instant::now();
+    let sheet = page(&svc, &xlsx, 1, 800).unwrap();
+    let workbook = started.elapsed();
+    assert_eq!(decode(&sheet).width(), 800);
+    eprintln!(
+        "LibreOffice ({}): docx page 1 (convert + render) {first:?}, page 2 (from the cached \
+         PDF) {second:?}, xlsx page 1 {workbook:?}",
+        soffice.display()
+    );
+    // Nothing of the conversion is left running.
+    let marker = "gander-lo-";
+    let leftovers: Vec<String> = std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter_map(|e| std::fs::read(e.path().join("cmdline")).ok())
+        .map(|c| String::from_utf8_lossy(&c).replace('\0', " "))
+        .filter(|c| c.contains(marker) && c.contains("UserInstallation"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Linux: a PDF page render, timed (pdfinfo + pdftoppm in the worker), for the report.
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_pdf_page_render_time() {
+    use std::time::Instant;
+    let dir = temp_dir("pdf-time");
+    let path = write(&dir, "three.pdf", &common::pdf_pages(3));
+    let svc = service(&dir, OfficeEnv::none());
+    let started = Instant::now();
+    let r = page(&svc, &path, 2, 1080).unwrap();
+    let took = started.elapsed();
+    assert_eq!(decode(&r).width(), 1080);
+    eprintln!("PDF page 2 at 1080 px: {took:?} (worker spawn, pdfinfo, pdftoppm, WebP encode)");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
