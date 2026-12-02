@@ -14,8 +14,13 @@ use crate::render::job::RenderKind;
 pub mod cache;
 #[cfg(windows)]
 pub mod identity;
+// TEMPORARY (Linux port): worker "fs" provides the real Linux `identity`; delete these two lines
+// and `identity_linux_shim.rs` at merge.
+#[cfg(target_os = "linux")]
+#[path = "identity_linux_shim.rs"]
+pub mod identity;
 pub mod queue;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod service;
 
 /// Thumbnail sizes the host renders (`capabilities.thumb_sizes`).

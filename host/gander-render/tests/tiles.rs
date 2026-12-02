@@ -6,7 +6,7 @@
 //! inside the tile must have that cell's colour), at several levels and on the right and bottom
 //! edges where tiles are smaller.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 mod common;
 

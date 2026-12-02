@@ -20,13 +20,16 @@ pub mod office;
 pub mod queue;
 pub mod text;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod libreoffice;
 #[cfg(windows)]
 pub mod procs;
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+#[path = "procs_linux.rs"]
+pub mod procs;
+#[cfg(any(windows, target_os = "linux"))]
 pub mod runner;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod service;
 
 use office::OfficeBackend;

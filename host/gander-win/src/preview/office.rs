@@ -188,6 +188,28 @@ fn com_server_installed(probe: &dyn Probe, app: OfficeApp) -> bool {
     server_exe_path(&server).is_some_and(|p| probe.file_exists(&p))
 }
 
+/// LibreOffice on Linux: the distribution's install folder (Debian/Ubuntu, Fedora), the upstream
+/// packages in `/opt`, then `soffice` or `libreoffice` on `PATH`.
+#[cfg(not(windows))]
+fn find_libreoffice(probe: &dyn Probe) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = [
+        "/usr/lib/libreoffice/program/soffice",
+        "/usr/lib64/libreoffice/program/soffice",
+        "/opt/libreoffice/program/soffice",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .collect();
+    if let Some(path) = probe.env("PATH") {
+        for dir in path.split(':').filter(|d| d.starts_with('/')) {
+            candidates.push(Path::new(dir).join("soffice"));
+            candidates.push(Path::new(dir).join("libreoffice"));
+        }
+    }
+    candidates.into_iter().find(|c| probe.file_exists(c))
+}
+
+#[cfg(windows)]
 fn find_libreoffice(probe: &dyn Probe) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     // The documented UNO registration: the default value is the `program` folder.
@@ -420,6 +442,7 @@ mod tests {
         assert_eq!(env.backend_for("ppt"), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn libreoffice_is_found_by_registry_known_folder_or_path() {
         let soffice = PathBuf::from(r"D:\LO\program\soffice.exe");
@@ -462,6 +485,46 @@ mod tests {
         assert_eq!(env.backend_for("txt"), None);
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn linux_libreoffice_is_found_in_its_folder_or_on_path() {
+        let distro = PathBuf::from("/usr/lib/libreoffice/program/soffice");
+        let mut by_folder = Fake::default();
+        by_folder.files.insert(distro.clone());
+        by_folder.env.insert("PATH".into(), "/usr/bin".into());
+        by_folder.files.insert(PathBuf::from("/usr/bin/soffice"));
+        assert_eq!(OfficeEnv::detect_with(&by_folder).libreoffice, Some(distro));
+
+        let mut by_path = Fake::default();
+        by_path
+            .env
+            .insert("PATH".into(), "relative/bin:/usr/local/bin:/opt/lo".into());
+        by_path.files.insert(PathBuf::from("relative/bin/soffice"));
+        by_path.files.insert(PathBuf::from("/opt/lo/libreoffice"));
+        let env = OfficeEnv::detect_with(&by_path);
+        // Relative PATH entries are ignored.
+        assert_eq!(env.libreoffice, Some(PathBuf::from("/opt/lo/libreoffice")));
+        assert_eq!(env.capability(), OfficePreview::Render);
+        assert!(matches!(
+            env.backend_for("odt"),
+            Some(OfficeBackend::LibreOffice(_))
+        ));
+        // No Microsoft Office on Linux: the registry probe finds nothing.
+        assert!(!env.powerpoint && !env.word && !env.excel);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn linux_detection_matches_this_machine() {
+        let found = OfficeEnv::detect().libreoffice;
+        let expected = Path::new("/usr/lib/libreoffice/program/soffice").is_file()
+            || std::env::var("PATH")
+                .is_ok_and(|p| p.split(':').any(|d| Path::new(d).join("soffice").is_file()));
+        eprintln!("LibreOffice detection: {found:?}");
+        assert_eq!(found.is_some(), expected);
+    }
+
+    #[cfg(windows)]
     #[test]
     fn libreoffice_is_not_installed_on_this_machine() {
         // The development machine has no LibreOffice and must not get one: detection has to
