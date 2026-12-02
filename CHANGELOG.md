@@ -2,7 +2,25 @@
 
 ## Unreleased
 
-Nothing yet.
+### Host (Linux, Rust)
+
+- Linux path resolver (`gander_win::path`, ADR-0009 #3): per-segment `openat2` with
+  `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_XDEV` from an
+  `O_PATH` root, symlinks, magic links and mount points refused as `reparse_point`, FIFOs, sockets
+  and devices never opened (`forbidden`), the final item reopened `O_RDONLY | O_NOFOLLOW` and
+  checked to be the same inode, step 7 through `/proc/self/fd`; listing through the handle
+  (`getdents64` + `statx`), dot-files hidden, non-UTF-8 names counted as `unlistable`.
+- `paths.json`: five POSIX vectors (case-sensitive duplicates, `/proc/self/fd` and
+  `/proc/self/root` links, a FIFO, NUL in a name) and the `fifos` fixture key; the Linux runner
+  passes 64 of 67 vectors (the three Windows reparse-tag fixtures are skipped with a reason).
+- Linux directory watcher (`gander_win::watch`) on inotify, same `Watcher`/`Batch` API: shared
+  descriptors per directory, queue overflow reported to every watch, `ended` on deletion.
+- Linux config store (`gander_win::config_store`, ADR-0009 #2): `$XDG_CONFIG_HOME/gander` 0700,
+  files 0600 written via temp file + `fsync` + `renameat` through the directory handle,
+  `O_NOFOLLOW`, a symlinked or foreign-owned config directory refused; `PlatformConfigStore` on
+  both OSes; XDG data and cache directories.
+- Linux thumbnail identity (device, inode, size, mtime in ns) and `search::IndexSession`, which
+  reports no index so the host answers searches from its bounded walk.
 
 ## 0.1.1 - 2026-11-03
 

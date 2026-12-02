@@ -11,7 +11,8 @@ pub mod assoc;
 pub mod clipboard;
 #[cfg(windows)]
 mod com;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "config_store_linux.rs")]
 pub mod config_store;
 #[cfg(windows)]
 pub mod dpapi;
@@ -21,16 +22,19 @@ pub mod input;
 pub mod launch;
 #[cfg(windows)]
 pub mod net;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "path/linux/mod.rs")]
 pub mod path;
 pub mod preview;
 pub mod render;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "search_linux.rs")]
 pub mod search;
 #[cfg(windows)]
 pub mod session;
 #[cfg(windows)]
 pub mod sysinfo;
 pub mod thumbs;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "watch/linux.rs")]
 pub mod watch;

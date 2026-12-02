@@ -15,9 +15,12 @@
 //! Callers (Browse, Fetch, thumbnails, previews, stream launch) take the returned [`Resolved`]
 //! handle and never reopen by path.
 
+mod common;
 mod nt;
 #[cfg(test)]
 mod tests;
+
+pub use common::{Enumerated, ListError, Listing};
 
 use std::fs::File;
 use std::io;
@@ -28,8 +31,8 @@ use std::path::{Path, PathBuf};
 
 use gander_core::config::ShareConfig;
 use gander_core::path::{
-    CursorError, EntryAttrs, HiddenPatterns, ListFilter, ListPage, ListedEntry, MAX_LIST_ENTRIES,
-    RejectReason, ResolveError, ValidatedPath, reparse_tag_allowed, timestamp_from_filetime,
+    EntryAttrs, HiddenPatterns, ListFilter, ListedEntry, MAX_LIST_ENTRIES, RejectReason,
+    ResolveError, ValidatedPath, reparse_tag_allowed, timestamp_from_filetime,
 };
 use gander_core::protocol::Timestamp;
 use gander_core::protocol::files::{EntryKind, ListQuery};
@@ -376,40 +379,4 @@ impl Resolved {
             attrs: EntryAttrs::from_windows(attrs, tag),
         })
     }
-}
-
-/// All listable entries of one directory, before sorting and paging.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Enumerated {
-    /// Kept entries, in enumeration order (at most [`MAX_LIST_ENTRIES`]).
-    pub entries: Vec<ListedEntry>,
-    /// More than [`MAX_LIST_ENTRIES`] entries were listable.
-    pub truncated: bool,
-    /// Entries omitted because their names are not valid UTF-16 (unpaired surrogates).
-    pub unlistable: u64,
-}
-
-/// One page of a listing plus the directory-level flags of `ListResponse`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Listing {
-    /// Entries of this page and the next cursor.
-    pub page: ListPage,
-    /// See [`Enumerated::truncated`].
-    pub truncated: bool,
-    /// See [`Enumerated::unlistable`].
-    pub unlistable: u64,
-}
-
-/// Listing failure.
-#[derive(Debug, thiserror::Error)]
-pub enum ListError {
-    /// The resolved item is a file (sent as `bad_path`).
-    #[error("not a directory")]
-    NotADirectory,
-    /// The cursor is invalid (sent as `bad_request`).
-    #[error(transparent)]
-    Cursor(#[from] CursorError),
-    /// Enumeration failed (sent as `internal`).
-    #[error("directory enumeration failed: {0}")]
-    Io(#[from] io::Error),
 }

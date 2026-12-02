@@ -12,7 +12,8 @@
 use crate::render::job::RenderKind;
 
 pub mod cache;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+#[cfg_attr(target_os = "linux", path = "identity_linux.rs")]
 pub mod identity;
 pub mod queue;
 #[cfg(windows)]
