@@ -12,6 +12,7 @@
 //! | Path | What |
 //! | --- | --- |
 //! | `lib/gander/gander-host`, `lib/gander/gander-render` | the release binaries (`cargo build --locked --release`) |
+//! | `lib/gander/install.json` | `{"kind": "linux-user", "version": "X.Y.Z"}`: marks the per-user install, so the host updates itself (ADR-0010) |
 //! | `bin/gander` | a two-line `sh` launcher that `exec`s the host with its arguments |
 //! | `share/applications/fyi.arlo.Gander.desktop` | the menu entry (`gander --open`) |
 //! | `share/icons/hicolor/<n>x<n>/apps/fyi.arlo.Gander.png`, `scalable/apps/fyi.arlo.Gander.svg` | the app icon, rendered from `brand/` |
@@ -36,8 +37,16 @@ use crate::proc::{display_path, find_on_path, workspace_root};
 /// `gander_host::ui::autostart::linux::APP_ID`.
 pub const APP_ID: &str = "fyi.arlo.Gander";
 
+/// The install marker (`gander_host::update::linux::INSTALL_JSON`).
+pub const INSTALL_JSON: &str = "install.json";
+
+/// `install.json` for `version` (`gander_host::update::linux::InstallMarker`).
+pub fn install_marker(version: &str) -> String {
+    format!("{{\n  \"kind\": \"linux-user\",\n  \"version\": \"{version}\"\n}}\n")
+}
+
 /// The binaries installed into `lib/gander`.
-const BINARIES: [&str; 2] = ["gander-host", "gander-render"];
+pub const BINARIES: [&str; 2] = ["gander-host", "gander-render"];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
@@ -97,6 +106,11 @@ impl Layout {
         self.lib.join("gander-host")
     }
 
+    /// The per-user install marker the self-update reads.
+    fn marker(&self) -> PathBuf {
+        self.lib.join(INSTALL_JSON)
+    }
+
     fn icon_png(&self, size: u32) -> PathBuf {
         self.icons
             .join(format!("{size}x{size}"))
@@ -114,6 +128,7 @@ impl Layout {
     /// Every file the install writes (not the autostart entry, which the host owns).
     fn files(&self) -> Vec<PathBuf> {
         let mut v: Vec<PathBuf> = BINARIES.iter().map(|b| self.lib.join(b)).collect();
+        v.push(self.marker());
         v.push(self.launcher.clone());
         v.push(self.desktop.clone());
         v.extend(
@@ -274,7 +289,7 @@ fn refuse_root() -> Result<()> {
     Ok(())
 }
 
-fn build_release() -> Result<PathBuf> {
+pub fn build_release() -> Result<PathBuf> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut args = vec!["build", "--locked", "--release"];
     for p in BINARIES {
@@ -320,6 +335,11 @@ pub fn run_install(args: &[String]) -> Result<ExitCode> {
         let dst = layout.lib.join(name);
         report(&dst, install_file(&dst, &bytes, 0o755)?);
     }
+    let marker = install_marker(env!("CARGO_PKG_VERSION"));
+    report(
+        &layout.marker(),
+        install_file(&layout.marker(), marker.as_bytes(), 0o644)?,
+    );
     let script = launcher_script(&layout.host())?;
     report(
         &layout.launcher,
@@ -400,7 +420,9 @@ pub fn run_uninstall(args: &[String]) -> Result<ExitCode> {
         }
     }
     let mut removed = 0;
-    for f in layout.files() {
+    // Leftovers of a self-update that did not finish cleaning up.
+    let leftovers = BINARIES.iter().map(|b| layout.lib.join(format!("{b}.old")));
+    for f in layout.files().into_iter().chain(leftovers) {
         match std::fs::remove_file(&f) {
             Ok(()) => {
                 removed += 1;
@@ -510,7 +532,7 @@ mod tests {
         let files = l.files();
         assert_eq!(
             files.len(),
-            2 + 1 + 1 + crate::icons::HICOLOR_SIZES.len() + 1
+            2 + 1 + 1 + 1 + crate::icons::HICOLOR_SIZES.len() + 1
         );
         assert!(files.iter().all(|f| f.starts_with("/home/u/.local")));
     }
@@ -563,6 +585,20 @@ mod tests {
         }
         assert_eq!(std::fs::read_dir(f.parent().unwrap()).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_install_marker_is_what_the_host_reads() {
+        let m: serde_json::Value = serde_json::from_str(&install_marker("0.2.0")).unwrap();
+        assert_eq!(m["kind"], "linux-user");
+        assert_eq!(m["version"], "0.2.0");
+        let host =
+            std::fs::read_to_string(workspace_root().join("host/gander-host/src/update/linux.rs"))
+                .unwrap();
+        assert!(host.contains(&format!(
+            "pub const INSTALL_JSON: &str = \"{INSTALL_JSON}\";"
+        )));
+        assert!(host.contains("pub const KIND_LINUX_USER: &str = \"linux-user\";"));
     }
 
     #[test]

@@ -18,6 +18,7 @@ mod mockups;
 mod notices;
 mod preflight;
 mod proc;
+mod release;
 mod repro;
 mod sbom;
 mod testall;
@@ -78,6 +79,13 @@ Tasks:
                                     the sign-in entry through `gander-host --autostart on`; idempotent
   uninstall-linux [--prefix <dir>]  turn the sign-in entry off and remove exactly what install-linux wrote
                                     (configuration and data are kept)
+  linux-package [--no-build] [--out-dir <dir>]
+                                    Linux x86-64: build the release host and worker and write the release
+                                    tarball gander-host-<version>-linux-x86_64.tar.gz (top folder
+                                    gander-<version>/, plain files only; default target/release-assets/)
+  release-manifest --version X.Y.Z --dir <dir> [--apk-signer-sha256 <hex>] [--notes-file <file>]
+                                    write <dir>/gander-manifest.json (schema 1) from the release assets in
+                                    <dir>: sizes and SHA-256; signing is done by CI with openssl
   help                              show this message
 ";
 
@@ -102,6 +110,8 @@ fn main() -> ExitCode {
         Some("docs-check") => docs::run(&args[1..]),
         Some("install-linux") => linux_install::run_install(&args[1..]),
         Some("uninstall-linux") => linux_install::run_uninstall(&args[1..]),
+        Some("linux-package") => release::run_linux_package(&args[1..]),
+        Some("release-manifest") => release::run_release_manifest(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
