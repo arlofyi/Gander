@@ -65,6 +65,10 @@ data class SearchPage(
     val nextCursor: String?,
     /** What answered (the index or the walk); null from a host that predates it. */
     val via: SearchVia? = null,
+    /** File text was asked for and only names could be searched (spec 2026-12-10). */
+    val contentUnavailable: Boolean = false,
+    /** The host did not take the filter parameters; the phone filtered this page itself. */
+    val filteredOnPhone: Boolean = false,
 )
 
 data class RecentPage(val entries: List<Entry>, val partial: Boolean)

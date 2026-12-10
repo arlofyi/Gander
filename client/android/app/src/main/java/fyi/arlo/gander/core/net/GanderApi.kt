@@ -1,5 +1,6 @@
 package fyi.arlo.gander.core.net
 
+import fyi.arlo.gander.core.data.browse.SearchParams
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.core.net.protocol.HashAlgo
 import fyi.arlo.gander.core.net.protocol.HashResponse
@@ -126,9 +127,17 @@ class GanderApi(private val client: OkHttpClient, private val endpoint: HostEndp
         cursor: String? = null,
         /** `content` also searches inside files (an indexed share); null is the host's default, names. */
         scope: String? = null,
+        /** The filters of spec 2026-12-10 (`type`, `modified_after`, ...); empty sends none. */
+        filters: SearchParams = SearchParams(),
     ): SearchResponse =
         get(
-            shareUrl(share, "search", path).q("q", q).q("limit", limit).q("cursor", cursor).q("scope", scope).build(),
+            shareUrl(share, "search", path).q("q", q).q("limit", limit).q("cursor", cursor).q("scope", scope)
+                .q("type", filters.type)
+                .q("modified_after", filters.modifiedAfter)
+                .q("modified_before", filters.modifiedBefore)
+                .q("kind", filters.kind)
+                .q("sort", filters.sort)
+                .build(),
             SearchResponse.serializer(),
         )
 

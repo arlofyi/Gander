@@ -16,6 +16,10 @@ val sasVectors: File = rootProject.file("../../protocol/test-vectors/sas.json")
 // cannot drift from the Rust host's (host/gander-core/src/tiles.rs runs the same file).
 val tileVectors: File = rootProject.file("../../protocol/test-vectors/tiles.json")
 
+// The search type groups (spec 2026-12-10), published by the host's gander-core::filetypes. Read by
+// FileTypeVectorsTest, which skips while the file does not exist.
+val fileTypeVectors: File = rootProject.file("../../protocol/test-vectors/filetypes.json")
+
 android {
     namespace = "fyi.arlo.gander"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -90,6 +94,9 @@ android {
             test.inputs.file(sasVectors).withPathSensitivity(PathSensitivity.NONE)
             test.systemProperty("gander.tileVectors", tileVectors.absolutePath)
             test.inputs.file(tileVectors).withPathSensitivity(PathSensitivity.NONE)
+            test.systemProperty("gander.fileTypeVectors", fileTypeVectors.absolutePath)
+            test.inputs.files(fileTypeVectors.parentFile.listFiles { f -> f.name == fileTypeVectors.name }.orEmpty())
+                .withPathSensitivity(PathSensitivity.NONE)
         }
     }
 }
