@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Self-update, host side (ADR-0010, U1): `gander_core::update` reads the schema 1 release
+  manifest, verifies its ECDSA P-256 signature against the compiled-in release key
+  (`release/update-key.pub.pem`) before parsing, offers only newer non-pre-release versions,
+  ignores a manifest older than the highest one verified, and checks downloads by size and
+  SHA-256 (shared vectors in `protocol/test-vectors/update.json`). `gander_host::update` checks
+  GitHub after the owner agrees (`[updates] check`, asked once on the Home banner; 2 minutes after
+  start, every 24 h, Check now), talks only to GitHub hosts with `User-Agent:
+  Gander-Updater/<version>` (ureq, rustls with ring, the system trust store), and installs only
+  after Install: Linux per-user install (staging, plain-file-only extraction, `--version` check,
+  renames, a `--post-update-check` watchdog that rolls back a new host that does not start within
+  30 s, `*.old` cleanup), Windows MSI through `msiexec /passive`. Development builds never check
+  or install. A Stream session or file transfer defers the restart. UI: the Home banner (consent,
+  "Update available" with notes, Install / Later, progress), an "Update available" tray item, a
+  desktop notification, and a Settings "Updates" section (switch, Check now, last check).
+  `gander-host --version`. `install-linux` writes `lib/gander/install.json`.
+- Release pipeline: `cargo xtask linux-package` (deterministic tarball, top folder
+  `gander-X.Y.Z/`), `cargo xtask release-manifest` (sizes and SHA-256 of the assets) and
+  `.github/workflows/release.yml` on `v*` tags (Linux tarball, MSI, signed APK with its signer
+  certificate hash, the manifest signed with `openssl`, `SHA256SUMS`, `gh release create`).
+- Workspace version 0.2.0.
 - Linux host wiring: `gander-host` on Linux is the full host. XDG directories (config, data,
   cache), the owner-only config store for the configuration and the host key, Browse/Fetch,
   previews and thumbnails (`gander-render` beside the host), folder zips, events (logind/GNOME
