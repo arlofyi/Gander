@@ -33,7 +33,6 @@
     <string name="browser_show">Show</string>
     <string name="browser_sort_note">Folders always come first. Sort is remembered for this share.</string>
     <string name="browser_offline_title">Can\'t reach %1$s</string>
-    <string name="browser_offline_body">Showing what was seen earlier. Files saved on this phone still open.</string>
     <string name="browser_offline_fix">Check it is on and awake, and that Tailscale is connected.</string>
     <string name="selection_folders_note">Folders cannot be fetched as a whole yet.</string>
     <plurals name="selection_fetch_count">

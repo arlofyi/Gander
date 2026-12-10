@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search everywhere, filters, recent searches and the offline notices (spec 2026-12-10, Part 3). -->
+<resources>
+    <!-- Offline -->
+    <string name="offline_copy">Offline: showing the copy from %1$s.</string>
+    <string name="offline_never_saved">This folder hasn\'t been opened before, so there is no saved copy. Gander can\'t reach %1$s right now.</string>
+    <string name="connection_help">Connection help</string>
+
+    <!-- Filters -->
+    <string name="search_filter_type">Type</string>
+    <plurals name="search_filter_type_count">
+        <item quantity="one">%1$d type</item>
+        <item quantity="other">%1$d types</item>
+    </plurals>
+    <string name="search_filter_any_type">Any type</string>
+    <string name="search_filter_modified">Modified</string>
+    <string name="modified_any">Any time</string>
+    <string name="modified_today">Today</string>
+    <string name="modified_7_days">Last 7 days</string>
+    <string name="modified_30_days">Last 30 days</string>
+    <string name="modified_this_year">This year</string>
+    <string name="search_sort_relevance">Best match</string>
+    <string name="search_sort_modified">Newest first</string>
+    <string name="search_sort_name">Name, A to Z</string>
+    <string name="search_sort_size">Largest first</string>
+    <string name="type_image">Images</string>
+    <string name="type_video">Videos</string>
+    <string name="type_audio">Audio</string>
+    <string name="type_document">Documents</string>
+    <string name="type_pdf">PDFs</string>
+    <string name="type_spreadsheet">Spreadsheets</string>
+    <string name="type_presentation">Presentations</string>
+    <string name="type_text">Text</string>
+    <string name="type_code">Code</string>
+    <string name="type_archive">Archives</string>
+    <string name="search_filtered_on_phone">This computer can\'t filter searches yet, so the phone filtered the results.</string>
+
+    <!-- Recent searches -->
+    <string name="search_recent">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
+    <string name="search_recent_remove">Remove \"%1$s\" from recent searches</string>
+
+    <!-- Search everywhere -->
+    <string name="search_all_shares">Search all shares</string>
+    <string name="search_everywhere_prompt">Type a name to search every shared folder on all your computers.</string>
+    <string name="search_everywhere_empty">No matches for \"%1$s\" in any shared folder.</string>
+    <string name="search_group_title">%1$s · %2$s</string>
+    <plurals name="search_group_more">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <string name="search_group_less">Show fewer</string>
+    <string name="search_group_load_more">Load more</string>
+    <string name="search_group_partial">Some results may be missing here.</string>
+    <string name="search_host_failed">Couldn\'t search %1$s.</string>
+</resources>

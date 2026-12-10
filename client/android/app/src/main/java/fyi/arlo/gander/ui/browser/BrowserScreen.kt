@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -87,6 +88,7 @@ import fyi.arlo.gander.core.data.UiError
 import fyi.arlo.gander.core.data.UiErrorKind
 import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.data.browse.KindsFilter
+import fyi.arlo.gander.core.data.browse.SearchFilters
 import fyi.arlo.gander.core.data.browse.SortField
 import fyi.arlo.gander.core.data.browse.SortOrder
 import fyi.arlo.gander.core.data.browse.SortSpec
@@ -94,6 +96,7 @@ import fyi.arlo.gander.core.data.browse.ViewMode
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.ui.common.CachedChip
 import fyi.arlo.gander.ui.common.ErrorPanel
+import fyi.arlo.gander.ui.common.relativeTimeText
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.Banner
 import fyi.arlo.gander.ui.components.BannerTone
@@ -125,6 +128,7 @@ object BrowserTags {
     const val FETCH_SELECTED = "browser-fetch-selected"
     const val MORE = "browser-more"
     const val ZIP = "browser-zip"
+    const val NEVER_SAVED = "browser-never-saved"
 
     fun entry(path: String) = "entry-$path"
 }
@@ -153,6 +157,17 @@ class BrowserActions(
     val onFetchSelected: (() -> Unit)? = null,
     /** Null while nothing consumes the folder download (WP-68): the overflow item is then not offered. */
     val onDownloadZip: (() -> Unit)? = null,
+    /** Search filter chips changed (spec 2026-12-10). */
+    val onSearchFilters: (SearchFilters) -> Unit = {},
+    /** The keyboard's Search key. */
+    val onSubmitSearch: () -> Unit = {},
+    val onUseRecentSearch: (String) -> Unit = {},
+    val onRemoveRecentSearch: (String) -> Unit = {},
+    val onClearRecentSearches: () -> Unit = {},
+    /** "Search all shares" with the current text; null hides the chip. */
+    val onSearchAllShares: ((String) -> Unit)? = null,
+    /** "Connection help" when the computer can't be reached; null hides the link. */
+    val onConnectionHelp: (() -> Unit)? = null,
 )
 
 /**
@@ -169,6 +184,8 @@ fun BrowserScreen(
     modifier: Modifier = Modifier,
     highlightedPath: String? = null,
     onZipFolder: ((EntryTarget) -> Unit)? = null,
+    onSearchAllShares: ((String) -> Unit)? = null,
+    onConnectionHelp: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -180,6 +197,8 @@ fun BrowserScreen(
     val currentOpenFile by rememberUpdatedState(onOpenFile)
     val currentFetch by rememberUpdatedState(onFetchSelected)
     val currentZip by rememberUpdatedState(onZipFolder)
+    val currentSearchAll by rememberUpdatedState(onSearchAllShares)
+    val currentHelp by rememberUpdatedState(onConnectionHelp)
     val actions = remember(viewModel) {
         BrowserActions(
             onNavigateUp = onNavigateUp,
@@ -209,6 +228,13 @@ fun BrowserScreen(
             } else {
                 { currentZip?.invoke(viewModel.currentFolderTarget()) }
             },
+            onSearchFilters = viewModel::setSearchFilters,
+            onSubmitSearch = viewModel::submitSearch,
+            onUseRecentSearch = viewModel::useRecentSearch,
+            onRemoveRecentSearch = viewModel::removeRecentSearch,
+            onClearRecentSearches = viewModel::clearRecentSearches,
+            onSearchAllShares = if (onSearchAllShares == null) null else { text -> currentSearchAll?.invoke(text) },
+            onConnectionHelp = if (onConnectionHelp == null) null else { { currentHelp?.invoke() } },
         )
     }
     BrowserContent(state, actions, modifier, highlightedPath)
@@ -385,6 +411,7 @@ private fun SearchField(state: BrowserUiState, actions: BrowserActions, modifier
         placeholder = { Text(stringResource(R.string.browser_search_hint, scopeLabel), color = c.text3) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { actions.onSubmitSearch() }),
         trailingIcon = {
             if (state.search.text.isNotEmpty()) {
                 IconButton(onClick = { actions.onSearchText("") }) {
@@ -690,28 +717,37 @@ private fun InlineNote(text: String, modifier: Modifier = Modifier, isError: Boo
 @Composable
 private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlightedPath: String?) {
     val listing = state.listing
+    val notice = listing.notice
+    val hostLabel = state.hostName.ifEmpty { state.shareName }
     Column(modifier = Modifier.fillMaxSize()) {
-        listing.cachedAtMillis?.let {
+        if (notice is FolderNotice.Offline) {
+            // Offline is visible (spec 2026-12-10): this is the saved copy, with its age and Retry.
             Banner(
                 tone = BannerTone.WARN,
                 icon = GanderIcons.Cloud,
-                title = stringResource(R.string.browser_offline_title, state.hostName.ifEmpty { state.shareName }),
+                title = stringResource(R.string.offline_copy, relativeTimeText(notice.cachedAtMillis)),
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag(BrowserTags.CACHED),
             ) {
-                Text(stringResource(R.string.browser_offline_body), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    stringResource(R.string.browser_offline_fix),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                Text(stringResource(R.string.browser_offline_title, hostLabel), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.browser_offline_fix), style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = actions.onRefresh, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        Text(stringResource(R.string.action_retry), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
+                    }
+                    actions.onConnectionHelp?.let { help ->
+                        TextButton(onClick = help) {
+                            Text(stringResource(R.string.connection_help), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
         // A failed refresh over entries that are already on screen: keep them, say why.
-        if (listing.error != null && listing.loaded && listing.cachedAtMillis == null) {
+        if (notice is FolderNotice.RefreshFailed) {
             InlineNote(
-                text = stringResource(R.string.browser_refresh_failed) + " " + listing.error.text(),
+                text = stringResource(R.string.browser_refresh_failed) + " " + notice.error.text(),
                 isError = true,
                 retry = actions.onRefresh,
             )
@@ -719,6 +755,13 @@ private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlighte
         if (listing.refreshing) GanderProgress(fraction = null)
         Box(modifier = Modifier.weight(1f)) {
             when {
+                notice is FolderNotice.NeverSaved -> ErrorPanel(
+                    error = listing.error ?: UiError(UiErrorKind.OFFLINE),
+                    onRetry = actions.onRefresh,
+                    onHelp = actions.onConnectionHelp,
+                    message = stringResource(R.string.offline_never_saved, hostLabel),
+                    modifier = Modifier.fillMaxSize().testTag(BrowserTags.NEVER_SAVED),
+                )
                 listing.error != null && !listing.loaded ->
                     ErrorPanel(listing.error, onRetry = actions.onRefresh, modifier = Modifier.fillMaxSize())
                 !listing.loaded -> SkeletonRows()
@@ -808,8 +851,26 @@ private fun RecentBody(state: BrowserUiState, actions: BrowserActions, highlight
 private fun SearchBody(state: BrowserUiState, actions: BrowserActions, highlightedPath: String?) {
     val search = state.search
     Column(modifier = Modifier.fillMaxSize()) {
-        if (state.canSearchInside) SearchInsideChip(search.inFiles, actions.onSearchInFiles)
+        SearchFilterBar(
+            filters = search.filters,
+            onChange = actions.onSearchFilters,
+            leading = {
+                val all = actions.onSearchAllShares
+                if (all != null) {
+                    GanderChip(
+                        text = stringResource(R.string.search_all_shares),
+                        icon = GanderIcons.Search,
+                        style = ChipStyle.OUTLINED,
+                        selected = false,
+                        onClick = { all(search.text.trim()) },
+                        modifier = Modifier.testTag(SearchTags.ALL_SHARES),
+                    )
+                }
+                if (state.canSearchInside) SearchInsideChip(search.inFiles, actions.onSearchInFiles)
+            },
+        )
         if (search.searching || search.loadingMore) GanderProgress(fraction = null)
+        if (search.searchedText != null && search.filteredOnPhone) FilteredOnPhoneNote()
         if (search.searchedText != null && search.namesOnly) {
             InlineNote(stringResource(R.string.browser_search_names_only), modifier = Modifier.testTag(BrowserTags.NAMES_ONLY))
         }
@@ -820,6 +881,15 @@ private fun SearchBody(state: BrowserUiState, actions: BrowserActions, highlight
             when {
                 search.error != null && search.searchedText == null ->
                     ErrorPanel(search.error, onRetry = actions.onRefresh, modifier = Modifier.fillMaxSize())
+                search.text.isBlank() && state.recentSearches.isNotEmpty() ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        RecentSearchList(
+                            recent = state.recentSearches,
+                            onUse = actions.onUseRecentSearch,
+                            onRemove = actions.onRemoveRecentSearch,
+                            onClear = actions.onClearRecentSearches,
+                        )
+                    }
                 search.searchedText == null && search.text.isBlank() ->
                     EmptyMessage(
                         stringResource(if (search.inFiles) R.string.browser_search_prompt_inside else R.string.browser_search_prompt),
@@ -845,23 +915,14 @@ private fun SearchBody(state: BrowserUiState, actions: BrowserActions, highlight
 /** "Search inside files" (WP-66): a chip under the search field, selected while it is on. */
 @Composable
 private fun SearchInsideChip(on: Boolean, onChange: (Boolean) -> Unit) {
-    val text = stringResource(R.string.browser_search_inside)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GanderChip(
-            text = text,
-            icon = GanderIcons.File,
-            style = if (on) ChipStyle.SELECTED else ChipStyle.OUTLINED,
-            selected = on,
-            onClick = { onChange(!on) },
-            modifier = Modifier.testTag(BrowserTags.SEARCH_INSIDE),
-        )
-    }
+    GanderChip(
+        text = stringResource(R.string.browser_search_inside),
+        icon = GanderIcons.Doc,
+        style = if (on) ChipStyle.SELECTED else ChipStyle.OUTLINED,
+        selected = on,
+        onClick = { onChange(!on) },
+        modifier = Modifier.testTag(BrowserTags.SEARCH_INSIDE),
+    )
 }
 
 @Composable
@@ -906,8 +967,6 @@ private fun EmptyMessage(text: String, onRefresh: (() -> Unit)?) {
 
 // The list and the grid -----------------------------------------------------------------------------
 
-private const val PREFETCH_DISTANCE = 10
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryCollection(
@@ -951,7 +1010,7 @@ private fun EntryCollection(
             LoadMoreEffect(
                 key = displays.size,
                 enabled = canLoadMore,
-                threshold = displays.size - PREFETCH_DISTANCE,
+                threshold = loadMoreThreshold(displays.size),
                 lastVisibleIndex = { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
                 onLoadMore = actions.onLoadMore,
             )
@@ -982,7 +1041,7 @@ private fun EntryCollection(
             LoadMoreEffect(
                 key = displays.size,
                 enabled = canLoadMore,
-                threshold = displays.size - PREFETCH_DISTANCE,
+                threshold = loadMoreThreshold(displays.size),
                 lastVisibleIndex = { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 },
                 onLoadMore = actions.onLoadMore,
             )
@@ -1009,8 +1068,8 @@ private fun EntryCollection(
 }
 
 /**
- * Calls [onLoadMore] when the last visible item is within [PREFETCH_DISTANCE] of the end (cursor
- * paging). Re-evaluates when [key] (the item count) changes, so a page that leaves the end still
+ * Calls [onLoadMore] once the last visible item passes [threshold], 70 % of what is loaded
+ * ([loadMoreThreshold], cursor paging). Re-evaluates when [key] (the item count) changes, so a page that leaves the end still
  * in view asks for the next one.
  */
 @Composable
