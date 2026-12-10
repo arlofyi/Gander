@@ -22,7 +22,7 @@ folder is still named `OTG View`.
 
 ## Status
 
-**Version 0.1.1 (host) / 0.1.0 (Android).** Phases 0 and 1 are built and gated; Phase 2 is built
+**Version 0.2.0 (host and Android; Linux host, self-update and search index, ADR-0009/0010).** Phases 0 and 1 are built and gated; Phase 2 is built
 (WP-50..57); parts of Phase 3 are built (WP-60, 66, 67, 68, 82). The MSI installs on Windows 11 and
 a phone and a tablet pair with it (owner-verified 2026-11-03). The remote is
 `github.com/arlofyi/Gander` (public); its history was squashed on 2026-11-03 and the old history
