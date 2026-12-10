@@ -52,8 +52,11 @@ object Routes {
     const val ARG_HOST_ID = "hostId"
     const val ARG_SHARE_ID = "shareId"
 
+    /** Optional folder a browser opens at (a search result); the browser's ViewModel reads it as its path. */
+    const val ARG_PATH = "path"
+
     const val SHARES = "hosts/{$ARG_HOST_ID}/shares"
-    const val BROWSER = "hosts/{$ARG_HOST_ID}/shares/{$ARG_SHARE_ID}"
+    const val BROWSER = "hosts/{$ARG_HOST_ID}/shares/{$ARG_SHARE_ID}?$ARG_PATH={$ARG_PATH}"
 
     /** Downloads: every fetch, in progress and finished (bottom navigation). */
     const val DOWNLOADS = "downloads"
@@ -67,7 +70,10 @@ object Routes {
 
     fun shares(hostId: String) = "hosts/${Uri.encode(hostId)}/shares"
 
-    fun browser(hostId: String, shareId: String) = "hosts/${Uri.encode(hostId)}/shares/${Uri.encode(shareId)}"
+    fun browser(hostId: String, shareId: String, path: String? = null): String {
+        val base = "hosts/${Uri.encode(hostId)}/shares/${Uri.encode(shareId)}"
+        return if (path.isNullOrEmpty()) base else "$base?$ARG_PATH=${Uri.encode(path)}"
+    }
 }
 
 /**
