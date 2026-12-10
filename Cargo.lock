@@ -1517,6 +1517,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1690,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "gander-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "crc32fast",
@@ -1707,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "gander-e2e"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1732,7 +1742,7 @@ dependencies = [
 
 [[package]]
 name = "gander-host"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1762,6 +1772,7 @@ dependencies = [
  "serde",
  "serde_json",
  "socket2",
+ "tar",
  "thiserror 2.0.21",
  "time",
  "tokio",
@@ -1771,6 +1782,7 @@ dependencies = [
  "tracing",
  "tray-icon",
  "ulid",
+ "ureq",
  "windows-sys 0.61.2",
  "winit",
  "zbus",
@@ -1779,7 +1791,7 @@ dependencies = [
 
 [[package]]
 name = "gander-render"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "gander-core",
@@ -1796,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "gander-stream"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1821,7 +1833,7 @@ dependencies = [
 
 [[package]]
 name = "gander-testwin"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gander-core",
@@ -1833,7 +1845,7 @@ dependencies = [
 
 [[package]]
 name = "gander-win"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "gander-core",
@@ -4724,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "spike-capture"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gander-testwin",
@@ -4735,7 +4747,7 @@ dependencies = [
 
 [[package]]
 name = "spike-encode"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "spike-capture",
@@ -4744,7 +4756,7 @@ dependencies = [
 
 [[package]]
 name = "spike-identity"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -4753,7 +4765,7 @@ dependencies = [
 
 [[package]]
 name = "spike-input"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -4765,7 +4777,7 @@ dependencies = [
 
 [[package]]
 name = "spike-webrtc"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4900,6 +4912,16 @@ dependencies = [
  "pkg-config",
  "toml 0.8.2",
  "version-compare",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]
@@ -5386,6 +5408,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
+name = "ureq"
+version = "3.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
+dependencies = [
+ "base64 0.23.1",
+ "log",
+ "percent-encoding",
+ "rustls",
+ "rustls-pki-types",
+ "ureq-proto",
+ "utf8-zero",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ureq-proto"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
+dependencies = [
+ "base64 0.23.1",
+ "http",
+ "httparse",
+ "log",
+]
+
+[[package]]
 name = "url"
 version = "2.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5415,6 +5465,12 @@ dependencies = [
  "svgtypes",
  "tiny-skia-path",
 ]
+
+[[package]]
+name = "utf8-zero"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"
@@ -5755,6 +5811,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
 dependencies = [
  "libwebp-sys",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
+dependencies = [
+ "rustls-pki-types",
 ]
 
 [[package]]
@@ -6393,7 +6458,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "blake3",

@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Adds the test key to the trusted update keys and exposes `update::testing` (signing with it).
+# Never enabled in a release build.
+test-hooks = []
+
 [dependencies]
 base64.workspace = true
 crc32fast.workspace = true

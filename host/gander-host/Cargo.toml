@@ -18,7 +18,7 @@ path = "src/main.rs"
 default = ["ui"]
 # Enables the binary's `--test-approve` flag (integration harnesses only; never in a release
 # build). The library hook itself refuses unless every listener socket is on loopback.
-test-hooks = []
+test-hooks = ["gander-core/test-hooks"]
 # The tray icon and settings windows (WP-18, `src/ui/`). Without it the host runs headless
 # (integration harnesses, CI): `cargo build -p gander-host --no-default-features`.
 ui = ["dep:eframe", "dep:egui", "dep:qrcode", "dep:png", "dep:tray-icon", "dep:rfd", "dep:gtk", "dep:winit", "dep:libappindicator"]
@@ -46,6 +46,10 @@ tokio-rustls.workspace = true
 tower.workspace = true
 tracing.workspace = true
 ulid.workspace = true
+# Self-update (src/update): HTTPS to GitHub after consent, and the Linux release tarball.
+ureq.workspace = true
+tar.workspace = true
+flate2.workspace = true
 # UI (feature `ui`)
 eframe = { workspace = true, optional = true }
 egui = { workspace = true, optional = true }
