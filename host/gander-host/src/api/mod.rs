@@ -29,7 +29,7 @@
 //! | `GET /v1/shares` | - | shares the device holds any permission on |
 //! | `GET /v1/shares/{share}/list` | `list` | cursor, sort, order, kinds, ext, `ETag` / `If-None-Match` -> 304 |
 //! | `GET /v1/shares/{share}/stat` | `list` | `meta=1`: header sniff, worker `Info` op with `preview` |
-//! | `GET /v1/shares/{share}/search` | `list` | the Windows Search index when the folder is crawled (WP-66: `scope=name\|content`, `via`), else a bounded BFS (2 s); `partial`, resumable cursor |
+//! | `GET /v1/shares/{share}/search` | `list` | the Windows Search index when the folder is crawled (WP-66: `scope=name\|content`, `via`), LocalSearch for content on Linux, the host's own name index (S1), else a bounded BFS (2 s); filters `kind`, `type`, `modified_after`/`_before`, `sort`; `partial`, resumable cursor |
 //! | `GET /v1/recent` | `list` | per share: top 3 levels or 20,000 entries, cached 60 s |
 //! | `GET/HEAD /v1/shares/{share}/file` | `fetch` | single `Range`, `If-Range`, `If-Match`, strong `ETag`, 412 / 416 |
 //! | `GET /v1/shares/{share}/hash` | `fetch` | blake3 / sha256, cached per ETag, 503 while computing |
@@ -368,6 +368,10 @@ pub struct ApiState {
     index: Option<Arc<dyn IndexBackend>>,
     /// Per share: the root key, when the answer was found, and whether the root is indexed.
     index_status: Mutex<HashMap<ShareId, (RootKey, Instant, bool)>>,
+    /// The host's own name index (S1); `None` when not started (tests, a failed start).
+    name_index: Option<Arc<crate::index::IndexService>>,
+    /// GNOME LocalSearch for `scope=content` (Linux; `None` elsewhere and in tests).
+    localsearch: Option<Arc<crate::index::localsearch::LocalSearch>>,
     events: Option<EventsLink>,
     network: RwLock<Option<Arc<TrustNetwork>>>,
     streams: RwLock<Option<crate::lifecycle::StreamSessions>>,
@@ -416,6 +420,8 @@ impl ApiState {
             searches: Mutex::new(HashMap::new()),
             index: Some(Arc::new(WindowsSearch)),
             index_status: Mutex::new(HashMap::new()),
+            name_index: None,
+            localsearch: None,
             events: None,
             network: RwLock::new(None),
             streams: RwLock::new(None),
@@ -503,6 +509,29 @@ impl ApiState {
         self
     }
 
+    /// Connects the host's own name index (S1). [`ApiState::set_config`] keeps it in step with the
+    /// shares.
+    pub fn with_name_index(mut self, index: Arc<crate::index::IndexService>) -> Self {
+        self.name_index = Some(index);
+        self
+    }
+
+    /// The host's own name index, if connected (the Shares page shows its state).
+    pub fn name_index(&self) -> Option<&Arc<crate::index::IndexService>> {
+        self.name_index.as_ref()
+    }
+
+    /// Connects GNOME LocalSearch for `scope=content` (Linux).
+    pub fn with_localsearch(mut self, ls: Arc<crate::index::localsearch::LocalSearch>) -> Self {
+        self.localsearch = Some(ls);
+        self
+    }
+
+    /// LocalSearch, if connected.
+    pub fn localsearch(&self) -> Option<&Arc<crate::index::localsearch::LocalSearch>> {
+        self.localsearch.as_ref()
+    }
+
     /// Replaces the Windows Search backend (tests use a fake); `None` turns the index off, so
     /// every share offers the bounded walk only.
     pub fn with_search_index(mut self, index: Option<Arc<dyn IndexBackend>>) -> Self {
@@ -556,6 +585,9 @@ impl ApiState {
     pub fn set_config(&self, config: HostConfig) {
         if let Some(link) = &self.events {
             link.shares.replace(config.clone());
+        }
+        if let Some(index) = &self.name_index {
+            index.sync(&config);
         }
         *self.config.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(config);
         self.recent

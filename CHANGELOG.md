@@ -22,6 +22,25 @@
   `.github/workflows/release.yml` on `v*` tags (Linux tarball, MSI, signed APK with its signer
   certificate hash, the manifest signed with `openssl`, `SHA256SUMS`, `gh release create`).
 - Workspace version 0.2.0.
+- Search index and search filters (S1, `docs/specs/2026-12-10-self-update-and-search.md` Part 2):
+  the host keeps a per-share name index (`gander_host::index`, redb in `<data_dir>/index/`, built
+  by one lowest-priority thread per share through the path resolver: `show_hidden`, hidden
+  patterns, always-omitted names, no links followed; folders on the per-share `index_skip` list,
+  default `node_modules`, `.git`, `target`, `__pycache__`, `.cache`, `.gradle`, `.venv`, `venv`,
+  `.next`, `dist`, `build`, are names but not descended; 2,000,000 entries at most; paused while a
+  Stream session runs; refreshed every 30 minutes by folder mtime and at once for folders the
+  watcher reports; deleted and rebuilt when stale or corrupt). `/search` answers from it
+  (`via: "index"`, `n1.` cursors) once it is built and `/shares` says `search: "indexed"`; every
+  hit is resolved again through `ShareRoot::resolve` and the listing filter. New optional
+  parameters `kind`, `type` (extension groups, `gander_core::filetypes`, exported as
+  `protocol/test-vectors/filetypes.json`), `modified_after`, `modified_before` and `sort`
+  (`relevance`, `modified`, `name`, `size`) for every search path; unknown values are
+  `bad_request`. Names match folded (NFKD, no diacritics, lower case), every word anywhere
+  (`protocol/test-vectors/search.json`). On Linux `scope=content` asks GNOME LocalSearch when the
+  folder is inside its indexed folders (`via: "localsearch"`, `l1.` cursors); otherwise the
+  answer carries `content_unavailable: true`. The Shares page shows each share's index state,
+  edits the skip list and offers "Let GNOME index this folder for content search". Measurements:
+  `docs/specs/2026-12-10-search-index-findings.md`.
 - Linux host wiring: `gander-host` on Linux is the full host. XDG directories (config, data,
   cache), the owner-only config store for the configuration and the host key, Browse/Fetch,
   previews and thumbnails (`gander-render` beside the host), folder zips, events (logind/GNOME

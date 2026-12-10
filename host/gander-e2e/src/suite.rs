@@ -1089,6 +1089,194 @@ impl Suite<'_> {
             }
             .await
         );
+        // S1: the host's own name index. The share becomes `search: "indexed"` once its index is
+        // built (seconds for the fixture); searches are then answered `via: index`.
+        case!(
+            self,
+            "search.own_index",
+            ep,
+            Kind::Success,
+            None,
+            async {
+                let started = Instant::now();
+                loop {
+                    let r = self.send(&Req::get("/v1/shares")).await?;
+                    let shares = self.json_ok(&r, 200, "SharesResponse")?;
+                    let indexed = shares["shares"]
+                        .as_array()
+                        .and_then(|a| a.iter().find(|s| s["id"] == SHARE))
+                        .is_some_and(|s| s["search"] == "indexed");
+                    if indexed {
+                        break;
+                    }
+                    if started.elapsed() > Duration::from_secs(60) {
+                        return Err("the share was not \"indexed\" within 60 s".to_owned());
+                    }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                let r = self
+                    .send(&Req::get(format!("/v1/shares/{SHARE}/search?q=deep")))
+                    .await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(v["via"] == "index", || format!("via is {}", v["via"]))?;
+                ensure(
+                    v["entries"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|e| e["path"] == DEEP)),
+                    || format!("{DEEP} not found from the index"),
+                )?;
+                // Folded matching: plain ASCII finds the accented folder name.
+                let r = self
+                    .send(&Req::get(format!("/v1/shares/{SHARE}/search?q=UNICODE")))
+                    .await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(
+                    v["entries"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|e| e["path"] == UNICODE_DIR)),
+                    || format!("{UNICODE_DIR} not found by its folded name"),
+                )?;
+                // Every word, in any order.
+                let r = self
+                    .send(&Req::get(format!(
+                        "/v1/shares/{SHARE}/search?q={}",
+                        enc("pages three")
+                    )))
+                    .await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(
+                    v["entries"]
+                        .as_array()
+                        .is_some_and(|a| a.len() == 1 && a[0]["path"] == PDF),
+                    || format!("\"pages three\" gave {}", v["entries"]),
+                )?;
+                // Nothing the listing hides is found (hidden pattern `private/**`, hidden file).
+                for q in ["secret", "hidden"] {
+                    let r = self
+                        .send(&Req::get(format!("/v1/shares/{SHARE}/search?q={q}")))
+                        .await?;
+                    let v = self.json_ok(&r, 200, "SearchResponse")?;
+                    ensure(
+                        v["entries"].as_array().is_some_and(|a| a.is_empty()),
+                        || format!("q={q} found {}", v["entries"]),
+                    )?;
+                }
+                Ok(())
+            }
+            .await
+        );
+        case!(
+            self,
+            "search.filters",
+            ep,
+            Kind::Success,
+            None,
+            async {
+                let get = |query: String| Req::get(format!("/v1/shares/{SHARE}/search?{query}"));
+                // kind
+                let r = self.send(&get("q=a&kind=dir".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                let a = v["entries"].as_array().cloned().unwrap_or_default();
+                ensure(
+                    !a.is_empty() && a.iter().all(|e| e["kind"] == "dir"),
+                    || format!("kind=dir gave {a:?}"),
+                )?;
+                let r = self.send(&get("q=deep&kind=file".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                let a = v["entries"].as_array().cloned().unwrap_or_default();
+                ensure(
+                    a.iter().all(|e| e["kind"] == "file") && a.iter().any(|e| e["path"] == DEEP),
+                    || format!("kind=file gave {a:?}"),
+                )?;
+                // type
+                let r = self.send(&get("q=e&type=pdf".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                let a = v["entries"].as_array().cloned().unwrap_or_default();
+                ensure(
+                    a.iter().all(|e| e["ext"] == "pdf") && a.iter().any(|e| e["path"] == PDF),
+                    || format!("type=pdf gave {a:?}"),
+                )?;
+                let r = self.send(&get("q=three&type=image,audio".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(
+                    v["entries"].as_array().is_some_and(|a| a.is_empty()),
+                    || format!("type=image,audio found {}", v["entries"]),
+                )?;
+                // modified_after / modified_before
+                let r = self
+                    .send(&get(format!(
+                        "q=deep&modified_after={}",
+                        enc("2999-01-01T00:00:00Z")
+                    )))
+                    .await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(
+                    v["entries"].as_array().is_some_and(|a| a.is_empty()),
+                    || format!("modified_after 2999 found {}", v["entries"]),
+                )?;
+                let r = self
+                    .send(&get(format!(
+                        "q=deep&modified_before={}&modified_after={}",
+                        enc("2999-01-01T00:00:00Z"),
+                        enc("2000-01-01T00:00:00+01:00")
+                    )))
+                    .await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                ensure(
+                    v["entries"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|e| e["path"] == DEEP)),
+                    || format!("a date range around now lost {DEEP}"),
+                )?;
+                // sort=size: largest first.
+                let r = self.send(&get("q=e&kind=file&sort=size".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                let sizes: Vec<u64> = v["entries"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|e| e["size"].as_u64()).collect())
+                    .unwrap_or_default();
+                ensure(
+                    sizes.len() > 2 && sizes.windows(2).all(|w| w[0] >= w[1]),
+                    || format!("sort=size gave sizes {sizes:?}"),
+                )?;
+                // scope=content: an answer from names only says so.
+                let r = self.send(&get("q=deep&scope=content".into())).await?;
+                let v = self.json_ok(&r, 200, "SearchResponse")?;
+                let via = v["via"].as_str().unwrap_or("");
+                ensure(via != "walk" || v["content_unavailable"] == true, || {
+                    "a walk answered scope=content without content_unavailable".to_owned()
+                })?;
+                Ok(())
+            }
+            .await
+        );
+        for (id, query) in [
+            ("search.bad_request.kind", "q=a&kind=folder"),
+            ("search.bad_request.type", "q=a&type=pdf,photos"),
+            ("search.bad_request.type_case", "q=a&type=PDF"),
+            ("search.bad_request.type_repeat", "q=a&type=pdf,pdf"),
+            (
+                "search.bad_request.modified_after",
+                "q=a&modified_after=yesterday",
+            ),
+            (
+                "search.bad_request.modified_before",
+                "q=a&modified_before=2026-13-01",
+            ),
+            ("search.bad_request.sort", "q=a&sort=mtime"),
+            (
+                "search.bad_request.own_cursor",
+                "q=a&cursor=n1.0123456789abcdef.zz",
+            ),
+        ] {
+            self.expect_error(
+                id,
+                ep,
+                ErrorCode::BadRequest,
+                Req::get(format!("/v1/shares/{SHARE}/search?{query}")),
+            )
+            .await;
+        }
         self.expect_error(
             "search.bad_request.no_q",
             ep,

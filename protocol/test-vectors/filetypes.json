@@ -1,0 +1,336 @@
+{
+ "description": "Extension groups of the search `type` parameter (docs/specs/2026-12-10-self-update-and-search.md, Part 2). `groups` is generated from host/gander-core/src/filetypes.rs (a unit test fails when they differ). The extension is what follows the last '.', lower-cased; a name that starts with '.' and has no other dot, ends with '.', or has no '.' has none. No extension is in two groups. Folders never belong to a group (a `type` filter drops them). Each vector gives a name, its kind and the expected group (null: none).",
+ "version": 1,
+ "groups": [
+  {
+   "id": "image",
+   "extensions": [
+    "jpg",
+    "jpeg",
+    "jpe",
+    "jfif",
+    "png",
+    "gif",
+    "bmp",
+    "webp",
+    "tif",
+    "tiff",
+    "heic",
+    "heif",
+    "avif",
+    "jxl",
+    "svg",
+    "ico",
+    "psd",
+    "xcf",
+    "raw",
+    "dng",
+    "cr2",
+    "cr3",
+    "nef",
+    "arw",
+    "orf",
+    "rw2",
+    "raf"
+   ]
+  },
+  {
+   "id": "video",
+   "extensions": [
+    "mp4",
+    "m4v",
+    "mov",
+    "mkv",
+    "avi",
+    "webm",
+    "wmv",
+    "flv",
+    "mpg",
+    "mpeg",
+    "3gp",
+    "mts",
+    "m2ts",
+    "vob",
+    "ogv"
+   ]
+  },
+  {
+   "id": "audio",
+   "extensions": [
+    "mp3",
+    "wav",
+    "flac",
+    "aac",
+    "m4a",
+    "ogg",
+    "oga",
+    "opus",
+    "wma",
+    "aif",
+    "aiff",
+    "mid",
+    "midi",
+    "amr"
+   ]
+  },
+  {
+   "id": "document",
+   "extensions": [
+    "doc",
+    "docx",
+    "docm",
+    "dot",
+    "dotx",
+    "odt",
+    "ott",
+    "rtf",
+    "pages",
+    "wpd",
+    "wps",
+    "epub",
+    "mobi"
+   ]
+  },
+  {
+   "id": "pdf",
+   "extensions": [
+    "pdf"
+   ]
+  },
+  {
+   "id": "spreadsheet",
+   "extensions": [
+    "xls",
+    "xlsx",
+    "xlsm",
+    "xlsb",
+    "xlt",
+    "xltx",
+    "ods",
+    "ots",
+    "numbers",
+    "csv",
+    "tsv"
+   ]
+  },
+  {
+   "id": "presentation",
+   "extensions": [
+    "ppt",
+    "pptx",
+    "pptm",
+    "pps",
+    "ppsx",
+    "pot",
+    "potx",
+    "odp",
+    "otp",
+    "key"
+   ]
+  },
+  {
+   "id": "text",
+   "extensions": [
+    "txt",
+    "text",
+    "md",
+    "markdown",
+    "rst",
+    "log",
+    "nfo",
+    "tex",
+    "org",
+    "adoc",
+    "srt",
+    "vtt"
+   ]
+  },
+  {
+   "id": "code",
+   "extensions": [
+    "rs",
+    "py",
+    "js",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "jsx",
+    "java",
+    "kt",
+    "kts",
+    "c",
+    "h",
+    "cpp",
+    "cc",
+    "cxx",
+    "hpp",
+    "hh",
+    "cs",
+    "go",
+    "rb",
+    "php",
+    "swift",
+    "m",
+    "mm",
+    "scala",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "ps1",
+    "psm1",
+    "bat",
+    "cmd",
+    "sql",
+    "html",
+    "htm",
+    "css",
+    "scss",
+    "sass",
+    "less",
+    "json",
+    "yaml",
+    "yml",
+    "toml",
+    "xml",
+    "ini",
+    "cfg",
+    "conf",
+    "gradle",
+    "lua",
+    "pl",
+    "r",
+    "dart",
+    "vue",
+    "svelte",
+    "ipynb"
+   ]
+  },
+  {
+   "id": "archive",
+   "extensions": [
+    "zip",
+    "7z",
+    "rar",
+    "tar",
+    "gz",
+    "tgz",
+    "bz2",
+    "tbz2",
+    "xz",
+    "txz",
+    "zst",
+    "lz",
+    "lzma",
+    "cab",
+    "iso",
+    "dmg"
+   ]
+  }
+ ],
+ "vectors": [
+  {
+   "id": "photo-upper",
+   "name": "Holiday.JPG",
+   "kind": "file",
+   "group": "image"
+  },
+  {
+   "id": "raw-camera",
+   "name": "IMG_0001.CR2",
+   "kind": "file",
+   "group": "image"
+  },
+  {
+   "id": "video-mkv",
+   "name": "film.mkv",
+   "kind": "file",
+   "group": "video"
+  },
+  {
+   "id": "audio-opus",
+   "name": "voice.opus",
+   "kind": "file",
+   "group": "audio"
+  },
+  {
+   "id": "doc-docx",
+   "name": "Letter.docx",
+   "kind": "file",
+   "group": "document"
+  },
+  {
+   "id": "pdf",
+   "name": "Report.Final.PDF",
+   "kind": "file",
+   "group": "pdf"
+  },
+  {
+   "id": "sheet-csv",
+   "name": "data.csv",
+   "kind": "file",
+   "group": "spreadsheet"
+  },
+  {
+   "id": "deck-pptx",
+   "name": "Deck.pptx",
+   "kind": "file",
+   "group": "presentation"
+  },
+  {
+   "id": "text-md",
+   "name": "notes.md",
+   "kind": "file",
+   "group": "text"
+  },
+  {
+   "id": "code-rs",
+   "name": "main.rs",
+   "kind": "file",
+   "group": "code"
+  },
+  {
+   "id": "archive-tgz",
+   "name": "backup.tgz",
+   "kind": "file",
+   "group": "archive"
+  },
+  {
+   "id": "archive-last-ext",
+   "name": "backup.tar.gz",
+   "kind": "file",
+   "group": "archive"
+  },
+  {
+   "id": "dotfile",
+   "name": ".bashrc",
+   "kind": "file",
+   "group": null
+  },
+  {
+   "id": "no-ext",
+   "name": "Makefile",
+   "kind": "file",
+   "group": null
+  },
+  {
+   "id": "trailing-dot",
+   "name": "odd.",
+   "kind": "file",
+   "group": null
+  },
+  {
+   "id": "unknown",
+   "name": "thing.qqq",
+   "kind": "file",
+   "group": null
+  },
+  {
+   "id": "dir-with-ext",
+   "name": "photos.jpg",
+   "kind": "dir",
+   "group": null
+  }
+ ]
+}

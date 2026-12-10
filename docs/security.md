@@ -86,6 +86,16 @@ does not expose the machine.
     follows the stream's approval and visibility (the being-viewed indicators say "with sound"), is
     captured only while the stream is live and unmuted, and `[stream] audio = false` disables it.
 
+15. **Search indexes are caches, never authorities.** The host's own name index (S1) is built
+    through the path resolver (no links followed, hidden and omitted entries left out, nothing
+    outside the root) and every candidate it, Windows Search or GNOME LocalSearch returns is
+    resolved again through `ShareRoot::resolve`, checked against the listing filter on every
+    ancestor, and reported from the open handle; a stale or hostile row is dropped. The index
+    holds names, sizes and dates of shared folders only, in the per-user data directory (owner-only
+    on Linux), and is deleted with its share. LocalSearch is only read (its CLI, run as the user,
+    terms limited to letters and digits after `--`); its configuration changes only on the owner's
+    click on the Shares page.
+
 ## Residual risks, stated
 
 - **Stream is app-level access.** Once an app is streaming, its Open/Save dialogs expose the

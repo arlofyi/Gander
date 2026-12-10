@@ -342,6 +342,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: vec![],
+            index_skip: None,
             stream_default: StreamDecision::Ask,
             grants: vec![ShareGrant {
                 device: "dev_test".into(),

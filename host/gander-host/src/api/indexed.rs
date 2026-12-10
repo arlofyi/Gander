@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `GET /v1/shares/{share}/search` answered from the Windows Search index (WP-66), and the
-//! per-share `search: "indexed"` advertisement.
+//! `GET /v1/shares/{share}/search` answered from an index: the Windows Search index (WP-66),
+//! GNOME LocalSearch for `scope=content` on Linux, or the host's own name index (S1,
+//! [`crate::index`]); and the per-share `search: "indexed"` advertisement.
+//!
+//! # Order
+//!
+//! A first page tries Windows Search (when the folder is crawled), then, for `scope=content` on
+//! Linux, LocalSearch (when the folder is inside its indexed folders), then the host's own name
+//! index (when it is ready for the share and the folder is indexed), then the walk. A cursor
+//! continues the source that made it (`i1.` Windows Search, `l1.` LocalSearch, `n1.` the own
+//! index, `s1.` the walk); when that source can no longer answer, the walk starts over.
 //!
 //! # When the index is used
 //!
@@ -31,16 +40,23 @@
 //!    (`ListFilter::keeps`): hidden and system entries unless the share shows them, and the
 //!    always-omitted names. So the index finds exactly what a listing would have shown.
 //! 4. The entry (size, times, flags, name) comes from the handle, not from the index, so a stale
-//!    row cannot lie about a file; for a name search the stored name must contain the text, so a
-//!    renamed file does not match its old name.
+//!    row cannot lie about a file; for a name search the stored name must match the words, so a
+//!    renamed file does not match its old name, and the filters (`kind`, `type`, modification
+//!    times) are checked on that entry.
+//!
+//! The same steps run for every source: a LocalSearch `file://` URI is decoded and must lie
+//! below the folder's real path ([`crate::index::localsearch::relative_rest`]); a row of the own
+//! index is a share-relative path that must lie below the searched folder. Both then go through
+//! [`Mapper`] exactly like a Windows Search row.
 //!
 //! Permissions are the same as the walk's: `list` on the share, checked before this module runs.
 //!
 //! # Paging
 //!
-//! The cursor is `i1.<tag>.<offset>`: `offset` is how many index rows were consumed, and `tag`
-//! binds it to the share, folder, text and scope of the query that made it (a cursor of another
-//! query is `bad_request`). A page reads at most [`MAX_SCAN_ROWS`] rows and stops early at 2 s;
+//! The cursor is `<source>.<tag>.<offset>` (`i1`, `l1` or `n1`): `offset` is how many index rows
+//! (ranked rows for the own index) were consumed, and `tag` binds it to the source, share, folder,
+//! text, scope, filters and sort of the query that made it (a cursor of another query is
+//! `bad_request`). A page reads at most [`MAX_SCAN_ROWS`] rows and stops early at 2 s;
 //! then the answer is `partial` and carries a cursor. `partial` is also set while the indexer still
 //! has items to crawl, and when the result list reaches [`MAX_OFFSET`] rows. A walk cursor (`s1.`)
 //! always continues the walk. An index cursor whose index is no longer usable starts the walk over;
@@ -56,10 +72,12 @@ use gander_core::protocol::ShareId;
 use gander_core::protocol::files::{EntryKind, SearchResponse, SearchVia};
 use gander_core::protocol::host::SearchCapability;
 use gander_core::search::{
-    IndexScope, MAX_OFFSET, MAX_SCAN_ROWS, SearchScope, build_sql, check_needle,
-    contains_expression, relative_to,
+    IndexScope, MAX_OFFSET, MAX_SCAN_ROWS, NameQuery, SearchFilters, SearchScope, SearchSort,
+    build_sql_sorted, check_needle, contains_expression, fold, relative_to,
 };
 use gander_win::path::ShareRoot;
+
+use crate::index::localsearch::{Coverage, relative_rest, search_terms};
 
 use super::{ApiState, Opened, Requester, RootKey, bad_request};
 use crate::server::ApiError;
@@ -162,11 +180,31 @@ impl IndexBackend for WindowsSearch {
 // ---------------------------------------------------------------------------------------------
 // Cursor
 
-const CURSOR_PREFIX: &str = "i1.";
+/// Which index made a cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    /// Windows Search (`i1.`).
+    Windows,
+    /// GNOME LocalSearch (`l1.`).
+    Local,
+    /// The host's own name index (`n1.`).
+    Own,
+}
 
-/// A parsed `i1.<tag>.<offset>` cursor.
+impl Source {
+    const fn prefix(self) -> &'static str {
+        match self {
+            Source::Windows => "i1.",
+            Source::Local => "l1.",
+            Source::Own => "n1.",
+        }
+    }
+}
+
+/// A parsed `<source>.<tag>.<offset>` cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct IndexCursor {
+    pub(super) source: Source,
     tag: String,
     offset: u64,
 }
@@ -175,14 +213,21 @@ fn bad_cursor() -> ApiError {
     bad_request("The cursor is not valid for this search.")
 }
 
+fn source_of(cursor: &str) -> Option<Source> {
+    [Source::Windows, Source::Local, Source::Own]
+        .into_iter()
+        .find(|s| cursor.starts_with(s.prefix()))
+}
+
 /// Whether `cursor` is an index cursor (the walk's start with `s1.`).
 pub(super) fn is_index_cursor(cursor: &str) -> bool {
-    cursor.starts_with(CURSOR_PREFIX)
+    source_of(cursor).is_some()
 }
 
 /// Parses an index cursor.
 pub(super) fn parse_cursor(cursor: &str) -> Result<IndexCursor, ApiError> {
-    let rest = cursor.strip_prefix(CURSOR_PREFIX).ok_or_else(bad_cursor)?;
+    let source = source_of(cursor).ok_or_else(bad_cursor)?;
+    let rest = &cursor[source.prefix().len()..];
     let (tag, offset) = rest.split_once('.').ok_or_else(bad_cursor)?;
     if tag.len() != 16 || !tag.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(bad_cursor());
@@ -191,20 +236,48 @@ pub(super) fn parse_cursor(cursor: &str) -> Result<IndexCursor, ApiError> {
         return Err(bad_cursor());
     }
     Ok(IndexCursor {
+        source,
         tag: tag.to_owned(),
         offset: offset.parse().map_err(|_| bad_cursor())?,
     })
 }
 
+/// What a cursor is bound to besides the share and folder.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Binding<'a> {
+    pub needle: &'a str,
+    pub scope: SearchScope,
+    pub filters: &'a SearchFilters,
+    pub sort: SearchSort,
+}
+
 /// Binds a cursor to the query it continues.
-fn cursor_tag(share: &ShareId, path: &str, needle: &str, scope: SearchScope) -> String {
+fn cursor_tag(source: Source, share: &ShareId, path: &str, b: &Binding<'_>) -> String {
     let mut h = blake3::Hasher::new();
-    h.update(b"gander-search-index-v1\0");
-    for part in [share.as_str(), path, needle, scope.as_str()] {
+    h.update(b"gander-search-index-v2\0");
+    let filters = b.filters.tag();
+    for part in [
+        source.prefix(),
+        share.as_str(),
+        path,
+        b.needle,
+        b.scope.as_str(),
+        filters.as_str(),
+        b.sort.as_str(),
+    ] {
         h.update(&(part.len() as u64).to_le_bytes());
         h.update(part.as_bytes());
     }
     h.finalize().to_hex().as_str()[..16].to_owned()
+}
+
+/// The offset a cursor carries for `source` and `tag` (0 without a cursor).
+fn start_offset(cursor: Option<&IndexCursor>, source: Source, tag: &str) -> Result<u64, ApiError> {
+    match cursor {
+        Some(c) if c.source != source || c.tag != tag => Err(bad_cursor()),
+        Some(c) => Ok(c.offset),
+        None => Ok(0),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -216,7 +289,7 @@ type Checked = Option<(String, ListedEntry)>;
 
 /// Turns the untrusted tail of an index URL into a visible, resolved entry, remembering the
 /// verdict for every path prefix so a folder with many hits is checked once.
-struct Mapper<'a> {
+pub(super) struct Mapper<'a> {
     root: &'a ShareRoot,
     /// The searched folder's share-relative segments.
     base: Vec<String>,
@@ -225,7 +298,7 @@ struct Mapper<'a> {
 }
 
 impl<'a> Mapper<'a> {
-    fn new(root: &'a ShareRoot, base: Vec<String>) -> Self {
+    pub(super) fn new(root: &'a ShareRoot, base: Vec<String>) -> Self {
         Self {
             root,
             base,
@@ -235,7 +308,7 @@ impl<'a> Mapper<'a> {
 
     /// The share-relative path (in the stored spelling) and the entry for `rest`, the part of an
     /// index URL below the searched folder; `None` when any step is refused.
-    fn map(&mut self, rest: &str) -> Option<(String, ListedEntry)> {
+    pub(super) fn map(&mut self, rest: &str) -> Option<(String, ListedEntry)> {
         let segments: Vec<&str> = rest.split('/').collect();
         let mut path = self.base.join("/");
         let mut shown = path.clone();
@@ -301,13 +374,121 @@ pub(super) struct Query<'a> {
     pub opened: &'a Opened,
     /// The text, trimmed and lower-cased.
     pub needle: &'a str,
+    /// The words of the text, folded.
+    pub words: &'a NameQuery,
     pub scope: SearchScope,
+    pub filters: &'a SearchFilters,
+    pub sort: SearchSort,
     pub limit: usize,
+    /// The index cursor, when the request carried one (of any source).
     pub cursor: Option<&'a IndexCursor>,
     pub deadline: Instant,
 }
 
-/// The index's answer, or `Ok(None)` when the walk has to answer instead.
+impl Query<'_> {
+    fn binding(&self) -> Binding<'_> {
+        Binding {
+            needle: self.needle,
+            scope: self.scope,
+            filters: self.filters,
+            sort: self.sort,
+        }
+    }
+
+    fn tag(&self, source: Source) -> String {
+        cursor_tag(
+            source,
+            &self.opened.share.id,
+            &self.opened.resolved.path().to_protocol_string(),
+            &self.binding(),
+        )
+    }
+
+    /// The cursor's offset for `source`; `bad_request` for a cursor of another query.
+    fn skip(&self, source: Source) -> Result<u64, ApiError> {
+        start_offset(self.cursor, source, &self.tag(source))
+    }
+
+    fn collector(&self, check_name: bool) -> Collector<'_> {
+        Collector {
+            mapper: Mapper::new(
+                &self.opened.root,
+                self.opened.resolved.path().segments().to_vec(),
+            ),
+            words: check_name.then_some(self.words),
+            filters: self.filters,
+            limit: self.limit,
+            hits: Vec::new(),
+        }
+    }
+
+    fn respond(
+        &self,
+        hits: Vec<(String, ListedEntry)>,
+        partial: bool,
+        next_cursor: Option<String>,
+        via: SearchVia,
+    ) -> SearchResponse {
+        let entries = self.api.with_decorator(self.who, &self.opened.share, |d| {
+            hits.iter()
+                .map(|(p, e)| {
+                    let mut entry = d.entry(e);
+                    entry.path = Some(p.clone());
+                    entry
+                })
+                .collect()
+        });
+        SearchResponse {
+            entries,
+            partial,
+            next_cursor,
+            via: Some(via),
+            content_unavailable: false,
+        }
+    }
+
+    fn too_deep(&self, via: SearchVia) -> SearchResponse {
+        self.respond(Vec::new(), true, None, via)
+    }
+}
+
+/// Maps untrusted candidate paths to visible entries and applies the name check and the filters
+/// to the entry from the handle.
+struct Collector<'a> {
+    mapper: Mapper<'a>,
+    /// Check that the stored name matches these words (`None`: the index matched the text).
+    words: Option<&'a NameQuery>,
+    filters: &'a SearchFilters,
+    limit: usize,
+    hits: Vec<(String, ListedEntry)>,
+}
+
+impl Collector<'_> {
+    fn full(&self) -> bool {
+        self.hits.len() >= self.limit
+    }
+
+    /// Offers the part of a candidate path below the searched folder.
+    fn offer(&mut self, rest: &str) {
+        let Some((shown, entry)) = self.mapper.map(rest) else {
+            return;
+        };
+        if self.words.is_some_and(|w| !w.matches(&fold(&entry.name))) {
+            return;
+        }
+        if !self.filters.keeps(&entry.name, entry.kind, entry.mtime) {
+            return;
+        }
+        self.hits.push((shown, entry));
+    }
+
+    /// The hits, in the source's order.
+    fn into_hits(self) -> Vec<(String, ListedEntry)> {
+        self.hits
+    }
+}
+
+/// Windows Search's answer, or `Ok(None)` when another source has to answer.
 pub(super) fn search(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> {
     let Some(backend) = q.api.index.as_deref() else {
         return Ok(None);
@@ -326,22 +507,13 @@ pub(super) fn search(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> 
         return Ok(None);
     };
 
-    let path = q.opened.resolved.path().to_protocol_string();
-    let tag = cursor_tag(&q.opened.share.id, &path, q.needle, q.scope);
-    let skip = match q.cursor {
-        Some(c) if c.tag != tag => return Err(bad_cursor()),
-        Some(c) => c.offset,
-        None => 0,
-    };
+    let tag = q.tag(Source::Windows);
+    let skip = q.skip(Source::Windows)?;
     if skip >= MAX_OFFSET {
-        return Ok(Some(SearchResponse {
-            entries: Vec::new(),
-            partial: true,
-            next_cursor: None,
-            via: Some(SearchVia::Index),
-        }));
+        return Ok(Some(q.too_deep(SearchVia::Index)));
     }
-    let Ok(sql) = build_sql(&dir, q.needle, q.scope, skip + MAX_SCAN_ROWS + 1) else {
+    let Ok(sql) = build_sql_sorted(&dir, q.needle, q.scope, q.sort, skip + MAX_SCAN_ROWS + 1)
+    else {
         return Ok(None);
     };
 
@@ -353,13 +525,11 @@ pub(super) fn search(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> 
         SearchScope::Name => true,
         SearchScope::Content => contains_expression(q.needle).is_none(),
     };
-    let base: Vec<String> = q.opened.resolved.path().segments().to_vec();
-    let mut mapper = Mapper::new(&q.opened.root, base);
-    let mut hits: Vec<(String, ListedEntry)> = Vec::new();
+    let mut col = q.collector(check_name);
     let mut scanned = 0u64;
     let mut out_of_budget = false;
     let mut visit = |url: &str| -> ControlFlow<()> {
-        if hits.len() >= q.limit {
+        if col.full() {
             // One row past the page: there is more.
             return ControlFlow::Break(());
         }
@@ -368,16 +538,9 @@ pub(super) fn search(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> 
             return ControlFlow::Break(());
         }
         scanned += 1;
-        let Some(rest) = relative_to(url, &dir) else {
-            return ControlFlow::Continue(());
-        };
-        let Some((shown, entry)) = mapper.map(rest) else {
-            return ControlFlow::Continue(());
-        };
-        if check_name && !entry.name.to_lowercase().contains(q.needle) {
-            return ControlFlow::Continue(());
+        if let Some(rest) = relative_to(url, &dir) {
+            col.offer(rest);
         }
-        hits.push((shown, entry));
         ControlFlow::Continue(())
     };
     let run = match backend.run(&dir, &sql, skip, &mut visit) {
@@ -393,22 +556,153 @@ pub(super) fn search(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> 
     let more = run.stopped;
     let too_deep = more && next_offset >= MAX_OFFSET;
     let partial = out_of_budget || too_deep || run.catching_up;
-    let next_cursor = (more && !too_deep).then(|| format!("{CURSOR_PREFIX}{tag}.{next_offset}"));
-    let entries = q.api.with_decorator(q.who, &q.opened.share, |d| {
-        hits.iter()
-            .map(|(p, e)| {
-                let mut entry = d.entry(e);
-                entry.path = Some(p.clone());
-                entry
-            })
-            .collect()
-    });
-    Ok(Some(SearchResponse {
-        entries,
+    let next_cursor =
+        (more && !too_deep).then(|| format!("{}{tag}.{next_offset}", Source::Windows.prefix()));
+    Ok(Some(q.respond(
+        col.into_hits(),
         partial,
         next_cursor,
-        via: Some(SearchVia::Index),
-    }))
+        SearchVia::Index,
+    )))
+}
+
+/// The host's own name index's answer, or `Ok(None)` when it is not ready for this share or
+/// does not cover the folder (inside a skipped folder).
+pub(super) fn search_own(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> {
+    let Some(service) = q.api.name_index.as_deref() else {
+        return Ok(None);
+    };
+    let Some(idx) = service.ready_for(&q.opened.share) else {
+        return Ok(None);
+    };
+    let tag = q.tag(Source::Own);
+    let skip = q.skip(Source::Own)?;
+    if skip >= MAX_OFFSET {
+        return Ok(Some(q.too_deep(SearchVia::Index)));
+    }
+    let folder = q.opened.resolved.path().to_protocol_string();
+    // Room for candidates the resolver refuses; the cursor continues past them either way.
+    let want = (skip as usize)
+        .saturating_add(q.limit.saturating_mul(2))
+        .saturating_add(16);
+    let Some(ranked) = idx.search(&crate::index::IndexQuery {
+        folder: &folder,
+        query: q.words,
+        filters: q.filters,
+        sort: q.sort,
+        want,
+        deadline: q.deadline,
+    }) else {
+        return Ok(None);
+    };
+    let prefix = format!("{folder}/");
+    let mut col = q.collector(true);
+    let mut consumed = 0u64;
+    for p in ranked.paths.iter().skip(skip as usize) {
+        if col.full() {
+            break;
+        }
+        consumed += 1;
+        let rest = if folder.is_empty() {
+            Some(p.as_str())
+        } else {
+            p.strip_prefix(&prefix)
+        };
+        if let Some(rest) = rest {
+            col.offer(rest);
+        }
+    }
+    let next_offset = skip + consumed;
+    let more = next_offset < ranked.matched;
+    let too_deep = more && next_offset >= MAX_OFFSET;
+    let partial = ranked.timed_out || ranked.truncated || too_deep;
+    let next_cursor =
+        (more && !too_deep).then(|| format!("{}{tag}.{next_offset}", Source::Own.prefix()));
+    Ok(Some(q.respond(
+        col.into_hits(),
+        partial,
+        next_cursor,
+        SearchVia::Index,
+    )))
+}
+
+/// Rows asked from LocalSearch per run.
+const LOCAL_PAGE: u64 = 500;
+
+/// GNOME LocalSearch's answer for `scope=content`, or `Ok(None)` when it is not available, does
+/// not cover the folder, the text has no searchable word or the first run fails.
+pub(super) fn search_local(q: &Query<'_>) -> Result<Option<SearchResponse>, ApiError> {
+    if q.scope != SearchScope::Content {
+        return Ok(None);
+    }
+    let Some(ls) = q.api.localsearch.as_deref() else {
+        return Ok(None);
+    };
+    let Ok(dir) = q.opened.resolved.final_path() else {
+        return Ok(None);
+    };
+    if ls.coverage(&dir) != Coverage::Covered {
+        return Ok(None);
+    }
+    let terms = search_terms(q.needle);
+    if terms.is_empty() {
+        return Ok(None);
+    }
+    let tag = q.tag(Source::Local);
+    let skip = q.skip(Source::Local)?;
+    if skip >= MAX_OFFSET {
+        return Ok(Some(q.too_deep(SearchVia::Localsearch)));
+    }
+    let mut col = q.collector(false);
+    let mut consumed = 0u64;
+    let mut stopped = false;
+    let mut exhausted = false;
+    let mut out_of_budget = false;
+    'pages: loop {
+        let rows = match ls.query(&terms, LOCAL_PAGE as u32, skip + consumed) {
+            Ok(rows) => rows,
+            Err(e) if consumed == 0 => {
+                tracing::debug!(error = %e, "localsearch failed, searching names instead");
+                return Ok(None);
+            }
+            Err(e) => {
+                tracing::debug!(error = %e, "localsearch failed mid-search");
+                out_of_budget = true;
+                break;
+            }
+        };
+        let n = rows.len() as u64;
+        for path in rows {
+            if col.full() {
+                stopped = true;
+                break 'pages;
+            }
+            consumed += 1;
+            if let Some(rest) = relative_rest(&dir, &path) {
+                col.offer(&rest);
+            }
+        }
+        if n < LOCAL_PAGE {
+            exhausted = true;
+            break;
+        }
+        if consumed >= MAX_SCAN_ROWS || Instant::now() >= q.deadline {
+            out_of_budget = true;
+            break;
+        }
+    }
+    let next_offset = skip + consumed;
+    let more = stopped || !exhausted;
+    let too_deep = more && next_offset >= MAX_OFFSET;
+    let partial = out_of_budget || too_deep;
+    let next_cursor =
+        (more && !too_deep).then(|| format!("{}{tag}.{next_offset}", Source::Local.prefix()));
+    Ok(Some(q.respond(
+        col.into_hits(),
+        partial,
+        next_cursor,
+        SearchVia::Localsearch,
+    )))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -422,13 +716,21 @@ fn root_scope(root: &ShareRoot) -> Option<IndexScope> {
 }
 
 impl ApiState {
-    /// What `search` this share offers: [`SearchCapability::Indexed`] when its root is in the
-    /// index's crawl scope, else the bounded walk. Cached for [`STATUS_TTL`]. Blocking (COM):
+    /// What `search` this share offers: [`SearchCapability::Indexed`] when the host's own name
+    /// index is ready for it or its root is in the Windows Search crawl scope, else the bounded
+    /// walk. Cached for [`STATUS_TTL`]. Blocking (COM):
     /// call from the blocking pool.
     pub(super) fn share_search(
         &self,
         share: &gander_core::config::ShareConfig,
     ) -> SearchCapability {
+        if self
+            .name_index
+            .as_deref()
+            .is_some_and(|n| n.ready_for(share).is_some())
+        {
+            return SearchCapability::Indexed;
+        }
         let Some(backend) = self.index.as_deref() else {
             return SearchCapability::Substring;
         };
@@ -478,32 +780,96 @@ pub(super) fn bad_scope() -> ApiError {
 mod tests {
     use super::*;
 
+    fn binding(needle: &str, scope: SearchScope) -> (SearchFilters, String, SearchScope) {
+        (SearchFilters::default(), needle.to_owned(), scope)
+    }
+
+    fn tag(source: Source, share: &str, path: &str, needle: &str, scope: SearchScope) -> String {
+        let (filters, needle, scope) = binding(needle, scope);
+        cursor_tag(
+            source,
+            &ShareId::from(share),
+            path,
+            &Binding {
+                needle: &needle,
+                scope,
+                filters: &filters,
+                sort: SearchSort::Relevance,
+            },
+        )
+    }
+
     #[test]
     fn cursor_round_trip() {
-        let tag = cursor_tag(&ShareId::from("shr_1"), "a/b", "needle", SearchScope::Name);
-        assert_eq!(tag.len(), 16);
-        let c = parse_cursor(&format!("i1.{tag}.1234")).unwrap();
-        assert_eq!((c.tag.as_str(), c.offset), (tag.as_str(), 1234));
+        let t = tag(Source::Windows, "shr_1", "a/b", "needle", SearchScope::Name);
+        assert_eq!(t.len(), 16);
+        let c = parse_cursor(&format!("i1.{t}.1234")).unwrap();
+        assert_eq!(
+            (c.source, c.tag.as_str(), c.offset),
+            (Source::Windows, t.as_str(), 1234)
+        );
+        assert_eq!(
+            parse_cursor(&format!("n1.{t}.0")).unwrap().source,
+            Source::Own
+        );
+        assert_eq!(
+            parse_cursor(&format!("l1.{t}.7")).unwrap().source,
+            Source::Local
+        );
         assert!(is_index_cursor("i1.x"));
+        assert!(is_index_cursor("n1.x"));
         assert!(!is_index_cursor("s1.a.1"));
+        // A cursor of one source is refused by another.
+        assert!(start_offset(Some(&c), Source::Own, &t).is_err());
+        assert_eq!(start_offset(Some(&c), Source::Windows, &t).unwrap(), 1234);
     }
 
     #[test]
     fn cursor_tag_binds_every_part() {
-        let s = ShareId::from("shr_1");
-        let base = cursor_tag(&s, "a", "n", SearchScope::Name);
+        let base = tag(Source::Windows, "shr_1", "a", "n", SearchScope::Name);
+        assert_ne!(base, tag(Source::Own, "shr_1", "a", "n", SearchScope::Name));
         assert_ne!(
             base,
-            cursor_tag(&ShareId::from("shr_2"), "a", "n", SearchScope::Name)
+            tag(Source::Windows, "shr_2", "a", "n", SearchScope::Name)
         );
-        assert_ne!(base, cursor_tag(&s, "b", "n", SearchScope::Name));
-        assert_ne!(base, cursor_tag(&s, "a", "m", SearchScope::Name));
-        assert_ne!(base, cursor_tag(&s, "a", "n", SearchScope::Content));
+        assert_ne!(
+            base,
+            tag(Source::Windows, "shr_1", "b", "n", SearchScope::Name)
+        );
+        assert_ne!(
+            base,
+            tag(Source::Windows, "shr_1", "a", "m", SearchScope::Name)
+        );
+        assert_ne!(
+            base,
+            tag(Source::Windows, "shr_1", "a", "n", SearchScope::Content)
+        );
         // Parts cannot be shifted into each other.
         assert_ne!(
-            cursor_tag(&s, "ab", "c", SearchScope::Name),
-            cursor_tag(&s, "a", "bc", SearchScope::Name)
+            tag(Source::Windows, "shr_1", "ab", "c", SearchScope::Name),
+            tag(Source::Windows, "shr_1", "a", "bc", SearchScope::Name)
         );
+        // Filters and sort are bound too.
+        let filters = SearchFilters {
+            kind: Some(EntryKind::File),
+            ..Default::default()
+        };
+        let b = |filters: &SearchFilters, sort| {
+            cursor_tag(
+                Source::Own,
+                &ShareId::from("s"),
+                "",
+                &Binding {
+                    needle: "n",
+                    scope: SearchScope::Name,
+                    filters,
+                    sort,
+                },
+            )
+        };
+        let plain = b(&SearchFilters::default(), SearchSort::Relevance);
+        assert_ne!(plain, b(&filters, SearchSort::Relevance));
+        assert_ne!(plain, b(&SearchFilters::default(), SearchSort::Name));
     }
 
     #[test]
@@ -520,6 +886,7 @@ mod tests {
             "i1.0123456789abcdeg.1",
             "i1.0123456789abcdef.1234567890123",
             "s1.0123456789abcdef.1",
+            "n2.0123456789abcdef.1",
         ] {
             assert!(parse_cursor(bad).is_err(), "{bad:?}");
         }

@@ -23,7 +23,7 @@ use gander_core::net::firewall::FirewallRule;
 use gander_core::pairing::qr::QrPayload;
 use gander_core::pairing::window::Snapshot as PairingSnapshot;
 use gander_core::protocol::host::{RelayState, TrustAdapterKind};
-use gander_core::protocol::{DeviceId, PairingId, Timestamp};
+use gander_core::protocol::{DeviceId, PairingId, ShareId, Timestamp};
 
 pub use super::theme::ThemeChoice;
 use crate::audit::AuditEvent;
@@ -242,6 +242,42 @@ pub enum Applied {
     AfterRestart,
 }
 
+/// The state of a share's search index, for the Shares page (S1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SearchIndexView {
+    /// Not running, with the reason.
+    Off(String),
+    /// The first crawl is running: entries so far.
+    Building(u64),
+    /// Searches use it.
+    Ready {
+        /// Entries.
+        count: u64,
+        /// It stopped at the entry cap.
+        truncated: bool,
+    },
+}
+
+/// Whether the computer's content index (GNOME LocalSearch) covers a share (S1, Linux).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContentSearchView {
+    /// Not on this computer (Windows uses Windows Search; LocalSearch missing).
+    Unavailable,
+    /// The share's folder is indexed for content.
+    Covered,
+    /// LocalSearch runs, but not on this folder: the page offers to add it.
+    NotCovered,
+}
+
+/// Search facts of one share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareSearchView {
+    /// The host's name index.
+    pub index: SearchIndexView,
+    /// Content search.
+    pub content: ContentSearchView,
+}
+
 /// The seam between the UI and the host. See the module docs.
 pub trait HostController: Send + Sync + 'static {
     // ---- status (polled) ----
@@ -257,6 +293,18 @@ pub trait HostController: Send + Sync + 'static {
     /// Replaces the shares: validates, saves `config.toml`, tells the API and the events channel
     /// (`shares.updated`). Nothing changes when it fails.
     fn apply_shares(&self, shares: Vec<ShareConfig>) -> ControlResult<()>;
+
+    /// Search index and content-search state per share (polled with the windows open).
+    fn search_status(&self) -> std::collections::HashMap<ShareId, ShareSearchView> {
+        std::collections::HashMap::new()
+    }
+
+    /// The owner asked GNOME LocalSearch to index a share's folder for content search.
+    fn add_content_index(&self, _share: &ShareId) -> ControlResult<()> {
+        Err(ControlError::new(
+            "Content indexing is not available on this computer.",
+        ))
+    }
 
     // ---- devices ----
 

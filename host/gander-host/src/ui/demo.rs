@@ -168,6 +168,7 @@ fn share(
         show_hidden: false,
         show_path: false,
         hidden_patterns: hidden.iter().map(|s| (*s).to_owned()).collect(),
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: grants
             .into_iter()

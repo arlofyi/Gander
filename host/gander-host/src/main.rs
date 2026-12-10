@@ -253,6 +253,8 @@ struct ApiParts {
     events: Events,
     shares: Arc<ConfigShares>,
     details: gander_core::protocol::host::HostDetails,
+    /// `<data_dir>/index`: the search index files (S1).
+    index_dir: PathBuf,
 }
 
 /// The Browse/Fetch/preview API state with the render services (each optional: a host whose
@@ -278,6 +280,26 @@ fn build_api(
 
     let cache_cap = parts.config.cache.per_cache_bytes();
     let mut caches = Vec::new();
+    // The search index (S1): one background crawler per share; a change seen by the directory
+    // watcher re-reads that folder in the index too.
+    let index = match gander_host::index::IndexService::start(
+        parts.index_dir,
+        gander_host::index::IndexConfig::default(),
+        &parts.config,
+    ) {
+        Ok(index) => {
+            let hook = Arc::clone(&index);
+            parts
+                .events
+                .set_change_hook(Arc::new(move |share, dir| hook.dir_changed(share, dir)));
+            Some(index)
+        }
+        Err(e) => {
+            eprintln!("WARNING: search index unavailable: {e}");
+            tracing::warn!(error = %e, "search index unavailable; searches walk the share");
+            None
+        }
+    };
     let mut api = gander_host::api::ApiState::new(
         parts.config,
         Arc::clone(pairing.registry()),
@@ -286,6 +308,13 @@ fn build_api(
     )
     .with_catalogue(parts.catalogue)
     .with_events(parts.events, parts.shares);
+    if let Some(index) = index {
+        api = api.with_name_index(index);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        api = api.with_localsearch(gander_host::index::localsearch::LocalSearch::system());
+    }
     // The path is always formed; whether the worker is there is a separate question. Without
     // this check a host started by a bare `cargo run -p gander-host` (which does not build
     // gander-render) advertised previews and failed every one of them.
@@ -537,6 +566,11 @@ fn build_streams(
     events.set_stream_signalling(Arc::new(LifecycleSignalling(sessions.clone())));
     sessions.watch_revocations(&api.registry());
     api.set_streams(Some(sessions.clone()));
+    // The search index crawls only while no Stream session runs.
+    if let Some(index) = api.name_index() {
+        let s = sessions.clone();
+        index.set_busy(Arc::new(move || s.active().is_some()));
+    }
     events.host_monitor().set_stream_engine(true);
     Some(sessions)
 }
@@ -1024,6 +1058,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
             events: events.clone(),
             shares,
             details: host_details(identity.host_id().clone(), Vec::new(), None),
+            index_dir: data_dir.join("index"),
         },
         &pairing,
         cache_root(&data_dir, data_dir_given)?,
@@ -1258,6 +1293,10 @@ async fn run(args: Args) -> anyhow::Result<()> {
     }
     pairing.close_window();
     server.shutdown().await;
+    #[cfg(any(windows, target_os = "linux"))]
+    if let Some(index) = api.name_index() {
+        index.shutdown();
+    }
     drop(events);
     Ok(())
 }
@@ -1338,6 +1377,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: Vec::new(),
+            index_skip: None,
             stream_default: gander_core::protocol::files::StreamDecision::Ask,
             grants: vec![gander_core::config::ShareGrant {
                 device: other.clone(),

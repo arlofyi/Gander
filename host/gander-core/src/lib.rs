@@ -39,6 +39,7 @@
 pub mod clipboard;
 pub mod config;
 pub mod error;
+pub mod filetypes;
 pub mod input;
 pub mod launch;
 pub mod lifecycle;

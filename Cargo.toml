@@ -48,6 +48,9 @@ time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
 # CRC-32 of each entry of the streamed folder zip (WP-68). MIT or Apache-2.0, already in the tree
 # through zip and flate2.
 crc32fast = "1"
+# Unicode NFKD for the search index's folded names (S1). MIT or Apache-2.0, no dependencies
+# beyond tinyvec.
+unicode-normalization = "0.1"
 
 # Test-only helpers
 # YAML reader for the protocol/openapi.yaml schema test. serde_yaml is unmaintained; this is its

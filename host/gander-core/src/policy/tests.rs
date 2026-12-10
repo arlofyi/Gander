@@ -435,6 +435,7 @@ fn host_config(permissions: Vec<Permission>) -> HostConfig {
         show_hidden: false,
         show_path: false,
         hidden_patterns: Vec::new(),
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: vec![ShareGrant {
             device: DeviceId::from("dev_phone"),

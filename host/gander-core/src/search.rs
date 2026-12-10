@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Windows Search index queries (WP-66), the OS-independent half: the SQL, its escaping and the
-//! reading of the paths the index returns. Running the SQL needs COM and lives in
-//! `gander_win::search`; resolving what comes back is the host's job (`api/indexed.rs`).
+//! Search, the OS-independent half.
+//!
+//! - Windows Search index queries (WP-66): the SQL, its escaping and the reading of the paths the
+//!   index returns. Running the SQL needs COM and lives in `gander_win::search`; resolving what
+//!   comes back is the host's job (`api/indexed.rs`).
+//! - Name matching, filters and order (S1, `docs/specs/2026-12-10-self-update-and-search.md`
+//!   Part 2): [`fold`], [`NameQuery`], [`SearchFilters`], [`SearchSort`], shared by the host's own
+//!   index, its walk and the Windows Search path.
 //!
 //! # Threat model
 //!
@@ -24,6 +29,10 @@
 //! percent-encoding.
 
 use std::fmt;
+
+use crate::filetypes::TypeGroup;
+use crate::protocol::Timestamp;
+use crate::protocol::files::EntryKind;
 
 /// Longest search text sent to the index, in characters. Longer text is answered by the plain
 /// walk instead.
@@ -224,6 +233,18 @@ pub fn build_sql(
     kind: SearchScope,
     top: u64,
 ) -> Result<String, QueryError> {
+    build_sql_sorted(scope, needle, kind, SearchSort::Relevance, top)
+}
+
+/// [`build_sql`] in the order of a search's `sort` (S1): relevance as [`build_sql`], else by
+/// modification time (newest first), name or size (largest first), ties by URL.
+pub fn build_sql_sorted(
+    scope: &IndexScope,
+    needle: &str,
+    kind: SearchScope,
+    sort: SearchSort,
+    top: u64,
+) -> Result<String, QueryError> {
     let needle = check_needle(needle)?;
     let name = format!(
         "System.FileName LIKE {}",
@@ -243,10 +264,259 @@ pub fn build_sql(
         ),
         None => (name, "System.ItemUrl"),
     };
+    let order = match sort {
+        SearchSort::Relevance => order,
+        SearchSort::Modified => "System.DateModified DESC, System.ItemUrl",
+        SearchSort::Name => "System.FileName, System.ItemUrl",
+        SearchSort::Size => "System.Size DESC, System.ItemUrl",
+    };
     Ok(format!(
         "SELECT TOP {top} System.ItemUrl FROM SystemIndex WHERE SCOPE={} AND {predicate} ORDER BY {order}",
         sql_literal(&scope.query_url)
     ))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Name matching, filters and order (S1): the same rules for the host's own index, the walk and
+// the Windows Search path.
+
+/// A name as the search compares it: Unicode NFKD, combining marks (diacritics) removed, lower
+/// case. `"Résumé.PDF"` and `"resume.pdf"` fold to the same text, and so do the full-width and
+/// ligature forms NFKD maps (`"ﬁle"` is `"file"`).
+pub fn fold(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    use unicode_normalization::char::is_combining_mark;
+    let first: String = name.nfkd().filter(|c| !is_combining_mark(*c)).collect();
+    // Lower-casing can bring marks back (`İ` becomes `i` + U+0307): fold once more.
+    first
+        .to_lowercase()
+        .nfkd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
+}
+
+/// How well a name matches, best first (the spec's relevance order).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Relevance {
+    /// The folded name is the folded query.
+    Exact,
+    /// The folded name starts with the folded query.
+    Prefix,
+    /// Every word starts a word of the name (after a non-alphanumeric character or at the start).
+    WordStarts,
+    /// Every word occurs somewhere in the name.
+    Substring,
+}
+
+/// The `q` of a name search, folded and split into words. Every word must occur in the folded
+/// name (AND, any order).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameQuery {
+    /// The folded words joined by one space.
+    folded: String,
+    /// The folded words, longest first (a cheap early reject).
+    words: Vec<String>,
+}
+
+impl NameQuery {
+    /// `None` when the text has no word.
+    pub fn new(q: &str) -> Option<Self> {
+        let folded_all = fold(q);
+        let words: Vec<String> = folded_all.split_whitespace().map(str::to_owned).collect();
+        if words.is_empty() {
+            return None;
+        }
+        let folded = words.join(" ");
+        let mut sorted = words;
+        sorted.sort_by_key(|w| std::cmp::Reverse(w.len()));
+        sorted.dedup();
+        Some(Self {
+            folded,
+            words: sorted,
+        })
+    }
+
+    /// The folded query (words joined by one space), for cursor tags.
+    pub fn folded(&self) -> &str {
+        &self.folded
+    }
+
+    /// Whether every word occurs in `folded_name` (already [`fold`]ed).
+    pub fn matches(&self, folded_name: &str) -> bool {
+        self.words.iter().all(|w| folded_name.contains(w.as_str()))
+    }
+
+    /// The relevance of a name that [`NameQuery::matches`]; `None` when it does not match.
+    pub fn relevance(&self, folded_name: &str) -> Option<Relevance> {
+        if !self.matches(folded_name) {
+            return None;
+        }
+        Some(if folded_name == self.folded {
+            Relevance::Exact
+        } else if folded_name.starts_with(&self.folded) {
+            Relevance::Prefix
+        } else if self.words.iter().all(|w| at_word_start(folded_name, w)) {
+            Relevance::WordStarts
+        } else {
+            Relevance::Substring
+        })
+    }
+}
+
+/// Whether `word` occurs in `name` at the start or right after a character that is not a letter
+/// or digit.
+fn at_word_start(name: &str, word: &str) -> bool {
+    name.match_indices(word).any(|(i, _)| {
+        name[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
+/// The `sort` parameter of a search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SearchSort {
+    /// Best match first ([`Relevance`]), ties by newer modification time.
+    #[default]
+    Relevance,
+    /// Newest first.
+    Modified,
+    /// By folded name, A to Z.
+    Name,
+    /// Largest first.
+    Size,
+}
+
+impl SearchSort {
+    /// Parses the query value.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "relevance" => Some(Self::Relevance),
+            "modified" => Some(Self::Modified),
+            "name" => Some(Self::Name),
+            "size" => Some(Self::Size),
+            _ => None,
+        }
+    }
+
+    /// The query value.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Relevance => "relevance",
+            Self::Modified => "modified",
+            Self::Name => "name",
+            Self::Size => "size",
+        }
+    }
+}
+
+/// The optional filters of a search (`kind`, `type`, `modified_after`, `modified_before`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SearchFilters {
+    /// Only files or only folders.
+    pub kind: Option<EntryKind>,
+    /// Only files of these extension groups (sorted, no repeats; empty means any). Folders never
+    /// pass a type filter.
+    pub types: Vec<TypeGroup>,
+    /// Modified strictly after this time.
+    pub modified_after: Option<Timestamp>,
+    /// Modified strictly before this time.
+    pub modified_before: Option<Timestamp>,
+}
+
+impl SearchFilters {
+    /// Whether no filter is set.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether an entry with this name, kind and modification time passes every filter.
+    pub fn keeps(&self, name: &str, kind: EntryKind, mtime: Timestamp) -> bool {
+        if self.kind.is_some_and(|k| k != kind) {
+            return false;
+        }
+        if !self.types.is_empty() {
+            if kind != EntryKind::File {
+                return false;
+            }
+            match TypeGroup::of_name(name) {
+                Some(g) if self.types.contains(&g) => {}
+                _ => return false,
+            }
+        }
+        if self.modified_after.is_some_and(|t| mtime <= t) {
+            return false;
+        }
+        if self.modified_before.is_some_and(|t| mtime >= t) {
+            return false;
+        }
+        true
+    }
+
+    /// A canonical text of the filters, for binding a cursor to the query that made it.
+    pub fn tag(&self) -> String {
+        let ts = |t: Option<Timestamp>| {
+            t.map_or(String::new(), |t| t.unix_timestamp_nanos().to_string())
+        };
+        format!(
+            "k={};t={};a={};b={}",
+            match self.kind {
+                None => "",
+                Some(EntryKind::File) => "file",
+                Some(EntryKind::Dir) => "dir",
+            },
+            self.types
+                .iter()
+                .map(|g| g.as_str())
+                .collect::<Vec<_>>()
+                .join(","),
+            ts(self.modified_after),
+            ts(self.modified_before),
+        )
+    }
+}
+
+/// Parses the `kind` parameter.
+pub fn parse_kind(value: &str) -> Option<EntryKind> {
+    match value {
+        "file" => Some(EntryKind::File),
+        "dir" => Some(EntryKind::Dir),
+        _ => None,
+    }
+}
+
+/// One candidate for ordering: what [`compare_hits`] needs.
+#[derive(Debug, Clone, Copy)]
+pub struct SortKeys<'a> {
+    /// The match quality (relevance sort).
+    pub relevance: Relevance,
+    /// The folded name (name sort).
+    pub folded: &'a str,
+    /// Modification time, in Unix nanoseconds.
+    pub mtime: i128,
+    /// Size in bytes.
+    pub size: u64,
+    /// The share-relative path, the final tie-break (a total order, so paging is stable).
+    pub path: &'a str,
+}
+
+/// The order of two hits under `sort` (`Less` comes first).
+pub fn compare_hits(sort: SearchSort, a: &SortKeys<'_>, b: &SortKeys<'_>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let primary = match sort {
+        SearchSort::Relevance => a
+            .relevance
+            .cmp(&b.relevance)
+            .then_with(|| b.mtime.cmp(&a.mtime)),
+        SearchSort::Modified => b.mtime.cmp(&a.mtime),
+        SearchSort::Name => a.folded.cmp(b.folded),
+        SearchSort::Size => b.size.cmp(&a.size),
+    };
+    if primary != Ordering::Equal {
+        return primary;
+    }
+    a.path.cmp(b.path)
 }
 
 #[cfg(test)]
@@ -446,6 +716,25 @@ mod tests {
     }
 
     #[test]
+    fn sorted_sql() {
+        let s = scope(r"C:\a");
+        let sql = build_sql_sorted(&s, "x", SearchScope::Name, SearchSort::Modified, 5).unwrap();
+        assert!(
+            sql.ends_with("ORDER BY System.DateModified DESC, System.ItemUrl"),
+            "{sql}"
+        );
+        let sql = build_sql_sorted(&s, "x", SearchScope::Content, SearchSort::Size, 5).unwrap();
+        assert!(
+            sql.ends_with("ORDER BY System.Size DESC, System.ItemUrl"),
+            "{sql}"
+        );
+        assert_eq!(
+            build_sql_sorted(&s, "x", SearchScope::Name, SearchSort::Relevance, 5).unwrap(),
+            build_sql(&s, "x", SearchScope::Name, 5).unwrap()
+        );
+    }
+
+    #[test]
     fn content_sql() {
         let s = scope(r"C:\Users\me\Docs");
         let sql = build_sql(&s, "budget 2024", SearchScope::Content, 50).unwrap();
@@ -556,5 +845,105 @@ mod tests {
             assert_eq!(SearchScope::parse(bad), None);
         }
         assert_eq!(SearchScope::Content.as_str(), "content");
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn folding() {
+        assert_eq!(fold("R\u{e9}sum\u{e9}.PDF"), "resume.pdf");
+        assert_eq!(fold("Re\u{301}sume\u{301}"), "resume");
+        assert_eq!(fold("\u{fb01}le"), "file");
+        assert_eq!(fold("\u{ff21}\u{ff22}"), "ab");
+        assert_eq!(fold("\u{130}stanbul"), "istanbul");
+        assert_eq!(fold("Stra\u{df}e"), "stra\u{df}e");
+        assert_eq!(fold("\u{65e5}\u{672c}"), "\u{65e5}\u{672c}");
+        assert_eq!(fold("emoji \u{1f600}"), "emoji \u{1f600}");
+    }
+
+    #[test]
+    fn words_are_anded_in_any_order() {
+        let q = NameQuery::new("  Budget   2026 ").unwrap();
+        assert_eq!(q.folded(), "budget 2026");
+        assert!(q.matches(&fold("2026 budget final.xlsx")));
+        assert!(q.matches(&fold("Budget_2026.xlsx")));
+        assert!(!q.matches(&fold("Budget 2025.xlsx")));
+        assert!(NameQuery::new("   ").is_none());
+        assert!(NameQuery::new("\u{301}").is_none());
+    }
+
+    #[test]
+    fn relevance_order() {
+        let q = NameQuery::new("report").unwrap();
+        assert_eq!(q.relevance("report"), Some(Relevance::Exact));
+        assert_eq!(q.relevance("report.pdf"), Some(Relevance::Prefix));
+        assert_eq!(q.relevance("final report.pdf"), Some(Relevance::WordStarts));
+        assert_eq!(q.relevance("final_report.pdf"), Some(Relevance::WordStarts));
+        assert_eq!(q.relevance("myreport.pdf"), Some(Relevance::Substring));
+        assert_eq!(q.relevance("repo.pdf"), None);
+        let q = NameQuery::new("plan budget").unwrap();
+        assert_eq!(q.relevance("budget-plan.md"), Some(Relevance::WordStarts));
+        assert_eq!(q.relevance("plan budget"), Some(Relevance::Exact));
+        assert_eq!(q.relevance("plan budgets"), Some(Relevance::Prefix));
+        assert_eq!(q.relevance("xplan budget"), Some(Relevance::Substring));
+        assert!(Relevance::Exact < Relevance::Substring);
+    }
+
+    #[test]
+    fn filters() {
+        let t = |s: i64| Timestamp::from_unix_timestamp(s).unwrap();
+        let f = SearchFilters {
+            kind: None,
+            types: vec![TypeGroup::Pdf],
+            modified_after: Some(t(100)),
+            modified_before: Some(t(200)),
+        };
+        assert!(f.keeps("a.PDF", EntryKind::File, t(150)));
+        assert!(!f.keeps("a.pdf", EntryKind::File, t(100)));
+        assert!(!f.keeps("a.pdf", EntryKind::File, t(200)));
+        assert!(!f.keeps("a.docx", EntryKind::File, t(150)));
+        assert!(!f.keeps("x.pdf", EntryKind::Dir, t(150)));
+        let dirs = SearchFilters {
+            kind: Some(EntryKind::Dir),
+            ..Default::default()
+        };
+        assert!(dirs.keeps("x", EntryKind::Dir, t(0)));
+        assert!(!dirs.keeps("x", EntryKind::File, t(0)));
+        assert!(SearchFilters::default().is_empty());
+        assert_ne!(f.tag(), SearchFilters::default().tag());
+        assert_eq!(parse_kind("file"), Some(EntryKind::File));
+        assert_eq!(parse_kind("files"), None);
+    }
+
+    #[test]
+    fn ordering() {
+        let k = |relevance, folded, mtime, size, path| SortKeys {
+            relevance,
+            folded,
+            mtime,
+            size,
+            path,
+        };
+        let a = k(Relevance::Prefix, "b", 10, 1, "p/b");
+        let b = k(Relevance::Prefix, "a", 20, 5, "p/a");
+        let c = k(Relevance::Exact, "c", 0, 3, "c");
+        use std::cmp::Ordering::*;
+        assert_eq!(compare_hits(SearchSort::Relevance, &c, &a), Less);
+        assert_eq!(
+            compare_hits(SearchSort::Relevance, &b, &a),
+            Less,
+            "newer first on a tie"
+        );
+        assert_eq!(compare_hits(SearchSort::Modified, &b, &a), Less);
+        assert_eq!(compare_hits(SearchSort::Name, &b, &a), Less);
+        assert_eq!(compare_hits(SearchSort::Size, &b, &c), Less);
+        assert_eq!(compare_hits(SearchSort::Name, &a, &a), Equal);
+        for v in ["relevance", "modified", "name", "size"] {
+            assert_eq!(SearchSort::parse(v).unwrap().as_str(), v);
+        }
+        assert_eq!(SearchSort::parse("mtime"), None);
     }
 }
