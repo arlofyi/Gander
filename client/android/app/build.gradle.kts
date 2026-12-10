@@ -44,6 +44,9 @@ val releaseKeyAlias: String? = providers.environmentVariable("GANDER_KEY_ALIAS")
 val releaseKeyPassword: String? = providers.environmentVariable("GANDER_KEY_PASSWORD").orNull
 val hasReleaseSigning: Boolean = listOf(releaseKeystore, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword)
     .all { !it.isNullOrBlank() }
+// The search type groups (spec 2026-12-10), published by the host's gander-core::filetypes. Read by
+// FileTypeVectorsTest, which skips while the file does not exist.
+val fileTypeVectors: File = rootProject.file("../../protocol/test-vectors/filetypes.json")
 
 android {
     namespace = "fyi.arlo.gander"
@@ -137,6 +140,9 @@ android {
             test.inputs.file(tileVectors).withPathSensitivity(PathSensitivity.NONE)
             test.systemProperty("gander.updateKeyPem", updateKeyPem.absolutePath)
             test.inputs.file(updateKeyPem).withPathSensitivity(PathSensitivity.NONE)
+            test.systemProperty("gander.fileTypeVectors", fileTypeVectors.absolutePath)
+            test.inputs.files(fileTypeVectors.parentFile.listFiles { f -> f.name == fileTypeVectors.name }.orEmpty())
+                .withPathSensitivity(PathSensitivity.NONE)
         }
     }
 }

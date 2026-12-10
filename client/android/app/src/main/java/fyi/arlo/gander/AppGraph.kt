@@ -22,6 +22,8 @@ import coil3.disk.DiskCache
 import fyi.arlo.gander.core.data.browse.BrowseRepository
 import fyi.arlo.gander.core.data.browse.BrowserPrefsRepository
 import fyi.arlo.gander.core.data.browse.DataStoreBrowserPrefs
+import fyi.arlo.gander.core.data.browse.DataStoreRecentSearches
+import fyi.arlo.gander.core.data.browse.RecentSearchStore
 import fyi.arlo.gander.core.data.browse.DefaultBrowseRepository
 import fyi.arlo.gander.core.data.browse.HostConnector
 import fyi.arlo.gander.core.data.browse.PinnedHostConnector
@@ -200,6 +202,9 @@ class AppGraph(val appContext: Context) {
     }
 
     val browserPrefs: BrowserPrefsRepository by lazy { DataStoreBrowserPrefs(settingsDataStore) }
+
+    /** The last searches per computer, on this phone only (cleared with the computer's browser prefs). */
+    val recentSearches: RecentSearchStore by lazy { DataStoreRecentSearches(settingsDataStore) }
 
     /** The stream viewer's remembered touch mode per host (WP-54). */
     val streamPrefs: StreamPrefsRepository by lazy { DataStoreStreamPrefs(settingsDataStore) }

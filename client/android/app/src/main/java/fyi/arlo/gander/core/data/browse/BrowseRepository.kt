@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Everything the shares and browser screens read from a host, with offline snapshots folded in.
@@ -46,8 +48,13 @@ interface BrowseRepository {
     /**
      * `GET /shares/{share}/search` under [path]; [cursor] continues a previous answer. [inside]
      * also searches inside files (`scope=content`); only an indexed share can, and a host that
-     * cannot answers with names only (see [SearchPage.via]). A cursor belongs to the [inside] it
-     * was made with.
+     * cannot answers with names only (see [SearchPage.via]). A cursor belongs to the [inside] and
+     * [filters] it was made with.
+     *
+     * [filters] go out as the 2026-12-10 parameters. A host that answers them with 400
+     * `bad_request` (older host) is asked again without them and remembered for the session; the
+     * page is then filtered on the phone ([SearchPage.filteredOnPhone]). The filters are applied
+     * to every page on the phone as well, because a host older still ignores unknown parameters.
      */
     suspend fun search(
         host: PairedHost,
@@ -56,6 +63,7 @@ interface BrowseRepository {
         text: String,
         cursor: String? = null,
         inside: Boolean = false,
+        filters: SearchFilters = SearchFilters(),
     ): SearchPage
 
     /** `GET /recent` (host-wide; the caller filters to a share). */
@@ -74,6 +82,7 @@ class DefaultBrowseRepository(
     private val listings: ListingSnapshotStore,
     private val sharesStore: SharesSnapshotStore,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val pageSize: Int = PAGE_SIZE,
     private val searchPageSize: Int = SEARCH_PAGE_SIZE,
     private val reconnectBaseMs: Long = RECONNECT_BASE_MS,
@@ -81,6 +90,9 @@ class DefaultBrowseRepository(
 ) : BrowseRepository {
 
     private fun api(host: PairedHost): HostApi = connector.connect(host).api
+
+    /** Hosts that answered the search filter parameters with 400 (older hosts), for this process. */
+    private val filterlessHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     // Shares ------------------------------------------------------------------------------------
 
@@ -208,9 +220,35 @@ class DefaultBrowseRepository(
         text: String,
         cursor: String?,
         inside: Boolean,
+        filters: SearchFilters,
     ): SearchPage {
-        val response = api(host).search(shareId, text, path, searchPageSize, cursor, if (inside) "content" else null)
-        return SearchPage(response.entries, response.partial, response.nextCursor, response.via)
+        val now = SearchFilters.nowIn(zone(), clock())
+        val params = filters.params(now)
+        val scope = if (inside) "content" else null
+        val api = api(host)
+        var onPhone = host.id in filterlessHosts && !params.isEmpty
+        val response = if (params.isEmpty || onPhone) {
+            api.search(shareId, text, path, searchPageSize, cursor, scope)
+        } else {
+            try {
+                api.search(shareId, text, path, searchPageSize, cursor, scope, params)
+            } catch (_: GanderError.Host.BadRequest) {
+                // Only an answer to the same request without the parameters proves they were the cause.
+                api.search(shareId, text, path, searchPageSize, cursor, scope).also {
+                    filterlessHosts += host.id
+                    onPhone = true
+                }
+            }
+        }
+        val entries = if (filters.isDefault) response.entries else filters.apply(response.entries, now)
+        return SearchPage(
+            entries = entries,
+            partial = response.partial,
+            nextCursor = response.nextCursor,
+            via = response.via,
+            contentUnavailable = response.contentUnavailable == true,
+            filteredOnPhone = onPhone,
+        )
     }
 
     override suspend fun recent(host: PairedHost, limit: Int): RecentPage {

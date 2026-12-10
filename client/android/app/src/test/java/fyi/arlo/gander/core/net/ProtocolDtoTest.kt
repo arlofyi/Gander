@@ -22,6 +22,7 @@ import fyi.arlo.gander.core.net.protocol.PreviewKind
 import fyi.arlo.gander.core.net.protocol.RecentResponse
 import fyi.arlo.gander.core.net.protocol.SearchCapability
 import fyi.arlo.gander.core.net.protocol.SearchResponse
+import fyi.arlo.gander.core.net.protocol.SearchVia
 import fyi.arlo.gander.core.net.protocol.ServerEvent
 import fyi.arlo.gander.core.net.protocol.SharesResponse
 import fyi.arlo.gander.core.net.protocol.StreamCreated
@@ -163,6 +164,20 @@ class ProtocolDtoTest {
         assertNull(plain.tileLevels)
         assertNull(plain.tilePages)
         assertFalse(json.encodeToString(PreviewInfo.serializer(), plain).contains("tile_"))
+    }
+
+    @Test
+    fun newSearchViaValuesAndContentUnavailableDecode() {
+        // Spec 2026-12-10: via gains index (the host's own index) and localsearch; content_unavailable is new.
+        fun decode(text: String) = json.decodeFromString(SearchResponse.serializer(), text)
+        val local = decode("""{"entries":[],"partial":false,"next_cursor":null,"via":"localsearch","content_unavailable":true}""")
+        assertEquals(SearchVia.LOCALSEARCH, local.via)
+        assertEquals(true, local.contentUnavailable)
+        assertEquals(SearchVia.INDEX, decode("""{"entries":[],"partial":false,"next_cursor":null,"via":"index"}""").via)
+        assertEquals(SearchVia.WINDOWS_SEARCH, decode("""{"entries":[],"partial":false,"next_cursor":null,"via":"windows_search"}""").via)
+        val future = decode("""{"entries":[],"partial":false,"next_cursor":null,"via":"something_new"}""")
+        assertEquals(SearchVia.UNKNOWN, future.via)
+        assertNull(future.contentUnavailable)
     }
 
     @Test

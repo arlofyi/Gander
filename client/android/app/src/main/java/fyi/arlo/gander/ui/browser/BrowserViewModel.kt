@@ -10,7 +10,11 @@ import fyi.arlo.gander.core.data.browse.BrowserPrefsRepository
 import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.data.browse.KindsFilter
 import fyi.arlo.gander.core.data.browse.ListQuery
+import fyi.arlo.gander.core.data.browse.InMemoryRecentSearches
 import fyi.arlo.gander.core.data.browse.PageResult
+import fyi.arlo.gander.core.data.browse.RecentSearchStore
+import fyi.arlo.gander.core.data.browse.SearchFilters
+import fyi.arlo.gander.core.data.browse.searchFilled
 import fyi.arlo.gander.core.data.browse.SortField
 import fyi.arlo.gander.core.data.browse.SortOrder
 import fyi.arlo.gander.core.data.browse.SortSpec
@@ -71,6 +75,43 @@ data class ListingState(
     val appendError: UiError? = null,
 )
 
+/** What the Files tab says about where its listing came from (spec 2026-12-10, Part 3 item 1). */
+sealed interface FolderNotice {
+    /** A live listing, or one still loading: nothing to say. */
+    data object None : FolderNotice
+
+    /** The computer can't be reached; this is the copy saved at [cachedAtMillis]. */
+    data class Offline(val cachedAtMillis: Long, val incomplete: Boolean) : FolderNotice
+
+    /** The computer can't be reached and this folder was never opened before: no saved copy. */
+    data object NeverSaved : FolderNotice
+
+    /** A refresh failed over entries already on screen. */
+    data class RefreshFailed(val error: UiError) : FolderNotice
+
+    /** The folder could not be shown at all, for a reason other than the connection. */
+    data class Failed(val error: UiError) : FolderNotice
+}
+
+/** The notice for [this] listing: offline copy, never-saved folder, failed refresh or failure. */
+val ListingState.notice: FolderNotice
+    get() {
+        val error = error
+        return when {
+            cachedAtMillis != null -> FolderNotice.Offline(cachedAtMillis, cacheIncomplete)
+            error == null -> FolderNotice.None
+            loaded -> FolderNotice.RefreshFailed(error)
+            error.isConnectivity -> FolderNotice.NeverSaved
+            else -> FolderNotice.Failed(error)
+        }
+    }
+
+/**
+ * Index the last visible item must reach before the next page is asked for: 70 % of what is
+ * loaded (spec 2026-12-10, Part 3 item 5), so the page usually arrives before the end is in view.
+ */
+fun loadMoreThreshold(loaded: Int): Int = if (loaded <= 0) 0 else (loaded * 7 / 10).coerceAtMost(loaded - 1)
+
 data class SearchState(
     val active: Boolean = false,
     /** What is in the text field right now. */
@@ -92,9 +133,15 @@ data class SearchState(
     val searchedInFiles: Boolean = false,
     /** What answered [entries]: the computer's index or its bounded walk; null for an older host. */
     val via: SearchVia? = null,
+    /** The host said it could not search file text for [entries] (`content_unavailable`). */
+    val contentUnavailable: Boolean = false,
+    /** Type, Modified, Folders/Files only and Sort chips. */
+    val filters: SearchFilters = SearchFilters(),
+    /** [filters] were applied on the phone because the computer does not take them (older host). */
+    val filteredOnPhone: Boolean = false,
 ) {
     /** Inside-files was asked for and the computer could only search names (its index is not usable right now). */
-    val namesOnly: Boolean get() = searchedInFiles && via == SearchVia.WALK
+    val namesOnly: Boolean get() = searchedInFiles && (via == SearchVia.WALK || contentUnavailable)
 }
 
 data class RecentState(
@@ -125,6 +172,8 @@ data class BrowserUiState(
     val selection: Set<String> = emptySet(),
     /** The computer's folder-download limits (`capabilities.fetch.zip`); null when it has none (an older host). */
     val zip: ZipCapability? = null,
+    /** The last searches on this computer, newest first; shown while the search field is empty. */
+    val recentSearches: List<String> = emptyList(),
 ) {
     val selecting: Boolean get() = selection.isNotEmpty()
 
@@ -189,6 +238,7 @@ class BrowserViewModel(
     private val prefs: BrowserPrefsRepository,
     private val saved: SavedStateHandle,
     private val searchDebounceMs: Long = SEARCH_DEBOUNCE_MS,
+    private val recentSearches: RecentSearchStore = InMemoryRecentSearches(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -225,6 +275,9 @@ class BrowserViewModel(
                 .debounce { if (it.isEmpty()) 0L else searchDebounceMs }
                 .distinctUntilChanged()
                 .collectLatest { runSearch(it) }
+        }
+        viewModelScope.launch {
+            recentSearches.observe(hostId).collect { list -> _state.update { it.copy(recentSearches = list) } }
         }
     }
 
@@ -483,6 +536,45 @@ class BrowserViewModel(
         if (_state.value.search.text.isNotBlank()) runSearchNow()
     }
 
+    /** A filter chip changed: re-runs the search when there is text. */
+    fun setSearchFilters(filters: SearchFilters) {
+        val state = _state.value
+        if (!state.search.active || state.search.filters == filters) return
+        searchMoreJob?.cancel()
+        _state.update { it.copy(search = it.search.copy(filters = filters)) }
+        if (_state.value.search.text.isNotBlank()) runSearchNow()
+    }
+
+    /** The keyboard's Search key: runs now and remembers the query. */
+    fun submitSearch() {
+        val text = _state.value.search.text.trim()
+        if (!_state.value.search.active || text.isEmpty()) return
+        rememberSearch(text)
+        runSearchNow()
+    }
+
+    /** A recent search was tapped: it fills the field and runs at once. */
+    fun useRecentSearch(text: String) {
+        if (!_state.value.search.active) return
+        _state.update { it.copy(search = it.search.copy(text = text)) }
+        searchText.value = text
+        rememberSearch(text)
+        runSearchNow()
+    }
+
+    fun removeRecentSearch(text: String) {
+        viewModelScope.launch { recentSearches.remove(hostId, text) }
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch { recentSearches.clear(hostId) }
+    }
+
+    private fun rememberSearch(text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch { recentSearches.add(hostId, text) }
+    }
+
     private fun runSearchNow() {
         val text = _state.value.search.text.trim()
         searchNowJob?.cancel()
@@ -495,13 +587,14 @@ class BrowserViewModel(
         if (!_state.value.search.active) return
         if (text.isEmpty()) {
             searchMoreJob?.cancel()
-            _state.update { it.copy(search = it.search.copy(searchedText = null, entries = emptyList(), partial = false, nextCursor = null, searching = false, loadingMore = false, error = null, searchedInFiles = false, via = null)) }
+            _state.update { it.copy(search = it.search.copy(searchedText = null, entries = emptyList(), partial = false, nextCursor = null, searching = false, loadingMore = false, error = null, searchedInFiles = false, via = null, contentUnavailable = false, filteredOnPhone = false)) }
             return
         }
         val inside = _state.value.let { it.search.inFiles && it.canSearchInside }
+        val filters = _state.value.search.filters
         _state.update { it.copy(search = it.search.copy(searching = true, error = null)) }
         try {
-            val page = repository.search(paired, shareId, scope, text, inside = inside)
+            val page = repository.searchFilled(paired, shareId, scope, text, inside = inside, filters = filters)
             _state.update {
                 it.copy(
                     search = it.search.copy(
@@ -513,6 +606,8 @@ class BrowserViewModel(
                         loadingMore = false,
                         searchedInFiles = inside,
                         via = page.via,
+                        contentUnavailable = page.contentUnavailable,
+                        filteredOnPhone = page.filteredOnPhone,
                     ),
                     selection = emptySet(),
                 )
@@ -533,7 +628,7 @@ class BrowserViewModel(
         searchMoreJob = viewModelScope.launch {
             _state.update { it.copy(search = it.search.copy(loadingMore = true, error = null)) }
             try {
-                val page = repository.search(paired, shareId, search.scopePath, text, cursor, search.searchedInFiles)
+                val page = repository.searchFilled(paired, shareId, search.scopePath, text, cursor, search.searchedInFiles, search.filters)
                 _state.update {
                     it.copy(
                         search = it.search.copy(
@@ -566,6 +661,7 @@ class BrowserViewModel(
             return null
         }
         if (!entry.isOpenable()) return null
+        if (state.showingSearchResults) state.search.searchedText?.let(::rememberSearch)
         val path = state.pathOf(entry)
         if (entry.kind == EntryKind.DIR) {
             openPath(path)

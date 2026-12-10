@@ -133,6 +133,30 @@
 - Unit tests with signed test vectors (a throw-away test key) for signature checks, manifest
   parsing, version order, rollback refusal, the host allowlist, the download check and the
   signer rule.
+### Client (Android): search and offline (S2, spec 2026-12-10 Part 3)
+
+- Offline is visible: a folder shown from its saved copy carries "Offline: showing the copy from
+  <relative time>" with Retry and Connection help; a folder never opened before says there is no
+  saved copy and that the computer can't be reached, with Retry and Connection help (the
+  computer's details screen). The shares screen's saved-copy banner gains Retry.
+- Search everywhere: a search button on the shares screen searches every listable share of every
+  paired computer in parallel, results grouped by share (this computer first) and shown as each
+  answers; a share that fails shows its own error without hiding the rest. Inside a folder,
+  search stays scoped and offers a "Search all shares" chip that carries the text over.
+- Filter chips (Type with the ten extension groups, Modified, Files only / Folders only, Sort)
+  sent as `type`, `modified_after`, `kind` and `sort`. A host that answers them with 400 is
+  asked again without them and remembered for the session; every page is also filtered on the
+  phone, because hosts before 0.2 ignore unknown parameters. Empty filtered pages follow the
+  cursor (up to five pages).
+- Recent searches: the last 10 per computer, on the phone only, shown while the field is empty,
+  each removable, plus Clear; kept on the Search key and when a result is opened; forgotten
+  with the computer.
+- Faster folders: the next page is asked for at 70 % of the list instead of ten rows from the
+  end; the saved listing still shows at once and is revalidated in place with its ETag.
+- Protocol: `SearchVia` accepts `windows_search` and `localsearch` beside `index` and `walk`
+  (unknown values stay lenient), `SearchResponse.content_unavailable`; the search parameters
+  are on `GanderApi.search`. `FileTypeVectorsTest` compares the Kotlin type groups with
+  `protocol/test-vectors/filetypes.json` once the host publishes it (skipped until then).
 
 ## 0.1.1 - 2026-11-03
 

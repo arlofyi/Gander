@@ -121,6 +121,11 @@ data class SearchResponse(
     @SerialName("next_cursor") val nextCursor: String?,
     /** What answered (WP-66); null from a host that predates it (a walk). */
     val via: SearchVia? = null,
+    /**
+     * True when file text was asked for (`scope=content`) and the computer could only search names
+     * (spec 2026-12-10). Null from a host that predates it.
+     */
+    @SerialName("content_unavailable") val contentUnavailable: Boolean? = null,
 )
 
 @Serializable
