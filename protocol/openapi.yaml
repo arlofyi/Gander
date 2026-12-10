@@ -194,18 +194,51 @@ paths:
           in: query
           description: >-
             What q is matched against: name (default) matches file and folder names, content also
-            matches the text inside files. Only the Windows Search index can read file text, so
-            content needs the share's search to be "indexed" (GET /shares); on a share searched by
-            the bounded walk it is answered as name and the response says via walk. Anything else
-            is 400 bad_request.
+            matches the text inside files. File text comes from the Windows Search index on
+            Windows and from GNOME LocalSearch on Linux (when the folder is inside its indexed
+            folders); otherwise content is answered as a name search and the response says
+            via walk or content_unavailable true. Anything else is 400 bad_request.
           schema: { type: string, enum: [name, content], default: name }
+        - name: kind
+          in: query
+          description: Only files (file) or only folders (dir). Anything else is 400 bad_request.
+          schema: { type: string, enum: [file, dir] }
+        - name: type
+          in: query
+          description: >-
+            Comma list of extension groups; a file passes when its extension (after the last
+            dot, lower-cased) is in one of them. Folders never pass. The groups and their
+            extensions are protocol/test-vectors/filetypes.json. An unknown, repeated or empty
+            item is 400 bad_request.
+          schema: { type: string, example: "pdf,document" }
+        - name: modified_after
+          in: query
+          description: Only entries modified strictly after this time (RFC 3339); else 400 bad_request.
+          schema: { type: string, format: date-time }
+        - name: modified_before
+          in: query
+          description: Only entries modified strictly before this time (RFC 3339); else 400 bad_request.
+          schema: { type: string, format: date-time }
+        - name: sort
+          in: query
+          description: >-
+            relevance (default: exact name, name starts with the text, every word at a word
+            start, anywhere; ties newest first), modified (newest first), name (A to Z by folded
+            name) or size (largest first). From an index the whole result list is in this order;
+            the bounded walk streams breadth-first, orders each page by modified, name or size, and
+            keeps the breadth-first order (shallow first) for relevance. Anything else is 400
+            bad_request.
+          schema: { type: string, enum: [relevance, modified, name, size], default: relevance }
       responses:
         "200":
           description: >-
-            Matches under path. From the Windows Search index when the folder is crawled by it
-            (via index, ordered by path, or by relevance for scope content), otherwise bounded
-            breadth-first name matches (via walk). Every path is resolved by the host like any
-            other path, so hidden, linked and out-of-share items are never in the answer.
+            Matches under path. Names match when every word of q occurs in the name, compared
+            folded (Unicode NFKD, diacritics removed, lower case). From the Windows Search index
+            when the folder is crawled by it (via index), from GNOME LocalSearch for scope content
+            on Linux (via localsearch), from the host's own name index once it is built (via
+            index), otherwise bounded breadth-first name matches (via walk). Every path is
+            resolved by the host like any other path, so hidden, linked and out-of-share items are
+            never in the answer, and the filters are checked on the entry as it is now.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SearchResponse" }
@@ -616,8 +649,9 @@ components:
         search:
           description: >-
             false, true (bounded substring walk) or "indexed". The host-level summary: "indexed"
-            when at least one share this device can list is searched through the Windows Search
-            index. Each share's own value is ShareInfo.search.
+            when at least one share this device can list is searched through an index (the
+            Windows Search index or the host's own name index). Each share's own value is
+            ShareInfo.search.
           $ref: "#/components/schemas/SearchCapability"
         recent: { type: boolean }
         events: { type: boolean }
@@ -747,9 +781,11 @@ components:
         search:
           description: >-
             Optional. How /search works in this share: true (the bounded walk over names) or
-            "indexed" (the share's folder is in the Windows Search index: faster, and scope=content
-            finds text inside files). Absent on a host that predates it; read it as
-            capabilities.search then. A client shows "Search inside files" only for "indexed".
+            "indexed" (the share's folder is in the Windows Search index, or the host's own name
+            index of the share is built: faster). Absent on a host that predates it; read it as
+            capabilities.search then. Whether scope=content really searched text inside files is
+            told per answer: SearchResponse.via walk, or content_unavailable true, means names
+            only.
           $ref: "#/components/schemas/SearchCapability"
     SharesResponse:
       type: object
@@ -845,7 +881,7 @@ components:
         truncated: { type: boolean }
         unlistable: { type: integer, minimum: 0 }
         etag: { type: string }
-    SearchVia: { type: string, enum: [index, walk] }
+    SearchVia: { type: string, enum: [index, walk, localsearch] }
     SearchResponse:
       type: object
       required: [entries, partial, next_cursor]
@@ -860,10 +896,17 @@ components:
         next_cursor: { type: [string, "null"] }
         via:
           description: >-
-            Optional. What produced the answer: index (Windows Search) or walk (bounded name walk).
-            Absent on a host that predates it (a walk). A client that asked for scope content and
-            got walk knows only names were searched.
+            Optional. What produced the answer: index (the Windows Search index or the host's own
+            name index), localsearch (GNOME LocalSearch, Linux, names and file text) or walk
+            (bounded name walk). Absent on a host that predates it (a walk). A client that asked
+            for scope content and got walk, or content_unavailable true, knows only names were
+            searched. Clients treat an unknown value like index.
           $ref: "#/components/schemas/SearchVia"
+        content_unavailable:
+          type: boolean
+          description: >-
+            Optional, true only: scope content was asked for but no content index covers the
+            folder, so only names were searched. Absent (false) otherwise.
     RecentResponse:
       type: object
       required: [entries, partial]

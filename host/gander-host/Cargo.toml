@@ -61,6 +61,8 @@ zip.workspace = true
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 gander-win.workspace = true
+# The search index (S1): one redb file per share.
+redb.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = { workspace = true, optional = true }

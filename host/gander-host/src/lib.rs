@@ -7,6 +7,7 @@
 //! - [`audit`]: the audit log (`audit.jsonl`, rotation, redaction) (WP-13).
 //! - [`api`]: Browse, Fetch, thumbnails, previews, `/me`, and [`api::host_routes`], the route
 //!   assembly every caller uses (WP-14; Windows only until the other hosts exist).
+//! - [`index`]: the host's own per-share name index and GNOME LocalSearch content search (S1).
 //! - [`events`]: the `/v1/events` WebSocket: host state, share changes, revocation (WP-17).
 //! - [`stream`]: the stream engine glue: signalling over `/v1/events`, ICE addresses, the port
 //!   range (WP-50).
@@ -22,6 +23,8 @@ pub mod audit;
 pub mod clipboard;
 pub mod diagnostics;
 pub mod events;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod index;
 pub mod lifecycle;
 pub mod pairing;
 pub mod server;

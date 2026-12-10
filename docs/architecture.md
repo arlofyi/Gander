@@ -55,6 +55,17 @@ Media Foundation hardware encoder, an own thin WGC wrapper (see
 - **API (protocol spec):** `/v1/host`, `/me`, pairing, `/shares`, `/list`, `/stat`, `/search`,
   `/recent`, `/thumb`, `/preview*`, `/file` (Range), `/hash`, `/events` (WebSocket), `/stream`.
   Machine-readable error codes; capabilities advertised; browser-marked requests refused.
+- **Search (WP-66, S1):** `/search` tries, in order, the Windows Search index (Windows, folder
+  crawled), GNOME LocalSearch for `scope=content` (Linux, folder inside its indexed folders, via
+  the `localsearch` CLI, read-only), the host's own per-share name index
+  (`gander_host::index`: redb file `<data_dir>/index/<share>.redb`, one low-priority crawler
+  thread per share through the path resolver, skip list, 2,000,000-entry cap, 30-minute
+  mtime-based refresh, live re-reads from the directory watcher, paused during Stream), then the
+  bounded walk. Every index answer is re-resolved through `ShareRoot::resolve` and the listing
+  filter (`api/indexed.rs`), so an index is a cache, never an authority. Folded word matching,
+  filters (`kind`, `type`, modification times) and `sort` are shared in `gander_core::search`
+  and `gander_core::filetypes` (spec `specs/2026-12-10-self-update-and-search.md`, measurements
+  `specs/2026-12-10-search-index-findings.md`).
 - **Thumbnails and previews (renderer spec):** WIC, RAW embedded previews, `Windows.Data.Pdf`,
   shell thumbnail handlers, Office embedded thumbnails, Office COM or LibreOffice page rendering,
   video posters; worker isolation; content-keyed cache with an LRU cap; visible-first queue.

@@ -1756,6 +1756,7 @@ dependencies = [
  "png",
  "qrcode",
  "rcgen",
+ "redb",
  "rfd",
  "ring",
  "rustix 1.1.6",

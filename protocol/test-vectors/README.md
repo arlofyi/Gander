@@ -52,6 +52,21 @@ key with the same nonces and must give a different code. The vectors were genera
 independent implementation (Python `hashlib`); the Rust runner is
 `host/gander-core/tests/sas_vectors.rs`, the Android client (WP-22) reads the same file.
 
+## `filetypes.json`
+
+The extension groups of the search `type` parameter (S1,
+`docs/specs/2026-12-10-self-update-and-search.md`, Part 2). `groups` is generated from
+`host/gander-core/src/filetypes.rs` (the table's unit test fails when the file and the table
+differ); `vectors` classify sample names (`group: null` means none, folders never have one). The
+Android client filters an older host's answers with the same table.
+
+## `search.json`
+
+Search name matching (S1): `fold` vectors (NFKD, diacritics removed, lower case) and `vectors`
+giving a query, a name and the expected relevance (`exact`, `prefix`, `word_starts`,
+`substring`, or `null` for no match). Every word of the query must occur in the folded name. The
+Rust runner is `host/gander-core/tests/search_vectors.rs`.
+
 ## `tiles.json`
 
 Deep-zoom tile pyramid vectors (WP-67, `docs/specs/2026-11-01-preview-renderers.md`, "Deep-zoom

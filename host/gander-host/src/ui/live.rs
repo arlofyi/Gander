@@ -282,6 +282,70 @@ impl HostController for LiveController {
         self.config().shares.clone()
     }
 
+    fn search_status(
+        &self,
+    ) -> std::collections::HashMap<gander_core::protocol::ShareId, super::controller::ShareSearchView>
+    {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            use super::controller::{ContentSearchView, SearchIndexView, ShareSearchView};
+            use crate::index::IndexState;
+            use crate::index::localsearch::Coverage;
+            let api = &self.p().api;
+            let shares = self.config().shares.clone();
+            shares
+                .iter()
+                .map(|s| {
+                    let index = match api.name_index().map(|i| i.state(&s.id)) {
+                        Some(IndexState::Building { count }) => SearchIndexView::Building(count),
+                        Some(IndexState::Ready { count, truncated }) => {
+                            SearchIndexView::Ready { count, truncated }
+                        }
+                        Some(IndexState::Off { reason }) => SearchIndexView::Off(reason),
+                        None => SearchIndexView::Off("The index did not start.".to_owned()),
+                    };
+                    let content = match api.localsearch() {
+                        Some(ls) => match ls.coverage(&s.root) {
+                            Coverage::Covered => ContentSearchView::Covered,
+                            Coverage::NotCovered => ContentSearchView::NotCovered,
+                            Coverage::Unavailable => ContentSearchView::Unavailable,
+                        },
+                        None => ContentSearchView::Unavailable,
+                    };
+                    (s.id.clone(), ShareSearchView { index, content })
+                })
+                .collect()
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            std::collections::HashMap::new()
+        }
+    }
+
+    fn add_content_index(&self, share: &gander_core::protocol::ShareId) -> ControlResult<()> {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            let root = self
+                .config()
+                .share(share)
+                .map(|s| s.root.clone())
+                .ok_or_else(|| ControlError::new("No such share."))?;
+            let ls = self.p().api.localsearch().cloned().ok_or_else(|| {
+                ControlError::new("GNOME LocalSearch is not available on this computer.")
+            })?;
+            ls.add_folder(&root).map_err(|e| {
+                ControlError::new(format!("GNOME LocalSearch refused the folder: {e}"))
+            })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            let _ = share;
+            Err(ControlError::new(
+                "Content indexing is not available on this computer.",
+            ))
+        }
+    }
+
     fn apply_shares(&self, shares: Vec<ShareConfig>) -> ControlResult<()> {
         let current = self.config().clone();
         // A folder that is gone is refused when it is new or changed; one that existed before

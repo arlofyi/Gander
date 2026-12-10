@@ -9,6 +9,8 @@
 //!   at least one permission for it.
 //! - Removing the last permission removes the grant, so `config.toml` never carries empty grants.
 //! - Hidden patterns are edited as text (one glob per line) and stored trimmed without blanks.
+//! - The search index skip list is edited the same way; a list equal to the default is stored as
+//!   "default" (the key left out), so a later change of the default reaches the share.
 //! - [`ShareEditor::validate`] runs the same rules `config.toml` is checked with on load.
 
 use std::path::{Path, PathBuf};
@@ -32,6 +34,8 @@ pub struct ShareEditor {
     drafts: Vec<ShareConfig>,
     /// Text of each share's hidden-patterns box, parallel to `drafts`.
     pattern_text: Vec<String>,
+    /// Text of each share's index skip-list box, parallel to `drafts`.
+    skip_text: Vec<String>,
 }
 
 impl ShareEditor {
@@ -44,6 +48,7 @@ impl ShareEditor {
 
     fn reset_to(&mut self, saved: Vec<ShareConfig>) {
         self.pattern_text = saved.iter().map(|s| s.hidden_patterns.join("\n")).collect();
+        self.skip_text = saved.iter().map(|s| s.index_skip().join("\n")).collect();
         self.drafts = saved.clone();
         self.saved = saved;
     }
@@ -84,6 +89,33 @@ impl ShareEditor {
         }
     }
 
+    /// The index skip-list text box of one share.
+    pub fn skip_text_mut(&mut self, index: usize) -> Option<&mut String> {
+        self.skip_text.get_mut(index)
+    }
+
+    /// Re-reads the skip list from its text box into the draft (call after the box changed).
+    pub fn commit_skip(&mut self, index: usize) {
+        if let (Some(text), Some(draft)) = (self.skip_text.get(index), self.drafts.get_mut(index)) {
+            let list = parse_patterns(text);
+            let default: Vec<String> = gander_core::config::DEFAULT_INDEX_SKIP
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect();
+            draft.index_skip = (list != default).then_some(list);
+        }
+    }
+
+    /// Puts the default skip list back.
+    pub fn reset_skip(&mut self, index: usize) {
+        if let (Some(text), Some(draft)) =
+            (self.skip_text.get_mut(index), self.drafts.get_mut(index))
+        {
+            draft.index_skip = None;
+            *text = draft.index_skip().join("\n");
+        }
+    }
+
     /// Adds a share for `root` with a fresh id, named after the folder, with no grants. Returns
     /// its index.
     pub fn add_share(&mut self, root: PathBuf) -> usize {
@@ -105,6 +137,8 @@ impl ShareEditor {
             grants: Vec::new(),
         });
         self.pattern_text.push(String::new());
+        self.skip_text
+            .push(gander_core::config::DEFAULT_INDEX_SKIP.join("\n"));
         self.drafts.len() - 1
     }
 
@@ -120,6 +154,7 @@ impl ShareEditor {
         if index < self.drafts.len() {
             self.drafts.remove(index);
             self.pattern_text.remove(index);
+            self.skip_text.remove(index);
         }
     }
 
@@ -311,6 +346,33 @@ mod tests {
         assert_eq!(e.drafts()[i].hidden_patterns, vec!["**/.git", "*.tmp"]);
         // The text box keeps what the owner typed, blank lines included.
         assert_eq!(e.pattern_text_mut(i).unwrap(), "**/.git\n\n*.tmp\n");
+    }
+
+    #[test]
+    fn the_skip_list_is_edited_as_lines_and_the_default_stays_default() {
+        let mut e = ShareEditor::new(vec![]);
+        let i = e.add_share_with_id(ShareId::from("shr_s"), root("S"));
+        assert_eq!(e.drafts()[i].index_skip, None);
+        *e.skip_text_mut(i).unwrap() = "node_modules\n\n  build/intermediates \n".into();
+        e.commit_skip(i);
+        assert_eq!(
+            e.drafts()[i].index_skip,
+            Some(vec![
+                "node_modules".to_owned(),
+                "build/intermediates".to_owned()
+            ])
+        );
+        e.reset_skip(i);
+        assert_eq!(e.drafts()[i].index_skip, None);
+        assert!(e.skip_text_mut(i).unwrap().contains("node_modules"));
+        // Typing the default back is the default.
+        *e.skip_text_mut(i).unwrap() = gander_core::config::DEFAULT_INDEX_SKIP.join("\n");
+        e.commit_skip(i);
+        assert_eq!(e.drafts()[i].index_skip, None);
+        // An empty box skips nothing.
+        e.skip_text_mut(i).unwrap().clear();
+        e.commit_skip(i);
+        assert_eq!(e.drafts()[i].index_skip, Some(vec![]));
     }
 
     #[test]

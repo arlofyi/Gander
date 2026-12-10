@@ -72,6 +72,19 @@ pub fn bytes(n: u64) -> String {
 }
 
 /// `4:07` for a countdown.
+/// A count with thousands separators (`1,234,567`).
+pub fn count(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn countdown(left: Duration) -> String {
     let s = left.as_secs();
     format!("{}:{:02}", s / 60, s % 60)
@@ -159,6 +172,15 @@ pub fn address_scope(ip: IpAddr) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn counts() {
+        assert_eq!(super::count(0), "0");
+        assert_eq!(super::count(999), "999");
+        assert_eq!(super::count(1000), "1,000");
+        assert_eq!(super::count(2_000_000), "2,000,000");
+    }
+
     use time::macros::datetime;
 
     use super::*;

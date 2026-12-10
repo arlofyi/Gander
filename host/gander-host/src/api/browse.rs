@@ -18,7 +18,9 @@ use gander_core::protocol::files::{
     SortOrder, StreamDecision,
 };
 use gander_core::protocol::{ShareId, Timestamp};
-use gander_core::search::SearchScope;
+use gander_core::search::{
+    NameQuery, SearchFilters, SearchScope, SearchSort, SortKeys, compare_hits, fold, parse_kind,
+};
 use gander_win::path::{Enumerated, ListError, ShareRoot};
 use gander_win::preview::service::InfoRequest;
 
@@ -372,6 +374,9 @@ pub(super) struct SearchSession {
     device: gander_core::protocol::DeviceId,
     share: ShareId,
     needle: String,
+    words: NameQuery,
+    filters: SearchFilters,
+    sort: SearchSort,
     path: String,
     /// Directories still to enumerate (share-relative, in BFS order).
     queue: VecDeque<String>,
@@ -450,7 +455,7 @@ fn search_walk(
                     s.dropped = true;
                 }
             }
-            if e.name.to_lowercase().contains(&s.needle) {
+            if s.words.matches(&fold(&e.name)) && s.filters.keeps(&e.name, e.kind, e.mtime) {
                 if s.skip > 0 {
                     s.skip -= 1;
                 } else {
@@ -459,6 +464,81 @@ fn search_walk(
             }
         }
     }
+}
+
+/// The optional filters of `/search` (S1); an unknown value is `bad_request`.
+fn search_filters(q: &RawQuery) -> Result<SearchFilters, ApiError> {
+    let time = |key: &str| -> Result<Option<Timestamp>, ApiError> {
+        q.non_empty(key)?
+            .map(|s| {
+                Timestamp::parse(s, &time::format_description::well_known::Rfc3339)
+                    .map_err(|_| bad_request(&format!("{key} must be an RFC 3339 date-time.")))
+            })
+            .transpose()
+    };
+    Ok(SearchFilters {
+        kind: q
+            .non_empty("kind")?
+            .map(|v| parse_kind(v).ok_or_else(|| bad_request("kind must be file or dir.")))
+            .transpose()?,
+        types: q
+            .non_empty("type")?
+            .map(|v| {
+                gander_core::filetypes::parse_type_list(v).map_err(|_| {
+                    bad_request(
+                        "type must be a comma list of image, video, audio, document, pdf, \
+                         spreadsheet, presentation, text, code and archive.",
+                    )
+                })
+            })
+            .transpose()?
+            .unwrap_or_default(),
+        modified_after: time("modified_after")?,
+        modified_before: time("modified_before")?,
+    })
+}
+
+/// Orders one page of walk results by `sort`. Relevance keeps the walk's breadth-first order
+/// (shallow matches first), which is what a walk can offer for it.
+fn sort_page(found: &mut Vec<(String, ListedEntry)>, words: &NameQuery, sort: SearchSort) {
+    if sort == SearchSort::Relevance {
+        return;
+    }
+    let mut keyed: Vec<_> = std::mem::take(found)
+        .into_iter()
+        .map(|(p, e)| {
+            let f = fold(&e.name);
+            let r = words
+                .relevance(&f)
+                .unwrap_or(gander_core::search::Relevance::Substring);
+            (f, r, p, e)
+        })
+        .collect();
+    let keys = |k: &(String, gander_core::search::Relevance, String, ListedEntry)| {
+        (k.1, k.3.mtime.unix_timestamp_nanos(), k.3.size)
+    };
+    keyed.sort_by(|a, b| {
+        let (ra, ma, sa) = keys(a);
+        let (rb, mb, sb) = keys(b);
+        compare_hits(
+            sort,
+            &SortKeys {
+                relevance: ra,
+                folded: &a.0,
+                mtime: ma,
+                size: sa,
+                path: &a.2,
+            },
+            &SortKeys {
+                relevance: rb,
+                folded: &b.0,
+                mtime: mb,
+                size: sb,
+                path: &b.2,
+            },
+        )
+    });
+    *found = keyed.into_iter().map(|(_, _, p, e)| (p, e)).collect();
 }
 
 pub(super) async fn search(
@@ -476,6 +556,13 @@ pub(super) async fn search(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| bad_request("q must not be empty."))?
         .to_lowercase();
+    let words = NameQuery::new(&needle).ok_or_else(|| bad_request("q must hold a word."))?;
+    let filters = search_filters(&q)?;
+    let sort = match q.non_empty("sort")? {
+        None => SearchSort::Relevance,
+        Some(v) => SearchSort::parse(v)
+            .ok_or_else(|| bad_request("sort must be relevance, modified, name or size."))?,
+    };
     let limit = q
         .number::<u32>("limit")?
         .unwrap_or(100)
@@ -507,28 +594,56 @@ pub(super) async fn search(
             ));
         }
         let deadline = started + api.options.search_budget;
-        // A walk in progress (`s1.` cursor) stays a walk. Otherwise the index answers when the
-        // folder is crawled and everything works; if not, the walk starts (over, for an index
-        // cursor whose index is gone: clients merge results by path).
-        if cursor.is_none()
-            && let Some(answer) = indexed::search(&indexed::Query {
+        // A walk in progress (`s1.` cursor) stays a walk. Otherwise an index answers (see
+        // `indexed`: Windows Search, LocalSearch for content, the own name index); if none can,
+        // the walk starts (over, for an index cursor whose index is gone: clients merge results
+        // by path).
+        if cursor.is_none() {
+            let iq = indexed::Query {
                 api: &api,
                 who: &who,
                 opened: &opened,
                 needle: &needle,
+                words: &words,
                 scope,
+                filters: &filters,
+                sort,
                 limit,
                 cursor: index_cursor.as_ref(),
                 deadline,
-            })?
-        {
-            return Ok(Json(answer));
+            };
+            let order: &[indexed::Source] = match index_cursor.as_ref().map(|c| c.source) {
+                Some(indexed::Source::Windows) => &[indexed::Source::Windows],
+                Some(indexed::Source::Local) => &[indexed::Source::Local],
+                Some(indexed::Source::Own) => &[indexed::Source::Own],
+                None => &[
+                    indexed::Source::Windows,
+                    indexed::Source::Local,
+                    indexed::Source::Own,
+                ],
+            };
+            for source in order {
+                let answer = match source {
+                    indexed::Source::Windows => indexed::search(&iq)?,
+                    indexed::Source::Local => indexed::search_local(&iq)?,
+                    indexed::Source::Own => indexed::search_own(&iq)?,
+                };
+                if let Some(mut answer) = answer {
+                    // The own index holds names only.
+                    answer.content_unavailable =
+                        scope == SearchScope::Content && *source == indexed::Source::Own;
+                    return Ok(Json(answer));
+                }
+            }
         }
         let path = opened.resolved.path().to_protocol_string();
         let fresh = |skip: u64| SearchSession {
             device: who.device.clone(),
             share: share.clone(),
             needle: needle.clone(),
+            words: words.clone(),
+            filters: filters.clone(),
+            sort,
             path: path.clone(),
             queue: VecDeque::from([path.clone()]),
             pending: VecDeque::new(),
@@ -550,6 +665,8 @@ pub(super) async fn search(
                         if s.device == who.device
                             && s.share == share
                             && s.needle == needle
+                            && s.filters == filters
+                            && s.sort == sort
                             && s.path == path
                             && s.emitted == c.skip =>
                     {
@@ -568,7 +685,9 @@ pub(super) async fn search(
                 }
             }
         };
-        let (found, timed_out) = search_walk(&opened.root, &mut session, limit, deadline);
+        let (mut found, timed_out) = search_walk(&opened.root, &mut session, limit, deadline);
+        // The walk streams breadth-first, so `sort` orders each page.
+        sort_page(&mut found, &words, sort);
         session.emitted += found.len() as u64;
         let more = !session.pending.is_empty() || !session.queue.is_empty();
         let partial = timed_out || session.dropped;
@@ -603,6 +722,7 @@ pub(super) async fn search(
             partial,
             next_cursor,
             via: Some(SearchVia::Walk),
+            content_unavailable: scope == SearchScope::Content,
         }))
     })
     .await

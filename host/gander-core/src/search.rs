@@ -233,6 +233,18 @@ pub fn build_sql(
     kind: SearchScope,
     top: u64,
 ) -> Result<String, QueryError> {
+    build_sql_sorted(scope, needle, kind, SearchSort::Relevance, top)
+}
+
+/// [`build_sql`] in the order of a search's `sort` (S1): relevance as [`build_sql`], else by
+/// modification time (newest first), name or size (largest first), ties by URL.
+pub fn build_sql_sorted(
+    scope: &IndexScope,
+    needle: &str,
+    kind: SearchScope,
+    sort: SearchSort,
+    top: u64,
+) -> Result<String, QueryError> {
     let needle = check_needle(needle)?;
     let name = format!(
         "System.FileName LIKE {}",
@@ -251,6 +263,12 @@ pub fn build_sql(
             "System.Search.Rank DESC, System.ItemUrl",
         ),
         None => (name, "System.ItemUrl"),
+    };
+    let order = match sort {
+        SearchSort::Relevance => order,
+        SearchSort::Modified => "System.DateModified DESC, System.ItemUrl",
+        SearchSort::Name => "System.FileName, System.ItemUrl",
+        SearchSort::Size => "System.Size DESC, System.ItemUrl",
     };
     Ok(format!(
         "SELECT TOP {top} System.ItemUrl FROM SystemIndex WHERE SCOPE={} AND {predicate} ORDER BY {order}",
@@ -694,6 +712,25 @@ mod tests {
             sql,
             "SELECT TOP 100 System.ItemUrl FROM SystemIndex WHERE SCOPE='file:C:/Users/me/Docs' \
              AND System.FileName LIKE '%budget%' ORDER BY System.ItemUrl"
+        );
+    }
+
+    #[test]
+    fn sorted_sql() {
+        let s = scope(r"C:\a");
+        let sql = build_sql_sorted(&s, "x", SearchScope::Name, SearchSort::Modified, 5).unwrap();
+        assert!(
+            sql.ends_with("ORDER BY System.DateModified DESC, System.ItemUrl"),
+            "{sql}"
+        );
+        let sql = build_sql_sorted(&s, "x", SearchScope::Content, SearchSort::Size, 5).unwrap();
+        assert!(
+            sql.ends_with("ORDER BY System.Size DESC, System.ItemUrl"),
+            "{sql}"
+        );
+        assert_eq!(
+            build_sql_sorted(&s, "x", SearchScope::Name, SearchSort::Relevance, 5).unwrap(),
+            build_sql(&s, "x", SearchScope::Name, 5).unwrap()
         );
     }
 

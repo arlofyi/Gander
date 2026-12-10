@@ -11,7 +11,7 @@ use gander_core::pairing::qr::QrPayload;
 use time::{OffsetDateTime, UtcOffset};
 
 use super::controller::{
-    DeviceRow, HostController, HostStatus, NetworkView, PairingView, SettingsView,
+    DeviceRow, HostController, HostStatus, NetworkView, PairingView, SettingsView, ShareSearchView,
 };
 use crate::audit::AuditEvent;
 
@@ -66,6 +66,8 @@ pub struct UiData {
     pub qr: Option<QrPayload>,
     /// Saved shares.
     pub shares: Vec<ShareConfig>,
+    /// Search index state per share (S1).
+    pub search: std::collections::HashMap<gander_core::protocol::ShareId, ShareSearchView>,
     /// Device records.
     pub devices: Vec<DeviceRow>,
     /// Audit tail, oldest first.
@@ -105,6 +107,7 @@ impl UiData {
             pairing,
             qr,
             shares: ctrl.shares(),
+            search: ctrl.search_status(),
             devices: ctrl.devices(),
             activity: ctrl.activity(ACTIVITY_ROWS),
             network: ctrl.network(),
