@@ -150,6 +150,15 @@ Part 1). Host side: `gander_core::update` (checks) and `gander_host::update` (fe
   within 30 s that it listens, restores the old binaries and starts the old host again.
 - **Windows install.** The verified MSI is run as `msiexec /i <msi> /passive /norestart` (the
   MSI's own major upgrade replaces the files and starts the host again). Nothing else is executed.
+- **Android.** The app asks once (settings and a one-time card on the shares screen); checks run
+  daily through WorkManager when on. It fetches the same GitHub URLs with a plain OkHttp client
+  (not the host-pinned one) under the same host allowlist and user agent, verifies the manifest
+  signature with the platform `SHA256withECDSA` against the compiled-in key before parsing, and
+  requires `components.android.version_code` to equal `major*10000+minor*100+patch`. The APK is
+  downloaded into the app's cache and checked for size and SHA-256; its signing certificate's
+  SHA-256 must equal both the manifest's `signer_sha256` and the running app's own certificate.
+  Only then, after the user pressed Install, is it handed to `PackageInstaller` (Android also asks
+  the user to allow Gander to install apps). The debug build never installs.
 - **Residual risks.** A stolen manifest signing key lets an attacker offer a build, which the
   owner must still accept; the Android APK key is separate and Android enforces it. Both private
   keys live only in GitHub secrets and an offline backup kept by the owner. The MSI is unsigned
