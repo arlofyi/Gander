@@ -72,6 +72,24 @@ Exit: gate G5; the "stream a .pptx from PowerPoint" demo works end to end on a p
 - Unattended Stream (virtual display, or RDP RemoteApp/RAIL on Windows Pro) only after a
   dedicated threat review.
 - Guest shares with expiry; away mode; desktop-to-desktop; Wake-on-LAN through another host.
+- Individual value adds: search and Recent across all hosts, pinned offline folders, send to PC,
+  media playback with host transcoding, guided private-network onboarding.
+
+## Phase 5: Editions for organisations (eventual; ADR-0008)
+
+Open core: the app stays free and Apache-2.0; organisations pay for Gander Console, a separate
+commercial management plane that carries policy and audit, never file bytes. Spec:
+`specs/2026-11-03-editions-and-org-features.md`; plan: `plans/2026-11-03-editions-and-org-features.md`.
+
+- E0 foundations: policy-source layer in the host, Android managed configurations, Windows
+  ADMX policy and a per-machine MSI, "Managed by" UI. [auto]
+- E1 Team: Console, enrolment with signed policy, SSO, central policy, shared hosts and request
+  access, audit forwarding and fleet view. [auto] after trademark, CLA, entity and customer
+  discovery [human]
+- E2 Enterprise: watermarks, screenshot blocking, Fetch rules and remote wipe, sensitivity
+  labels, SCIM, SIEM export, device compliance, self-hosted Console. [auto] + pen test [human]
+- E3 individuals: local-AI spike (semantic search, OCR, PDF Q&A on the host), onboarding without
+  a private network (needs an ADR), entitlements.
 
 ## Release hygiene (runs alongside Phases 1-2)
 

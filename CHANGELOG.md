@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-Nothing yet.
+### Docs
+
+- ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in
+  a separate commercial Console. New spec and backlog plan for editions and organisation features
+  (`docs/specs/2026-11-03-editions-and-org-features.md`, WP-90..9F) and Phase 4 individual value
+  adds (WP-74..78); roadmap Phase 5, architecture and README licence section updated.
 
 ## 0.1.1 - 2026-11-03
 

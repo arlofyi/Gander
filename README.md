@@ -81,5 +81,7 @@ The logo and icons are in [`brand/`](./brand).
 
 ## License
 
-Apache-2.0, see [`LICENSE`](./LICENSE). This is the working default; the owner confirms it
-(`docs/decisions/0003-license.md`, still Proposed) before anything is published.
+Apache-2.0, see [`LICENSE`](./LICENSE) ([ADR-0003](docs/decisions/0003-license.md)). Gander for
+individuals is, and stays, free and complete. Paid features for organisations (central management,
+DLP, MDM integration) are planned as a separate product that manages Gander rather than a locked
+part of it ([ADR-0008](docs/decisions/0008-editions-and-licence-boundary.md)).

@@ -442,7 +442,16 @@ streamed zip on explicit request · WP-69 watch-only Stream and pen/stylus point
 
 WP-70 Unattended Stream threat review and backend evaluation (indirect display driver vs RDP
 RemoteApp/RAIL via FreeRDP) · WP-71 guest shares with expiry and away mode · WP-72 desktop-to-desktop
-client · WP-73 Wake-on-LAN relay through another Gander host.
+client · WP-73 Wake-on-LAN relay through another Gander host · WP-74 cross-host search and Recent ·
+WP-75 pinned offline folders · WP-76 send to PC · WP-77 media playback with host transcoding ·
+WP-78 guided private-network onboarding (details in `2026-11-03-editions-and-org-features.md`).
+
+### Phase 5: editions for organisations (backlog; ADR-0008)
+
+WP-90..9F in [2026-11-03-editions-and-org-features](2026-11-03-editions-and-org-features.md):
+policy-source layer, managed configurations, Console, enrolment, SSO, central policy, team
+sharing, audit and fleet, DLP, labels, SCIM/SIEM/compliance, local-AI spike, entitlements. Not
+scheduled; never started by an autonomous run without the owner.
 
 ### Release engineering (starts in Phase 1, finishes before the first public release)
 

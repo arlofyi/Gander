@@ -2,6 +2,18 @@
 
 _Last updated: 2026-11-03 (0.1.1 installed and pairing verified on real devices; public history rewritten)_
 
+## Editions decided (2026-11-03, evening)
+
+- **ADR-0003 Accepted:** Apache-2.0 for this repository.
+- **ADR-0008 Accepted:** open core. The app stays free, complete and Apache-2.0; organisations pay
+  for Gander Console (separate private repository, default licence FSL-1.1-Apache-2.0), which
+  carries policy and audit, never file bytes. Enforcement code stays open.
+- Spec `specs/2026-11-03-editions-and-org-features.md`, plan
+  `plans/2026-11-03-editions-and-org-features.md` (WP-90..9F, plus WP-74..78 individual value adds
+  in Phase 4). **Backlog, not scheduled**; the personal product comes first.
+- Owner items before any of it starts: trademark (H1), CLA (H2, no outside PRs merged until then),
+  legal entity and billing (H3), customer discovery (H5), Office remote-use licensing (H6).
+
 ## Session wrap-up (2026-11-03, afternoon)
 
 - **Public GitHub history rewritten** with owner approval: `main` on GitHub is one commit
@@ -22,7 +34,7 @@ _Last updated: 2026-11-03 (0.1.1 installed and pairing verified on real devices;
   addresses, 0.1.1) on top of the public `6ced65c`. Push only when the owner asks.
 - **Next for the owner:** Preview, Fetch and Stream through the installed host from the phone and
   tablet; the unlocked attended runs (`cargo xtask e2e-stream --android`, the ignored input and
-  clipboard tests, `docs/specs/2026-11-02-stream-real-app-checklist.md`); code signing; ADR-0003.
+  clipboard tests, `docs/specs/2026-11-02-stream-real-app-checklist.md`); code signing.
 
 ## After Night 2 (2026-11-03) -- owner decisions applied
 
@@ -44,7 +56,7 @@ _Last updated: 2026-11-03 (0.1.1 installed and pairing verified on real devices;
 - **Repo assets:** the Lens logo PNGs in `brand/png/` and the 96 finalized mockup images in
   `docs/design/mockups/png/` (`cargo xtask mockups`).
 - **Still owner-gated:** the unlocked attended runs (`cargo xtask e2e-stream --android`, the ignored
-  input and clipboard tests, the real-app checklist), code signing, ADR-0003.
+  input and clipboard tests, the real-app checklist), code signing.
 
 ## Night 2 (2026-11-02 to 03) -- read `reports/2026-11-03-night2-report.md` first
 
@@ -227,7 +239,7 @@ for the record (items 1 and 2 are done)._
 - Stream while locked: no until a Phase 4 threat review. (default)
 - Multi-user: paired guest devices are already possible via per-device shares; expiry/away mode
   in Phase 4. (default)
-- Licence: Apache-2.0 unless a hosted/pro plan exists, then AGPL for the host. (default Apache)
+- Licence: settled 2026-11-03, Apache-2.0 plus open core (ADR-0003, ADR-0008).
 
 Needs the owner (no default is taken; each blocks something named here):
 
@@ -237,7 +249,6 @@ Needs the owner (no default is taken; each blocks something named here):
   failing closed. Proposed wording is in the findings file, "Security-relevant findings".
 - **C6 lock-screen spike, real-device glass-to-glass and the C20 real-app run:** Next actions 3 to
   5; the findings file lists exactly what each one closes.
-- **Licence confirmation:** ADR-0003 stays Proposed; Apache-2.0 is the working default.
 - **Remote creation:** the GitHub repository under the org; nothing has been pushed.
 - **MSI toolchain installed (2026-11-02):** the .NET SDK 8.0.427 (winget `Microsoft.DotNet.SDK.8`,
   machine-wide in `C:\Program Files\dotnet`, after the owner's UAC click), WiX 5.0.2 and its UI and

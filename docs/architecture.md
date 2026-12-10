@@ -133,6 +133,15 @@ changes only within a version, unknown fields ignored by both sides.
 - Relayed Tailscale paths (DERP) are a few Mbit/s; the client warns before streaming.
 - Protected media (DRM) captures as black.
 
+## Editions (ADR-0008, planned)
+
+Everything above is the Personal edition and stays Apache-2.0. Organisations will add Gander
+Console, a separate commercial service that enrols hosts and phones, signs and distributes policy,
+and receives the audit events an admin enables; it never carries file bytes. Inside the host a
+policy-source layer will merge local config, device-management policy (registry/ADMX, Android
+managed configurations) and Console policy, most restrictive wins, and policy can only narrow
+what the owner shared. Spec: `specs/2026-11-03-editions-and-org-features.md`.
+
 ## Decided elsewhere
 
 Write access (Phase 3), unattended streaming (Phase 4), multi-user sharing (model allows paired

@@ -1,8 +1,7 @@
 # 0003. License
 
-- Status: Proposed, with **Apache-2.0 as the default for the implementation run** (the owner must
-  confirm before anything is pushed to a public remote; the run writes `LICENSE` and SPDX headers
-  as Apache-2.0 and stops before publishing)
+- Status: Accepted on 2026-11-03 (owner): Apache-2.0 for everything in this repository; the
+  commercial boundary (open core, paid Console) is ADR-0008
 - Date: 2026-11-01
 
 ## Options
@@ -33,4 +32,7 @@ case AGPL-3.0 for the host keeps forks honest. Nothing in the architecture depen
 
 ## Decision
 
-Owner to decide before the repo goes public. Default for the run: Apache-2.0.
+Apache-2.0 for host and clients (2026-11-03). The "hosted or pro version" case in the leaning
+above did arise; instead of AGPL for the host, the owner chose open core: this repository stays
+Apache-2.0 and the paid organisation features live in a separate commercial Console. See
+[ADR-0008](0008-editions-and-licence-boundary.md).

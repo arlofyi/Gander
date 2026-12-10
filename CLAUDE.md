@@ -45,8 +45,10 @@ AI co-author or session lines. Details, evidence and the owner's open items are 
   the real-app checklist).
 - **Deferred or human-gated:** code signing, the live input and clipboard tests and
   `cargo xtask e2e-stream --android` (they need an unlocked, attended session), Stream from a
-  physical device, the real-application run (PowerPoint, Edge PDF) and ADR-0003 (licence, still
-  Proposed).
+  physical device and the real-application run (PowerPoint, Edge PDF).
+- **Licence and editions (2026-11-03):** ADR-0003 Accepted (Apache-2.0). ADR-0008: open core; the
+  paid Team/Enterprise features live in a separate commercial Console. Backlog, not scheduled:
+  `docs/specs/2026-11-03-editions-and-org-features.md` and its plan (WP-90..9F, WP-74..78).
 
 Read in this order before doing anything:
 
