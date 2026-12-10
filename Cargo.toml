@@ -73,8 +73,11 @@ ulid = "1"
 tracing = "0.1"
 # Self-update (ADR-0010): the blocking HTTPS client that fetches the GitHub release metadata and
 # assets after the owner agreed (MIT OR Apache-2.0). rustls with the workspace's `ring` provider
-# (no aws-lc-rs) and the bundled Mozilla roots from webpki-roots; no gzip, cookies or proxies.
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# (no aws-lc-rs); no gzip, cookies or proxies. The trust roots come from the operating system's
+# store through rustls-native-certs (Apache-2.0 OR ISC OR MIT): ureq's bundled `webpki-roots` and
+# its `platform-verifier` feature both pull a CDLA-Permissive-2.0 crate that deny.toml refuses.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
+rustls-native-certs = "0.8"
 # The Linux release tarball: read by the updater, written by `cargo xtask linux-package`
 # (MIT OR Apache-2.0). No xattr support: only plain files are taken out of it.
 tar = { version = "0.4", default-features = false }

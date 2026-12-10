@@ -34,7 +34,7 @@ pub use host::{
     AdapterChoice, CacheConfig, FirewallConfig, GenericAdapterConfig, HostConfig,
     IdlePromptDefault, ListenerConfig, MAX_UDP_PORT_SPAN, MIN_CACHE_CAP_MIB, MIN_UDP_PORT,
     PortRangeError, ShareConfig, ShareGrant, StreamConfig, TrustConfig, UdpPortRange, UiConfig,
-    UiGpu, ZipConfig,
+    UiGpu, UpdatesConfig, ZipConfig,
 };
 
 /// The schema version every config file is written with.

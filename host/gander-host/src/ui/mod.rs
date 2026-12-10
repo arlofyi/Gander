@@ -29,7 +29,7 @@
 //! // ... start the server, then, on the thread that owns the event loop (the main thread):
 //! let controller = LiveController::new(LiveParts { server: server.handle(), pairing, store,
 //!     config_dir, config, clipboard, pause, api, caches, autostart: system_autostart(),
-//!     runtime: tokio::runtime::Handle::current() });
+//!     runtime: tokio::runtime::Handle::current(), updater: None });
 //! gander_host::ui::run(Arc::new(controller))?;   // returns when the owner picks Quit (or `run_live(parts)`)
 //! ```
 //!

@@ -74,6 +74,8 @@ pub struct UiData {
     pub network: NetworkView,
     /// Settings window data.
     pub settings: SettingsView,
+    /// The update checker (Home banner, tray item, Settings "Updates").
+    pub updates: crate::update::UpdateView,
     /// When this poll ran.
     pub fetched_at: Instant,
     /// Wall clock for "5 min ago".
@@ -109,6 +111,7 @@ impl UiData {
             activity: ctrl.activity(ACTIVITY_ROWS),
             network: ctrl.network(),
             settings: ctrl.settings(),
+            updates: ctrl.updates(),
             fetched_at: Instant::now(),
             now: OffsetDateTime::now_utc(),
             offset: super::format::local_offset(),
@@ -120,6 +123,7 @@ impl UiData {
     pub fn refresh_light(&mut self, ctrl: &dyn HostController) {
         self.status = ctrl.status();
         self.pairing = ctrl.pairing();
+        self.updates = ctrl.updates();
         self.fetched_at = Instant::now();
         self.now = OffsetDateTime::now_utc();
     }

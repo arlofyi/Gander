@@ -46,10 +46,9 @@ tokio-rustls.workspace = true
 tower.workspace = true
 tracing.workspace = true
 ulid.workspace = true
-# Self-update (src/update): HTTPS to GitHub after consent, and the Linux release tarball.
+# Self-update (src/update): HTTPS to GitHub after consent (the Linux tarball readers are below).
 ureq.workspace = true
-tar.workspace = true
-flate2.workspace = true
+rustls-native-certs.workspace = true
 # UI (feature `ui`)
 eframe = { workspace = true, optional = true }
 egui = { workspace = true, optional = true }
@@ -57,6 +56,8 @@ qrcode = { workspace = true, optional = true }
 png = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The update end-to-end test signs a local release with the test key (tests/update_e2e.rs).
+gander-core = { workspace = true, features = ["test-hooks"] }
 tokio-tungstenite.workspace = true
 egui_kittest.workspace = true
 time = { workspace = true, features = ["macros"] }
@@ -75,6 +76,9 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 # (org.freedesktop.Notifications), the AppIndicator tray on a GTK thread (libappindicator directly,
 # not tray-icon: see src/ui/tray/linux.rs), the portal folder dialog and the X11/Wayland windows.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The self-update's release tarball (src/update/linux.rs).
+tar.workspace = true
+flate2.workspace = true
 rustix.workspace = true
 libc.workspace = true
 zbus.workspace = true

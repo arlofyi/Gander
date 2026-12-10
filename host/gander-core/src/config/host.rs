@@ -32,6 +32,9 @@
 //! max_mib = 4096            # largest total size of the files in one zip (4 GiB)
 //! max_entries = 20000       # most files and folders in one zip
 //!
+//! [updates]               # ADR-0010; absent until the owner answers the prompt
+//! check = true              # check GitHub for a new release once a day (nothing installs unasked)
+//!
 //! [ui]
 //! gpu = "integrated"        # integrated | discrete | auto: the GPU the host's own windows use
 //!
@@ -95,6 +98,9 @@ pub struct HostConfig {
     /// Folder download (zip) limits.
     #[serde(default, skip_serializing_if = "ZipConfig::is_default")]
     pub zip: ZipConfig,
+    /// Update checks (ADR-0010): off until the owner agrees.
+    #[serde(default, skip_serializing_if = "UpdatesConfig::is_default")]
+    pub updates: UpdatesConfig,
     /// Shares, in display order.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<ShareConfig>,
@@ -111,6 +117,7 @@ impl Default for HostConfig {
             ui: UiConfig::default(),
             firewall: FirewallConfig::default(),
             zip: ZipConfig::default(),
+            updates: UpdatesConfig::default(),
             shares: Vec::new(),
         }
     }
@@ -323,6 +330,29 @@ impl ZipConfig {
     /// The size limit in bytes.
     pub fn max_bytes(&self) -> u64 {
         u64::from(self.max_mib) * 1024 * 1024
+    }
+}
+
+/// `[updates]`: whether the host checks GitHub for new releases (ADR-0010). `check` is absent
+/// until the owner answers the one-time prompt; absent and `false` both mean no checks. Nothing
+/// is ever downloaded or installed without the owner pressing Install.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct UpdatesConfig {
+    /// `true`: check at start (after 2 minutes) and every 24 hours. `None`: not asked yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<bool>,
+}
+
+impl UpdatesConfig {
+    /// Whether this is the default (so the section is left out of a saved file).
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether checks are on.
+    pub fn enabled(&self) -> bool {
+        self.check == Some(true)
     }
 }
 
@@ -656,6 +686,28 @@ permissions = ["list", "stream"]
         assert!(!share.show_hidden);
         let back = HostConfig::from_toml_str(&cfg.to_toml_string().unwrap()).unwrap();
         assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn update_checks_are_off_until_the_owner_answers() {
+        let cfg = HostConfig::from_toml_str(&sample()).unwrap();
+        assert_eq!(cfg.updates.check, None);
+        assert!(!cfg.updates.enabled());
+        assert!(
+            !HostConfig::default()
+                .to_toml_string()
+                .unwrap()
+                .contains("[updates]")
+        );
+        for (answer, text) in [(true, "check = true"), (false, "check = false")] {
+            let mut c = cfg.clone();
+            c.updates.check = Some(answer);
+            let toml = c.to_toml_string().unwrap();
+            assert!(toml.contains("[updates]") && toml.contains(text), "{toml}");
+            let back = HostConfig::from_toml_str(&toml).unwrap();
+            assert_eq!(back.updates.enabled(), answer);
+        }
+        assert!(HostConfig::from_toml_str("[updates]\nchannel = \"beta\"\n").is_err());
     }
 
     #[test]

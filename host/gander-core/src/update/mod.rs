@@ -133,9 +133,9 @@ impl Version {
     pub fn parse(text: &str) -> Result<Self, UpdateError> {
         let bad = || UpdateError::BadVersion(text.to_owned());
         let t = text.strip_prefix('v').unwrap_or(text);
-        let t =
-            t.split_once('+')
-                .map_or(t, |(core, build)| if build.is_empty() { "" } else { core });
+        let t = t
+            .split_once('+')
+            .map_or(t, |(core, build)| if build.is_empty() { "" } else { core });
         let (core, pre) = match t.split_once('-') {
             Some((c, p)) => (c, Some(p)),
             None => (t, None),
@@ -391,10 +391,10 @@ pub fn parse_sha256(hex: &str) -> Option<[u8; 32]> {
         return None;
     }
     let mut out = [0u8; 32];
-    for (i, pair) in b.chunks_exact(2).enumerate() {
-        let hi = (pair[0] as char).to_digit(16)?;
-        let lo = (pair[1] as char).to_digit(16)?;
-        out[i] = u8::try_from(hi * 16 + lo).ok()?;
+    for (i, o) in out.iter_mut().enumerate() {
+        let hi = (b[2 * i] as char).to_digit(16)?;
+        let lo = (b[2 * i + 1] as char).to_digit(16)?;
+        *o = u8::try_from(hi * 16 + lo).ok()?;
     }
     Some(out)
 }
@@ -451,6 +451,10 @@ pub fn p256_point_from_spki_pem(pem: &str) -> Option<Vec<u8>> {
     let point = der[P256_SPKI_PREFIX.len()..].to_vec();
     (point[0] == 0x04).then_some(point)
 }
+
+/// Whether this build trusts the test key (unit tests, `test-hooks`). A release build never does;
+/// the host also refuses its local test release source unless this is `true`.
+pub const TEST_KEY_TRUSTED: bool = cfg!(any(test, feature = "test-hooks"));
 
 /// The public keys a manifest signature is checked against: the release key, plus the test key
 /// in unit tests and `test-hooks` builds. Several keys allow rotation; any one is enough.

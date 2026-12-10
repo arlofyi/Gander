@@ -93,6 +93,8 @@ pub struct LiveParts {
     pub clipboard: crate::clipboard::HostClipboard,
     /// The tokio runtime (for background checks and the pause timer).
     pub runtime: tokio::runtime::Handle,
+    /// The update checker (ADR-0010); `None` in harnesses.
+    pub updater: Option<crate::update::Updater>,
 }
 
 impl std::fmt::Debug for LiveParts {
@@ -493,7 +495,55 @@ impl HostController for LiveController {
     }
 
     fn take_notices(&self) -> Vec<crate::clipboard::Notice> {
-        self.p().clipboard.notices().take()
+        let mut v = self.p().clipboard.notices().take();
+        if let Some(u) = &self.p().updater {
+            v.extend(
+                u.take_notices()
+                    .into_iter()
+                    .map(|n| crate::clipboard::Notice {
+                        title: n.title,
+                        body: n.body,
+                    }),
+            );
+        }
+        v
+    }
+
+    fn updates(&self) -> crate::update::UpdateView {
+        self.p()
+            .updater
+            .as_ref()
+            .map_or_else(crate::update::UpdateView::unsupported, |u| u.view())
+    }
+
+    fn set_update_checks(&self, on: bool) -> ControlResult<()> {
+        let Some(u) = &self.p().updater else {
+            return Err(ControlError::new("This build has no update checker."));
+        };
+        let mut candidate = self.config().clone();
+        candidate.updates.check = Some(on);
+        self.commit(candidate, false)?;
+        self.audit(AuditEvent::new(kind::SETTINGS_CHANGED).detail("setting", "update_checks"));
+        u.set_consent(on);
+        Ok(())
+    }
+
+    fn check_updates_now(&self) {
+        if let Some(u) = &self.p().updater {
+            u.check_now();
+        }
+    }
+
+    fn install_update(&self) {
+        if let Some(u) = &self.p().updater {
+            u.install();
+        }
+    }
+
+    fn dismiss_update(&self) {
+        if let Some(u) = &self.p().updater {
+            u.dismiss();
+        }
     }
 
     fn pause_listener(&self, duration: Duration) {
@@ -737,6 +787,7 @@ mod tests {
             autostart: Arc::new(StubAutostart::new()),
             clipboard: clipboard.clone(),
             runtime: tokio::runtime::Handle::current(),
+            updater: None,
         });
         Rig {
             ctrl,
