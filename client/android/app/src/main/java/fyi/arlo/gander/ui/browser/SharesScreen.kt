@@ -66,13 +66,14 @@ fun SharesScreen(
     onBack: () -> Unit,
     onOpenShare: (shareId: String) -> Unit,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchEvents() }
     }
-    SharesContent(state, onBack, onOpenShare, viewModel::refresh, modifier)
+    SharesContent(state, onBack, onOpenShare, viewModel::refresh, modifier, header)
 }
 
 /** Stateless Shares screen (mockup 11): full-bleed folder rows with their permission chips. */
@@ -84,6 +85,8 @@ fun SharesContent(
     onOpenShare: (shareId: String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Drawn above the list (the one-time update question). */
+    header: @Composable () -> Unit = {},
 ) {
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
@@ -141,6 +144,7 @@ fun SharesContent(
                 }
 
                 else -> LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    item { header() }
                     state.cachedAtMillis?.let { cachedAt ->
                         item {
                             Banner(

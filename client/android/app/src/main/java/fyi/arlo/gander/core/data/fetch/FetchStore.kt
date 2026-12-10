@@ -116,8 +116,9 @@ class InMemoryFetchStore : FetchStore {
     override suspend fun jobIds(): Set<Long> = jobState.value.keys
 
     override suspend fun complete(job: FetchJob, cached: CachedFile) {
-        update(job)
+        // Cached row first: whoever sees the job DONE must find its file (Room does both in one transaction).
         cachedState.update { it + (cached.key to cached) }
+        update(job)
     }
 
     override suspend fun deleteHost(hostId: String) {

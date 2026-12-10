@@ -114,6 +114,7 @@ fun SettingsScreen(
     onOpenStorage: () -> Unit,
     onOpenHost: (hostId: String) -> Unit,
     modifier: Modifier = Modifier,
+    updatesRow: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -175,6 +176,7 @@ fun SettingsScreen(
         onResetAllDefaultActions = viewModel::resetAllDefaultActions,
         onExport = viewModel::exportDiagnostics,
         modifier = modifier,
+        updatesRow = updatesRow,
     )
 
     if (lockSetupHelp) {
@@ -209,6 +211,8 @@ fun SettingsContent(
     onResetAllDefaultActions: () -> Unit = {},
     onExport: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** Settings > About & updates (self-update); drawn under About. */
+    updatesRow: @Composable () -> Unit = {},
 ) {
     val settings = state.settings
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -364,6 +368,7 @@ fun SettingsContent(
             item {
                 ListItem(headlineContent = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) })
             }
+            item { updatesRow() }
         }
     }
 

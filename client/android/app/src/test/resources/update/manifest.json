@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "version": "0.3.0",
+  "tag": "v0.3.0",
+  "published_at": "2026-12-11T09:00:00Z",
+  "notes": "Faster search and self-update.",
+  "future_field": {"anything": [1, 2, 3]},
+  "components": {
+    "host-linux-x86_64": { "version": "0.3.0", "asset": "gander-host-0.3.0-linux-x86_64.tar.gz", "size": 9123456, "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    "android": { "version": "0.3.0", "version_code": 300, "asset": "gander-android-0.3.0.apk", "size": 21000000, "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "signer_sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", "extra": true },
+    "something-new": { "whatever": 1 }
+  }
+}

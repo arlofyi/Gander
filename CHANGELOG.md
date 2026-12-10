@@ -108,6 +108,32 @@
 - UI code made warning-free on Rust 1.100 (`f32` literal fallback, `as_chunks`), and the sample
   shares and Task Scheduler tests made platform-correct so the UI tests pass on Linux.
 
+### Client (Android): self-update (U2)
+
+- Version 0.2.0 from one place (`gander.version` in `client/android/gradle.properties`),
+  `versionCode = major*10000 + minor*100 + patch` (200). The release build is signed when
+  `GANDER_KEYSTORE`, `GANDER_KEYSTORE_PASSWORD`, `GANDER_KEY_ALIAS` and `GANDER_KEY_PASSWORD` are
+  set, and stays unsigned without them.
+- Update check against the latest GitHub release (`UpdateChecker`): fetches
+  `gander-manifest.json` and its `.sig` from `api.github.com`, `github.com` and
+  `*.githubusercontent.com` only (every redirect hop checked), over a plain OkHttp client that
+  sends `User-Agent: Gander-Updater/<version>` and nothing else. The ECDSA P-256 signature is
+  verified with the key compiled in from `release/update-key.pub.pem` before the JSON is parsed;
+  schema 1, unknown fields ignored, only newer non-pre-release versions, and the highest verified
+  version stored so an older signed manifest is refused.
+- Off until the user agrees: a one-time card on the shares screen and Settings > About & updates
+  (version, switch, Check now, the update with its notes, Install, Later). When on, WorkManager
+  checks once a day on a connected network and posts one notification per version in the new
+  `updates` channel; background failures stay silent.
+- Install: the APK is downloaded to `cacheDir/updates/`, checked for size and SHA-256, its
+  signing certificate must equal both the manifest's `signer_sha256` and the running app's own,
+  then Gander asks to be allowed to install apps if needed and hands the APK to a
+  `PackageInstaller` session (`REQUEST_INSTALL_PACKAGES`). Debug builds show updates but never
+  install them.
+- Unit tests with signed test vectors (a throw-away test key) for signature checks, manifest
+  parsing, version order, rollback refusal, the host allowlist, the download check and the
+  signer rule.
+
 ## 0.1.1 - 2026-11-03
 
 Host only (the Android app stays 0.1.0). `Gander-0.1.1-x64.msi` upgrades 0.1.0 in place.
