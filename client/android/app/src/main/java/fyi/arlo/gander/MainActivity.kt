@@ -33,6 +33,7 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import fyi.arlo.gander.ui.update.UpdateNotificationIntents
 
 /**
  * Single-activity app: Compose Navigation hosts every screen. A `FragmentActivity` (which is a
@@ -72,6 +73,7 @@ class MainActivity : FragmentActivity() {
                         onTurnOffLock = { lifecycleScope.launch { graph.settingsRepository.setAppLockEnabled(false) } },
                     ) {
                         val navController = rememberNavController()
+                        UpdateNotificationIntents(navController)
                         val fetch = rememberFetchController(graph)
                         val backStack by navController.currentBackStackEntryAsState()
                         val jobs by graph.fetchEngine.jobs.collectAsState(initial = emptyList())

@@ -37,6 +37,7 @@ import fyi.arlo.gander.ui.preview.previewGraph
 import fyi.arlo.gander.ui.settings.settingsGraph
 import fyi.arlo.gander.ui.stream.StreamRoutes
 import fyi.arlo.gander.ui.stream.streamGraph
+import fyi.arlo.gander.ui.update.updatesGraph
 
 /**
  * Route names. Each feature owns its entries and registers them from its own
@@ -127,6 +128,7 @@ fun GanderNavHost(
         previewGraph(graph, navController, fileActions)
         streamGraph(graph, navController, fileActions)
         settingsGraph(graph, navController, onShowDownloads)
+        updatesGraph(graph, navController)
         composable(Routes.DOWNLOADS) { downloads?.invoke() }
     }
     placeholder?.let { action -> ActionPlaceholderDialog(action) { placeholder = null } }

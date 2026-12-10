@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Self-update (spec 2026-12-10): hands a verified release APK to the system installer, only
+         after the user taps Install; the system asks the user to allow it once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Package visibility (Android 11+) for the file sheet's default-action rule: which installed apps can
          open a file type (ACTION_VIEW with a MIME type). Only the question is declared; no app is named. -->
     <queries>
@@ -61,6 +65,12 @@
             android:name=".ui.fetch.FetchService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- PackageInstaller session status for a self-update. Not exported: only the system's
+             PendingIntent (created by the app) reaches it. -->
+        <receiver
+            android:name=".ui.update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <!-- Fetched files reach other apps only as content:// URIs with a one-off read grant
              (Open with, Share). Paths: res/xml/fetched_paths.xml (filesDir/fetched/ only). -->

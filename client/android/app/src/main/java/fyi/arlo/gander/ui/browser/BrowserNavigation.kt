@@ -20,6 +20,10 @@ import fyi.arlo.gander.ui.filesheet.rememberFileSheetOpener
 import fyi.arlo.gander.ui.navigation.Routes
 import fyi.arlo.gander.ui.shell.ListDetailLayout
 import fyi.arlo.gander.ui.shell.isExpandedWidth
+import fyi.arlo.gander.ui.update.UpdateConsentCard
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * Shares of a host and the browser of a share. The folder is browser state, not a destination:
@@ -51,6 +55,7 @@ fun NavGraphBuilder.browserGraph(
             viewModel = viewModel,
             onBack = { navController.popBackStack() },
             onOpenShare = { shareId -> navController.navigate(Routes.browser(hostId, shareId)) },
+            header = { UpdateConsentCard(graph, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) },
         )
     }
 
