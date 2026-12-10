@@ -62,3 +62,17 @@ null when the tile does not exist, else the tile image `size` and the area it sh
 width, height in top-level pixels, clipped to the page). The Rust runner is the unit test in
 `host/gander-core/src/tiles.rs`; the Android client reads the same file (`TilePyramidTest`,
 property `gander.tileVectors`).
+
+## `update.json`
+
+Self-update vectors (`docs/specs/2026-12-10-self-update-and-search.md` Part 1), shared by the
+host (`gander_core::update`) and the Android client. `test_public_key_pem` is the TEST key
+(`host/gander-core/src/update/test-key.pub.pem`), never trusted by a release build; every
+signature was made with `openssl dgst -sha256 -sign`, as the release workflow signs. Each vector
+has a `kind`:
+
+| Kind | Fields | Check |
+| --- | --- | --- |
+| `signature` | `manifest` (the exact signed text), `signature_b64`, `valid` | verify ECDSA P-256 / SHA-256 (DER) with the test key, then parse schema 1; `valid` is whether both pass |
+| `version` | `a`, `b`, `cmp` (`<`, `=`, `>`) | semver order; pre-releases sort before their release, build metadata is ignored |
+| `offer` | `manifest`, `component`, `running`, `highest_seen` (or `null`), `expect` | `update`, `up_to_date`, `no_component`, `pre_release` or `replayed` (manifest older than `highest_seen`) |

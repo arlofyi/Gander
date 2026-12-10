@@ -18,7 +18,7 @@ path = "src/main.rs"
 default = ["ui"]
 # Enables the binary's `--test-approve` flag (integration harnesses only; never in a release
 # build). The library hook itself refuses unless every listener socket is on loopback.
-test-hooks = []
+test-hooks = ["gander-core/test-hooks"]
 # The tray icon and settings windows (WP-18, `src/ui/`). Without it the host runs headless
 # (integration harnesses, CI): `cargo build -p gander-host --no-default-features`.
 ui = ["dep:eframe", "dep:egui", "dep:qrcode", "dep:png", "dep:tray-icon", "dep:rfd", "dep:gtk", "dep:winit", "dep:libappindicator"]
@@ -46,6 +46,9 @@ tokio-rustls.workspace = true
 tower.workspace = true
 tracing.workspace = true
 ulid.workspace = true
+# Self-update (src/update): HTTPS to GitHub after consent (the Linux tarball readers are below).
+ureq.workspace = true
+rustls-native-certs.workspace = true
 # UI (feature `ui`)
 eframe = { workspace = true, optional = true }
 egui = { workspace = true, optional = true }
@@ -53,6 +56,8 @@ qrcode = { workspace = true, optional = true }
 png = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The update end-to-end test signs a local release with the test key (tests/update_e2e.rs).
+gander-core = { workspace = true, features = ["test-hooks"] }
 tokio-tungstenite.workspace = true
 egui_kittest.workspace = true
 time = { workspace = true, features = ["macros"] }
@@ -71,6 +76,9 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 # (org.freedesktop.Notifications), the AppIndicator tray on a GTK thread (libappindicator directly,
 # not tray-icon: see src/ui/tray/linux.rs), the portal folder dialog and the X11/Wayland windows.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The self-update's release tarball (src/update/linux.rs).
+tar.workspace = true
+flate2.workspace = true
 rustix.workspace = true
 libc.workspace = true
 zbus.workspace = true

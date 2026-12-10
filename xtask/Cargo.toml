@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Repository automation: preflight, icons, test-all, vectors-check, check-elf-alignment, e2e-host, e2e-android, e2e-stream, mockups, installer-check, installer-build, notices, sbom, docs-check."
+description = "Repository automation: preflight, icons, test-all, vectors-check, check-elf-alignment, e2e-host, e2e-android, e2e-stream, mockups, installer-check, installer-build, notices, sbom, docs-check, install-linux, linux-package, release-manifest."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,10 @@ publish.workspace = true
 anyhow.workspace = true
 # Deterministic SBOM serial number (sbom.rs); already in the tree through the host.
 blake3.workspace = true
+# The release manifest types and hashes (release.rs): one definition shared with the host.
+gander-core.workspace = true
+# The Linux release tarball (release.rs).
+tar.workspace = true
 # The `.dep-v0` zlib payload (host/build-support/auditable.rs is compiled into this crate too).
 flate2.workspace = true
 png.workspace = true

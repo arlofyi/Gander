@@ -87,6 +87,13 @@ pub fn request_open_window() {
     }
 }
 
+/// Wakes whichever loop runs (no-op before the application exists). Any thread.
+pub fn wake() {
+    if let Some(wake) = WAKER.get() {
+        wake();
+    }
+}
+
 /// Wakes the tray-only message loop of the thread that owns the tray (`WM_NULL` makes its wait
 /// return).
 #[cfg(windows)]
@@ -390,6 +397,12 @@ impl GanderApp {
         {
             eprintln!("tray icon update failed: {e}");
         }
+        let announced = self.data.updates.announced().map(|a| a.version.clone());
+        if let Some(tray) = &mut self.tray
+            && let Err(e) = tray.show_update(announced.as_deref())
+        {
+            eprintln!("tray menu update failed: {e}");
+        }
     }
 
     fn poll_due(&self) -> bool {
@@ -404,6 +417,10 @@ impl GanderApp {
     // ---- commands ----
 
     fn drain_commands(&mut self, ctx: Option<&egui::Context>) {
+        // An installed update takes over: the host exits and the new version starts.
+        if crate::update::restart_requested() {
+            self.quit = true;
+        }
         if OPEN_REQUESTED.swap(false, Ordering::SeqCst) {
             self.open_main(ctx, None);
         }
@@ -455,6 +472,10 @@ impl GanderApp {
                 self.poll(self.windows_open());
             }
             Command::Quit => self.quit = true,
+            Command::Update => {
+                self.flyout_open = false;
+                self.open_main(ctx, Some(Page::Settings));
+            }
         }
     }
 

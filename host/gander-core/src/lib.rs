@@ -29,6 +29,8 @@
 //! - [`search`]: the Windows Search index queries behind `search: "indexed"` (WP-66): the SQL, its
 //!   escaping and the reading of the paths the index returns.
 //! - [`zipstream`]: the streaming ZIP writer behind `GET /v1/zip` (WP-68).
+//! - [`update`]: self-update (ADR-0010): the signed release manifest, versions, the signature
+//!   and download checks and the anti-rollback rule.
 //! - [`pairing`]: SAS derivation, token hashing and lookup, the QR payload and the pairing window
 //!   state machine (WP-13).
 
@@ -47,4 +49,5 @@ pub mod policy;
 pub mod protocol;
 pub mod search;
 pub mod tiles;
+pub mod update;
 pub mod zipstream;

@@ -55,6 +55,15 @@
 //! - `--autostart on|off|status`: turns the sign-in Task Scheduler task on or off, or reports it,
 //!   as the current user (no elevation), then exits. The MSI runs it at install and uninstall.
 //!
+//! - `--version`: prints `gander-host <version>` and exits (the self-update checks a staged
+//!   binary with it).
+//! - `--post-update-check --dir <lib> --version <v> [--pid <n>] -- <host args>`: Linux, internal.
+//!   The update watchdog the old host starts from `gander-host.old` before it exits: starts the
+//!   new host and rolls the install back if it does not come up (`gander_host::update::linux`).
+//!
+//! Environment (test-hooks builds only): `GANDER_TEST_UPDATE_BASE=http://127.0.0.1:<port>` makes
+//! the update checker ask that server instead of GitHub.
+//!
 //! Ready lines on stdout, in this order: `listening on 127.0.0.1:<port>` (one per socket),
 //! `host id <id>`, and in test mode `TEST HOOK ENABLED: ...`.
 //!
@@ -793,6 +802,19 @@ fn spawn_stdin_commands(pairing: Arc<PairingService>, events: Events, overrides:
     });
 }
 
+/// Where the update checker asks for releases: GitHub, or in a test-hooks build the server named
+/// by `GANDER_TEST_UPDATE_BASE`.
+fn update_source() -> gander_host::update::Source {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(base) = std::env::var("GANDER_TEST_UPDATE_BASE") {
+        match gander_host::update::Source::local(&base) {
+            Ok(s) => return s,
+            Err(e) => eprintln!("GANDER_TEST_UPDATE_BASE ignored: {e}"),
+        }
+    }
+    gander_host::update::Source::github()
+}
+
 /// The data directory the log goes under, read from the raw arguments before they are parsed (so
 /// a bad argument is logged too): `--data-dir <dir>`, else `default` (the platform data
 /// directory, [`default_data_dir`]), else `<temp>/Gander`.
@@ -829,7 +851,48 @@ fn run_autostart(command: AutostartCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `--post-update-check ...` (Linux): the update watchdog. Exit code 0 when the new host came
+/// up, 1 when the install was rolled back, 2 on a usage or file error.
+#[cfg(target_os = "linux")]
+fn run_watchdog(rest: &[String]) -> i32 {
+    use gander_host::update::linux::{WatchdogOutcome, WatchdogParams, run_watchdog};
+    let params = match WatchdogParams::parse(rest) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("--post-update-check: {e}");
+            return 2;
+        }
+    };
+    match run_watchdog(&params) {
+        Ok(WatchdogOutcome::Started) => {
+            println!("update to {} started", params.version);
+            0
+        }
+        Ok(WatchdogOutcome::RolledBack) => {
+            eprintln!(
+                "update to {} did not start; the previous version was restored",
+                params.version
+            );
+            1
+        }
+        Err(e) => {
+            eprintln!("update watchdog: {e}");
+            2
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some("--version") {
+        println!("gander-host {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    // The update watchdog runs detached with no output and touches only the install folder.
+    #[cfg(target_os = "linux")]
+    if argv.first().map(String::as_str) == Some("--post-update-check") {
+        std::process::exit(run_watchdog(&argv[1..]));
+    }
     let output = gander_host::diagnostics::init(&gander_host::diagnostics::log_dir(
         &early_data_dir(std::env::args().skip(1), default_data_dir().ok()),
     ));
@@ -1094,6 +1157,17 @@ async fn run(args: Args) -> anyhow::Result<()> {
         println!("listening on {addr}");
     }
     println!("host id {}", server.host_id());
+    // A host started from the per-user install: confirm to an update watchdog that it is up, and
+    // remove what the last update left behind (`*.old`, staging folders).
+    #[cfg(target_os = "linux")]
+    if let Ok(exe) = std::env::current_exe()
+        && gander_host::update::linux::after_start(&exe)
+    {
+        println!(
+            "update confirmed: gander-host {}",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
     if args.test_approve {
         println!("TEST HOOK ENABLED: loopback pairing requests are approved without a UI");
     } else {
@@ -1102,6 +1176,30 @@ async fn run(args: Args) -> anyhow::Result<()> {
             println!("connectivity self-check: {report:?}");
         }
     }
+    // The update checker (ADR-0010): off until the owner agrees; never in the test host.
+    let updater = (!args.test_approve).then(|| {
+        #[cfg(any(windows, target_os = "linux"))]
+        let streams_busy = streams.clone();
+        let busy: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            #[cfg(any(windows, target_os = "linux"))]
+            let streaming = streams_busy
+                .as_ref()
+                .and_then(|s| s.view())
+                .is_some_and(|v| v.is_live());
+            #[cfg(not(any(windows, target_os = "linux")))]
+            let streaming = false;
+            streaming || gander_host::server::gate::transfers_in_flight() > 0
+        });
+        gander_host::update::Updater::start(gander_host::update::UpdaterOptions {
+            data_dir: data_dir.clone(),
+            consent: config.updates.check,
+            install: gander_host::update::InstallKind::detect(),
+            source: update_source(),
+            busy,
+            args: std::env::args().skip(1).collect(),
+            first_check_after: gander_host::update::FIRST_CHECK_AFTER,
+        })
+    });
     // The tray and windows own the main thread until the owner picks Quit; the server keeps
     // running on the runtime's worker threads meanwhile. Without them (or if no window system is
     // available) the host waits for Ctrl+C.
@@ -1125,6 +1223,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
             caches,
             autostart: gander_host::ui::system_autostart(),
             runtime: tokio::runtime::Handle::current(),
+            updater: updater.clone(),
         };
         if open_settings {
             gander_host::ui::request_open_window();
@@ -1144,7 +1243,13 @@ async fn run(args: Args) -> anyhow::Result<()> {
     #[cfg(not(feature = "ui"))]
     let headless = true;
     if headless {
-        tokio::signal::ctrl_c().await?;
+        tokio::select! {
+            r = tokio::signal::ctrl_c() => r?,
+            () = gander_host::update::restart_wanted() => {}
+        }
+    }
+    if let Some(u) = &updater {
+        u.stop();
     }
     // End a running stream first: its window is restored (and closed if Gander started it).
     #[cfg(any(windows, target_os = "linux"))]

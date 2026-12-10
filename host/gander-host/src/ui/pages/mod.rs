@@ -10,6 +10,7 @@ pub mod devices;
 pub mod network;
 pub mod settings;
 pub mod shares;
+pub mod updates;
 
 use std::sync::Arc;
 

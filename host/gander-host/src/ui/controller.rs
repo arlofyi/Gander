@@ -28,6 +28,7 @@ use gander_core::protocol::{DeviceId, PairingId, Timestamp};
 pub use super::theme::ThemeChoice;
 use crate::audit::AuditEvent;
 use crate::clipboard::Notice;
+pub use crate::update::{AvailableView, CheckOutcome, InstallPhase, UpdateView};
 
 /// The pairing window as the Add device window shows it. Re-exported from the pairing state
 /// machine: `open`, `expires_in`, `failures`, `rate_limited_sources`, `pending`, `closed_reason`.
@@ -368,6 +369,28 @@ pub trait HostController: Send + Sync + 'static {
     fn take_notices(&self) -> Vec<Notice> {
         Vec::new()
     }
+
+    // ---- updates (ADR-0010) ----
+
+    /// The update checker's state for the Home banner, the tray item and Settings "Updates".
+    fn updates(&self) -> UpdateView {
+        UpdateView::unsupported()
+    }
+
+    /// The owner answered the consent prompt or flipped the switch: saves `[updates] check`.
+    fn set_update_checks(&self, on: bool) -> ControlResult<()> {
+        let _ = on;
+        Err(ControlError::new("This build has no update checker."))
+    }
+
+    /// Check now.
+    fn check_updates_now(&self) {}
+
+    /// Install the available update (download, verify, wait for idle, install, restart).
+    fn install_update(&self) {}
+
+    /// Later: hide the available update until a newer one appears.
+    fn dismiss_update(&self) {}
 }
 
 /// Picks a folder for a new share. Behind a trait so tests never open a dialog.

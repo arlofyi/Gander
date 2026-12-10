@@ -41,6 +41,9 @@ const ICON_SIZE: u32 = 32;
 struct Indicator {
     indicator: AppIndicator,
     pause: gtk::MenuItem,
+    /// "Update available: Gander X.Y.Z" and its separator, hidden until an update is announced.
+    update: gtk::MenuItem,
+    update_sep: gtk::SeparatorMenuItem,
 }
 
 thread_local! {
@@ -98,6 +101,10 @@ fn build(
     let pause = item(&pause_label(false), Command::TogglePause);
     let kill = item("Disconnect everyone", Command::KillSwitch);
     let quit = item("Quit Gander", Command::Quit);
+    let update = item(&super::update_label(""), Command::Update);
+    let update_sep = gtk::SeparatorMenuItem::new();
+    menu.append(&update);
+    menu.append(&update_sep);
     menu.append(&open);
     menu.append(&gtk::SeparatorMenuItem::new());
     menu.append(&pause);
@@ -105,18 +112,26 @@ fn build(
     menu.append(&gtk::SeparatorMenuItem::new());
     menu.append(&quit);
     menu.show_all();
+    update.hide();
+    update_sep.hide();
     let dir = dir.to_str().ok_or("the runtime folder is not UTF-8")?;
     let mut indicator = AppIndicator::with_path(APP_ID, &icon_name(TrayState::Idle), dir);
     indicator.set_title("Gander");
     indicator.set_icon_full(&icon_name(TrayState::Idle), "Gander");
     indicator.set_menu(&mut menu.clone());
     indicator.set_status(AppIndicatorStatus::Active);
-    Ok(Indicator { indicator, pause })
+    Ok(Indicator {
+        indicator,
+        pause,
+        update,
+        update_sep,
+    })
 }
 
 /// A handle to the indicator on the GTK thread. Dropping it removes the icon and ends the thread.
 pub struct Tray {
     shown: Option<(TrayState, String, bool)>,
+    update_shown: Option<String>,
     notifier: Notifier,
 }
 
@@ -156,6 +171,7 @@ impl Tray {
         }
         Ok(Self {
             shown: None,
+            update_shown: None,
             notifier: Notifier::start(),
         })
     }
@@ -183,6 +199,33 @@ impl Tray {
             });
         });
         self.shown = Some(key);
+        Ok(())
+    }
+
+    /// Shows "Update available: Gander X.Y.Z" at the top of the menu, or hides it.
+    pub fn show_update(&mut self, version: Option<&str>) -> Result<(), String> {
+        if self.update_shown.as_deref() == version {
+            return Ok(());
+        }
+        let label = version.map(super::update_label);
+        glib::MainContext::default().invoke(move || {
+            TRAY.with_borrow_mut(|tray| {
+                if let Some(t) = tray.as_mut() {
+                    match &label {
+                        Some(l) => {
+                            t.update.set_label(l);
+                            t.update.show();
+                            t.update_sep.show();
+                        }
+                        None => {
+                            t.update.hide();
+                            t.update_sep.hide();
+                        }
+                    }
+                }
+            });
+        });
+        self.update_shown = version.map(str::to_owned);
         Ok(())
     }
 

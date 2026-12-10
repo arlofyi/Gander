@@ -15,6 +15,8 @@
 //! - [`diagnostics`]: where console output goes when the release build has no console (WP-1A).
 //! - [`single_instance`]: one host per data directory, and how a second start asks the first to open
 //!   its window (the Start menu entry).
+//! - [`update`]: self-update from signed GitHub releases (ADR-0010): consent, checks, download,
+//!   install and the restart watchdog.
 
 #[cfg(any(windows, target_os = "linux"))]
 pub mod api;
@@ -29,3 +31,4 @@ pub mod single_instance;
 pub mod stream;
 #[cfg(feature = "ui")]
 pub mod ui;
+pub mod update;

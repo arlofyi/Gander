@@ -109,6 +109,10 @@ pub fn main_window(
         .show(ctx, |ui| nav(ui, page, cx, &mut out));
     page_layer(ctx, |ui| {
         kill_band(ui, states, cx);
+        // The update banner (consent once, then "Update available"); Settings has its own section.
+        if page != Page::Settings {
+            pages::updates::banner(ui, cx);
+        }
         match page {
             Page::Shares => pages::shares::show(ui, &mut states.shares, cx),
             Page::Devices => pages::devices::show(ui, &mut states.devices, cx),
