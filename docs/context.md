@@ -1,6 +1,18 @@
 # Context -- current state
 
-_Last updated: 2026-11-03 (0.1.1 installed and pairing verified on real devices; public history rewritten)_
+_Last updated: 2026-12-10 (0.2.0 on `feat/self-update-search`: self-update, search index, phone ease of use)_
+
+## Self-update and search (2026-12-10) -- read `reports/2026-12-10-self-update-and-search-report.md`
+
+- Owner decisions: host and phone each check GitHub releases; notify first, install only after
+  the user accepts; release pipeline, merge to `main` and tags approved (ADR-0010).
+- Built on `feat/self-update-search` (on top of `feat/linux-host`): signed release manifest,
+  host and Android updaters, `release.yml`, per-share host name index with filters and sort,
+  LocalSearch content search on Linux, phone search everywhere, filters, recent searches,
+  offline banners. Combined gate green (see the report).
+- Owner steps open: back up `~/.local/share/gander-release/` offline, add the five GitHub
+  secrets, push `main` and tag `v0.2.0`, uninstall the debug app on the phone and install the
+  release APK once, Windows MSI update run.
 
 ## Session wrap-up (2026-11-03, afternoon)
 
