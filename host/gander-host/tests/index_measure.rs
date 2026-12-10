@@ -7,8 +7,8 @@
 //!     --test index_measure -- --ignored --nocapture
 //! ```
 //!
-//! Optional: `GANDER_MEASURE_QUERIES` (comma list), `GANDER_MEASURE_PRIORITY=normal` (does not
-//! change anything: the crawler always lowers its own priority; the variable is only echoed).
+//! Optional: `GANDER_MEASURE_QUERIES` (comma list), `GANDER_MEASURE_PRIORITY=normal` (crawl at
+//! normal priority instead of the production `nice` 19 / idle I/O class, to measure throughput).
 #![cfg(any(windows, target_os = "linux"))]
 
 use std::collections::VecDeque;
@@ -33,13 +33,21 @@ fn dir_size(p: &std::path::Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// The walk the API falls back to, without its 2 s bound: every match below the root.
-fn walk(root: &ShareRoot, q: &NameQuery) -> (usize, Duration, Option<Duration>) {
+/// The walk the API falls back to: matches below the root within `budget` (the API's is 2 s),
+/// and whether it covered the whole tree.
+fn walk(
+    root: &ShareRoot,
+    q: &NameQuery,
+    budget: Duration,
+) -> (usize, Duration, Option<Duration>, bool) {
     let started = Instant::now();
     let mut first_100 = None;
     let mut hits = 0usize;
     let mut queue = VecDeque::from([String::new()]);
     while let Some(dir) = queue.pop_front() {
+        if started.elapsed() > budget {
+            return (hits, started.elapsed(), first_100, false);
+        }
         let Ok(r) = root.resolve(dir.as_bytes()) else {
             continue;
         };
@@ -63,7 +71,7 @@ fn walk(root: &ShareRoot, q: &NameQuery) -> (usize, Duration, Option<Duration>) 
             }
         }
     }
-    (hits, started.elapsed(), first_100)
+    (hits, started.elapsed(), first_100, true)
 }
 
 #[test]
@@ -90,7 +98,20 @@ fn measure() {
         ..Default::default()
     };
     let started = Instant::now();
-    let svc = IndexService::start(data.join("index"), IndexConfig::default(), &host).unwrap();
+    let normal = std::env::var("GANDER_MEASURE_PRIORITY").is_ok_and(|v| v == "normal");
+    let config = IndexConfig {
+        low_priority: !normal,
+        ..Default::default()
+    };
+    println!(
+        "PRIORITY {}",
+        if normal {
+            "normal"
+        } else {
+            "low (nice 19, idle I/O)"
+        }
+    );
+    let svc = IndexService::start(data.join("index"), config.clone(), &host).unwrap();
     let id = share.id.clone();
     let mut last = Instant::now();
     let built = loop {
@@ -123,7 +144,7 @@ fn measure() {
     // at start.
     svc.shutdown();
     let t = Instant::now();
-    let svc = IndexService::start(data.join("index"), IndexConfig::default(), &host).unwrap();
+    let svc = IndexService::start(data.join("index"), config, &host).unwrap();
     while !svc.state(&id).is_ready() {
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -154,12 +175,17 @@ fn measure() {
             matched = r.matched;
         }
         times.sort();
-        let (walk_hits, walk_time, first_100) = walk(&root_handle, &nq);
+        let (walk_hits, walk_time, first_100, done) =
+            walk(&root_handle, &nq, Duration::from_secs(2));
         println!(
-            "QUERY {q:?}: index matched={matched} median={:?} min={:?} | walk hits={walk_hits} full={:?} first100={:?}",
+            "QUERY {q:?}: index matched={matched} median={:?} min={:?} | walk(2 s budget) hits={walk_hits} time={:?} first100={:?} covered_all={done}",
             times[2], times[0], walk_time, first_100
         );
     }
+    // One unbounded walk: how long a whole-tree name search takes without an index.
+    let nq = NameQuery::new("readme").unwrap();
+    let (hits, time, _, _) = walk(&root_handle, &nq, Duration::from_secs(3600));
+    println!("FULLWALK \"readme\": hits={hits} time={time:?}");
     svc.shutdown();
     let _ = std::fs::remove_dir_all(&data);
 }

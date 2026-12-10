@@ -68,6 +68,8 @@ pub struct IndexConfig {
     pub busy_poll: Duration,
     /// How long before a share whose folder could not be opened is tried again (60 s).
     pub retry: Duration,
+    /// Run the crawler at the lowest priority (default; `false` only for measurements).
+    pub low_priority: bool,
 }
 
 impl Default for IndexConfig {
@@ -78,6 +80,7 @@ impl Default for IndexConfig {
             batch: 5_000,
             busy_poll: Duration::from_secs(2),
             retry: Duration::from_secs(60),
+            low_priority: true,
         }
     }
 }
@@ -515,7 +518,9 @@ impl ShareIndex {
         if let Some(prev) = prev {
             let _ = prev.join();
         }
-        lower_thread_priority();
+        if config.low_priority {
+            lower_thread_priority();
+        }
         let mut worker = Worker {
             idx: &self,
             busy: &busy,
