@@ -1,0 +1,307 @@
+name: release
+
+# A tag vX.Y.Z on main builds every artefact and publishes the GitHub release the host and the app
+# update from (ADR-0010, docs/specs/2026-12-10-self-update-and-search.md Part 1):
+#
+#   gander-host-X.Y.Z-linux-x86_64.tar.gz   cargo xtask linux-package       (linux job)
+#   Gander-X.Y.Z-x64.msi                     cargo xtask installer-build     (windows job, unsigned)
+#   gander-android-X.Y.Z.apk                 ./gradlew assembleRelease       (android job, release key)
+#   gander-manifest.json                     cargo xtask release-manifest    (publish job)
+#   gander-manifest.json.sig                 openssl dgst -sha256 -sign      (publish job)
+#   SHA256SUMS                               sha256sum                       (publish job)
+#
+# Secrets (repository settings; human-gated): GANDER_UPDATE_SIGNING_KEY (the manifest key, PKCS#8
+# or EC PEM; its public half is release/update-key.pub.pem), GANDER_KEYSTORE_B64 (the Android
+# release keystore, base64), GANDER_KEYSTORE_PASSWORD, GANDER_KEY_ALIAS, GANDER_KEY_PASSWORD.
+# Private keys only ever exist in the runner's temporary folder and are deleted at the end of
+# their step. Build artefacts move between jobs as workflow artefacts and are fetched with the
+# gh CLI (no extra action).
+# Actions are pinned to commit SHAs (tag in the trailing comment); bump deliberately (WP-82).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  version:
+    name: tag matches the workspace version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match the workspace version $version"
+            exit 1
+          fi
+          case "$version" in
+            *-*) echo "::error::$version is a pre-release; clients never install those"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux tarball (ubuntu-latest)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # As host-linux.yml: GTK 3 and libayatana-appindicator3 for the tray, pkg-config; CMake for
+      # the libopus build is on the image.
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libgtk-3-dev libayatana-appindicator3-dev
+          cmake --version
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Build the tarball
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          cargo xtask linux-package --out-dir "$RUNNER_TEMP/assets"
+          tar -tzvf "$RUNNER_TEMP/assets/gander-host-${{ needs.version.outputs.version }}-linux-x86_64.tar.gz"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-linux
+          path: ${{ runner.temp }}/assets/gander-host-${{ needs.version.outputs.version }}-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows MSI (windows-latest)
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      # As host-windows.yml: libopus is built from source through CMake and MSVC.
+      - name: CMake for the libopus build
+        run: cmake --version
+
+      # WiX 5.0.2 and its UI extension on the image's .NET SDK (installer/README.md).
+      - name: WiX
+        run: |
+          dotnet --version
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+          wix --version
+
+      - name: Build the MSI
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          cargo xtask installer-build
+          mkdir -p "$RUNNER_TEMP/assets"
+          cp "target/installer/Gander-${{ needs.version.outputs.version }}-x64.msi" "$RUNNER_TEMP/assets/"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-windows
+          path: ${{ runner.temp }}/assets/Gander-${{ needs.version.outputs.version }}-x64.msi
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Android APK (ubuntu-latest)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      signer: ${{ steps.signer.outputs.sha256 }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+
+      # The keystore exists only for this step, in the runner's temporary folder.
+      - name: Build the release APK
+        working-directory: client/android
+        env:
+          GANDER_KEYSTORE_B64: ${{ secrets.GANDER_KEYSTORE_B64 }}
+          GANDER_KEYSTORE_PASSWORD: ${{ secrets.GANDER_KEYSTORE_PASSWORD }}
+          GANDER_KEY_ALIAS: ${{ secrets.GANDER_KEY_ALIAS }}
+          GANDER_KEY_PASSWORD: ${{ secrets.GANDER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$GANDER_KEYSTORE_B64" ]; then
+            echo "::error::secret GANDER_KEYSTORE_B64 is not set; a release APK must be signed"
+            exit 1
+          fi
+          export GANDER_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$GANDER_KEYSTORE"' EXIT
+          printf '%s' "$GANDER_KEYSTORE_B64" | base64 -d > "$GANDER_KEYSTORE"
+          ./gradlew --no-daemon assembleRelease
+          mapfile -t apks < <(find app/build/outputs/apk/release -name '*.apk' ! -name '*unsigned*')
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::expected one signed release APK, found ${#apks[@]}"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/assets"
+          cp "${apks[0]}" "$RUNNER_TEMP/assets/gander-android-${{ needs.version.outputs.version }}.apk"
+
+      - name: Check native libraries are 16 KB aligned
+        run: cargo xtask check-elf-alignment "$RUNNER_TEMP/assets/gander-android-${{ needs.version.outputs.version }}.apk"
+
+      # SHA-256 of the APK signing certificate: the app refuses an update signed by another one.
+      - name: Signer certificate
+        id: signer
+        run: |
+          apk="$RUNNER_TEMP/assets/gander-android-${{ needs.version.outputs.version }}.apk"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          sha=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | tr -d ' :' | tr 'A-F' 'a-f')
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::could not read the signer certificate SHA-256"
+            exit 1
+          fi
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-android
+          path: ${{ runner.temp }}/assets/gander-android-${{ needs.version.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: manifest, signature and release
+    needs: [version, linux, windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Fetch the build artefacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          for name in asset-linux asset-windows asset-android; do
+            gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" \
+              --name "$name" --dir "$RUNNER_TEMP/assets"
+          done
+          ls -l "$RUNNER_TEMP/assets"
+
+      - name: Manifest
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          SIGNER: ${{ needs.android.outputs.signer }}
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          # The release notes: the CHANGELOG section of this version, else a one-line default.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?" v "\\]?" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.txt"
+          [ -s "$RUNNER_TEMP/notes.txt" ] || echo "Gander $VERSION." > "$RUNNER_TEMP/notes.txt"
+          cargo xtask release-manifest --version "$VERSION" --dir "$RUNNER_TEMP/assets" \
+            --apk-signer-sha256 "$SIGNER" --notes-file "$RUNNER_TEMP/notes.txt"
+          cat "$RUNNER_TEMP/assets/gander-manifest.json"
+
+      # The signature covers the exact manifest bytes; the key exists only for this step. Checked
+      # against the public key in the repository before anything is published.
+      - name: Sign the manifest
+        env:
+          GANDER_UPDATE_SIGNING_KEY: ${{ secrets.GANDER_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$GANDER_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::secret GANDER_UPDATE_SIGNING_KEY is not set"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          printf '%s\n' "$GANDER_UPDATE_SIGNING_KEY" > "$key"
+          cd "$RUNNER_TEMP/assets"
+          openssl dgst -sha256 -sign "$key" -out gander-manifest.json.sig gander-manifest.json
+          openssl dgst -sha256 -verify "$GITHUB_WORKSPACE/release/update-key.pub.pem" \
+            -signature gander-manifest.json.sig gander-manifest.json
+
+      - name: SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/assets"
+          sha256sum -- *.tar.gz *.msi *.apk gander-manifest.json gander-manifest.json.sig > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd "$RUNNER_TEMP/assets"
+          gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag \
+            --title "Gander ${{ needs.version.outputs.version }}" \
+            --notes-file "$RUNNER_TEMP/notes.txt" \
+            ./*.tar.gz ./*.msi ./*.apk gander-manifest.json gander-manifest.json.sig SHA256SUMS
