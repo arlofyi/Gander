@@ -804,6 +804,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: vec!["**/.git".into()],
+            index_skip: None,
             stream_default: StreamDecision::Ask,
             grants: vec![gander_core::config::ShareGrant {
                 device: device.clone(),

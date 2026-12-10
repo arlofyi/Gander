@@ -343,6 +343,7 @@ fn share(id: &str, root: &Path, device: &DeviceId, perms: &[Permission]) -> Shar
         show_hidden: false,
         show_path: id == MAIN,
         hidden_patterns: vec!["**/.git".to_owned()],
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: if perms.is_empty() {
             Vec::new()

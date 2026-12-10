@@ -479,10 +479,30 @@ pub struct ShareConfig {
     /// Stream decision for unknown handlers in this share (default ask).
     #[serde(default = "default_stream_decision")]
     pub stream_default: StreamDecision,
+    /// Folder names the search index lists but does not descend into (S1). `None` (the key
+    /// absent) means [`DEFAULT_INDEX_SKIP`]; an empty list skips nothing. An item with a `/`
+    /// matches the end of the folder's share-relative path (`build/intermediates`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_skip: Option<Vec<String>>,
     /// Per-device permissions. A device without a grant cannot see the share.
     #[serde(default, rename = "grant", skip_serializing_if = "Vec::is_empty")]
     pub grants: Vec<ShareGrant>,
 }
+
+/// The search index's default skip list (folders indexed as names but not descended into).
+pub const DEFAULT_INDEX_SKIP: &[&str] = &[
+    "node_modules",
+    ".git",
+    "target",
+    "__pycache__",
+    ".cache",
+    ".gradle",
+    ".venv",
+    "venv",
+    ".next",
+    "dist",
+    "build",
+];
 
 fn default_stream_decision() -> StreamDecision {
     StreamDecision::Ask
@@ -506,6 +526,14 @@ impl ShareConfig {
             .find(|g| &g.device == device)
             .map(|g| g.permissions.as_slice())
             .unwrap_or(&[])
+    }
+
+    /// The index skip list in force: the share's own, or [`DEFAULT_INDEX_SKIP`].
+    pub fn index_skip(&self) -> Vec<String> {
+        match &self.index_skip {
+            Some(list) => list.clone(),
+            None => DEFAULT_INDEX_SKIP.iter().map(|s| (*s).to_owned()).collect(),
+        }
     }
 
     /// Whether `device` holds `permission` here.
@@ -580,6 +608,20 @@ impl ConfigFile for HostConfig {
                 return Err(ConfigError::invalid(
                     FILE,
                     format!("share {} has an empty hidden pattern", share.id),
+                ));
+            }
+            if let Some(skip) = &share.index_skip
+                && skip.iter().any(|p| {
+                    let p = p.trim_matches('/');
+                    p.is_empty() || p.split('/').any(|s| s.is_empty() || s == "." || s == "..")
+                })
+            {
+                return Err(ConfigError::invalid(
+                    FILE,
+                    format!(
+                        "share {} has an empty or relative index_skip entry",
+                        share.id
+                    ),
                 ));
             }
             if let Some(dup) = find_duplicate(share.grants.iter().map(|g| &g.device)) {

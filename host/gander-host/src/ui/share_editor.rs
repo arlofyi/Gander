@@ -100,6 +100,7 @@ impl ShareEditor {
             show_hidden: false,
             show_path: false,
             hidden_patterns: Vec::new(),
+            index_skip: None,
             stream_default: StreamDecision::Ask,
             grants: Vec::new(),
         });

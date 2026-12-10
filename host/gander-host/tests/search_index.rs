@@ -306,6 +306,7 @@ fn share_cfg(id: &str, root: &Path, device: &DeviceId, perms: &[Permission]) -> 
         show_hidden: false,
         show_path: false,
         hidden_patterns: vec!["**/.git".to_owned()],
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: if perms.is_empty() {
             Vec::new()

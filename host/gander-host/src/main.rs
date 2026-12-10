@@ -1233,6 +1233,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: Vec::new(),
+            index_skip: None,
             stream_default: gander_core::protocol::files::StreamDecision::Ask,
             grants: vec![gander_core::config::ShareGrant {
                 device: other.clone(),
