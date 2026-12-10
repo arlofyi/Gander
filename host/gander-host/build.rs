@@ -59,6 +59,8 @@ fn main() {
 }
 
 /// The resource script: the icon (resource id 1, the one Explorer shows) and the version block.
+// Used only when the build machine is Windows (`embed_resources`).
+#[cfg_attr(not(windows), allow(dead_code))]
 fn resource_script(icon: &str, version: &str) -> String {
     let mut parts = version
         .split(|c: char| !c.is_ascii_digit())

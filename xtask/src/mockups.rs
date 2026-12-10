@@ -426,9 +426,11 @@ pub fn clean_png(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     }
     let (color, data) = match info.color_type {
         png::ColorType::Rgba => {
-            if pixels.chunks_exact(4).all(|p| p[3] == 255) {
+            if pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
                 let rgb: Vec<u8> = pixels
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .flat_map(|p| [p[0], p[1], p[2]])
                     .collect();
                 (png::ColorType::Rgb, rgb)

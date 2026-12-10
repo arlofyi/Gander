@@ -43,21 +43,33 @@ fun UiError.text(): String {
     return if (detail.isNullOrBlank()) base else stringResource(R.string.error_with_detail, base, detail)
 }
 
-/** Full-area explanation of a failure, with Retry when retrying can help. */
+/**
+ * Full-area explanation of a failure, with Retry when retrying can help and "Connection help"
+ * ([onHelp]) when the computer can't be reached. [message] replaces the error's own sentence.
+ */
 @Composable
-fun ErrorPanel(error: UiError, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun ErrorPanel(
+    error: UiError,
+    onRetry: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onHelp: (() -> Unit)? = null,
+    message: String? = null,
+) {
     Column(
         modifier = modifier.padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = error.text(),
+            text = message ?: error.text(),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
             TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+        }
+        if (onHelp != null && error.isConnectivity) {
+            TextButton(onClick = onHelp) { Text(stringResource(R.string.connection_help)) }
         }
     }
 }

@@ -66,6 +66,10 @@ pub struct State {
     confirm_remove: Option<usize>,
     /// The hidden-patterns box is open.
     editing_patterns: bool,
+    /// The index skip-list box is open.
+    editing_skip: bool,
+    /// The answer to the last "Let GNOME index this folder" click.
+    content_note: Option<(bool, String)>,
     /// The Share a folder dialog, while open.
     pub dialog: Option<NewShare>,
     pick: Option<PendingPick>,
@@ -217,7 +221,7 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
                 egui::Color32::TRANSPARENT
             })
             .stroke(Stroke::new(
-                1.0,
+                1.0_f32,
                 if sel {
                     p.stroke
                 } else {
@@ -314,6 +318,7 @@ fn detail(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             });
 
             options(ui, st, i);
+            search_options(ui, st, cx, i);
 
             widgets::section(ui, "Who can use this share");
             permissions_grid(ui, st, cx, i);
@@ -456,6 +461,152 @@ fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
                 st.editor.commit_patterns(i);
             }
             ui.add_space(4.0);
+        }
+    });
+}
+
+/// The share's search: the index state, the skip list and (Linux) content search.
+fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) {
+    use crate::ui::controller::{ContentSearchView, SearchIndexView};
+    use crate::ui::format::count;
+    let p = pal(ui);
+    let id = st.editor.drafts()[i].id.clone();
+    let view = cx.data.search.get(&id).cloned();
+    widgets::section(ui, "Search");
+    widgets::card_with(ui, Margin::symmetric(14, 6), |ui| {
+        let status = match view.as_ref().map(|v| &v.index) {
+            Some(SearchIndexView::Building(n)) => {
+                format!("Building the index\u{2026} {} items so far", count(*n))
+            }
+            Some(SearchIndexView::Ready {
+                count: n,
+                truncated,
+            }) => {
+                if *truncated {
+                    format!(
+                        "Ready \u{b7} {} items (the limit; deeper items are not indexed)",
+                        count(*n)
+                    )
+                } else {
+                    format!("Ready \u{b7} {} items", count(*n))
+                }
+            }
+            Some(SearchIndexView::Off(why)) => format!("Off \u{b7} {why}"),
+            None => "Saved shares are indexed after Save.".to_owned(),
+        };
+        ui.horizontal(|ui| {
+            ui.set_min_height(32.0);
+            ui.label(theme::text("Name index", theme::BODY, p.text));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add(egui::Label::new(theme::text(status, theme::CAPTION, p.text_3)).truncate());
+            });
+        });
+
+        let skip = st.editor.drafts()[i].index_skip().join(" \u{b7} ");
+        let editing = st.editing_skip;
+        let mut toggle_edit = false;
+        ui.horizontal(|ui| {
+            ui.set_min_height(32.0);
+            ui.label(theme::text(
+                "Folders not searched inside",
+                theme::BODY,
+                p.text,
+            ));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = if editing { "Done" } else { "Edit" };
+                if ui
+                    .add(
+                        Btn::new(label)
+                            .kind(Kind::Subtle)
+                            .height(26.0)
+                            .name("Edit folders not searched inside"),
+                    )
+                    .clicked()
+                {
+                    toggle_edit = true;
+                }
+                let shown = if skip.is_empty() {
+                    "none".to_owned()
+                } else {
+                    skip.clone()
+                };
+                ui.add(egui::Label::new(theme::mono(shown, 11.5, p.text_3)).truncate());
+            });
+        });
+        if toggle_edit {
+            st.editing_skip = !st.editing_skip;
+        }
+        if st.editing_skip {
+            widgets::caption(
+                ui,
+                "One folder name per line. These folders are found by name, but what is inside \
+                 them is not indexed. A line with / matches the end of a path (build/intermediates).",
+            );
+            let mut changed = false;
+            if let Some(text) = st.editor.skip_text_mut(i) {
+                changed = ui
+                    .add(
+                        egui::TextEdit::multiline(text)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_rows(4)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("node_modules"),
+                    )
+                    .changed();
+            }
+            if changed {
+                st.editor.commit_skip(i);
+            }
+            if ui
+                .add(
+                    Btn::new("Use the default list")
+                        .kind(Kind::Subtle)
+                        .height(26.0),
+                )
+                .clicked()
+            {
+                st.editor.reset_skip(i);
+            }
+            ui.add_space(4.0);
+        }
+
+        let content = view.as_ref().map(|v| v.content);
+        if matches!(
+            content,
+            Some(ContentSearchView::Covered | ContentSearchView::NotCovered)
+        ) {
+            ui.horizontal(|ui| {
+                ui.set_min_height(32.0);
+                ui.label(theme::text("Search inside files", theme::BODY, p.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if content == Some(ContentSearchView::Covered) {
+                        ui.label(theme::text(
+                            "GNOME indexes this folder",
+                            theme::CAPTION,
+                            p.text_3,
+                        ));
+                    } else if ui
+                        .add(
+                            Btn::new("Let GNOME index this folder for content search").height(26.0),
+                        )
+                        .clicked()
+                    {
+                        st.content_note = Some(match cx.ctrl.add_content_index(&id) {
+                            Ok(()) => (
+                                true,
+                                "GNOME is indexing the folder. Content search works once it \
+                                 has read the files."
+                                    .to_owned(),
+                            ),
+                            Err(e) => (false, e.0),
+                        });
+                    }
+                });
+            });
+            if let Some((ok, note)) = &st.content_note {
+                let color = if *ok { p.text_3 } else { p.bad };
+                ui.label(theme::text(note.as_str(), theme::CAPTION, color));
+            }
         }
     });
 }
@@ -611,7 +762,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let mut browse = false;
     let frame = egui::Frame::new()
         .fill(p.layer)
-        .stroke(Stroke::new(1.0, p.stroke_2))
+        .stroke(Stroke::new(1.0_f32, p.stroke_2))
         .corner_radius(8)
         .shadow(ui.visuals().window_shadow);
     let modal = egui::Modal::new(egui::Id::new("share-a-folder"))
@@ -859,7 +1010,7 @@ mod tests {
         if cfg!(windows) {
             PathBuf::from("E:\\Media\\Music")
         } else {
-            PathBuf::from("/media/music")
+            PathBuf::from("/media/Music")
         }
     }
 

@@ -31,6 +31,10 @@ windows = { workspace = true, features = [
     "Win32_UI_Shell",
 ] }
 
+# Linux (ADR-0009 #11): descriptor checks and the converters' pre-exec setup.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 png.workspace = true
 

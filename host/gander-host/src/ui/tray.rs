@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tray icon, its menu (Open Gander, Pause listener 10 min, Disconnect everyone, Quit) and
-//! native notifications.
+//! The tray icon, its menu (Open Gander, Pause listener 10 min, Disconnect everyone, Quit, and
+//! "Update available: Gander X.Y.Z" at the top while an update is announced) and native
+//! notifications.
 //!
 //! The tray is created on the thread that runs the event loop (the main thread) and its events are
 //! forwarded as [`Command`]s over a channel to the application, which wakes up through
@@ -11,6 +12,9 @@
 //! [`Tray::notify`] shows a plain notification (no buttons) through the notification icon itself
 //! (`Shell_NotifyIconW` with `NIF_INFO`; Windows 10 and 11 show it as a toast in the Action
 //! Center), so "Pixel 9 connected" costs no window and no GL context.
+//!
+//! On Linux the icon is an AppIndicator on its own GTK thread and notifications go to
+//! `org.freedesktop.Notifications`: see [`linux`].
 //!
 //! Menu ids and their mapping to commands are plain data ([`command_for_menu_id`]) and tested; the
 //! Windows icon itself is exercised by `gander-host --ui-smoke`.
@@ -37,6 +41,8 @@ pub enum Command {
     KillSwitch,
     /// Stop Gander.
     Quit,
+    /// Open the Settings page at "Updates" (the "Update available" item).
+    Update,
 }
 
 /// Menu item ids.
@@ -49,6 +55,8 @@ pub mod id {
     pub const KILL: &str = "gander.kill";
     /// Quit.
     pub const QUIT: &str = "gander.quit";
+    /// Update available (only in the menu while an update is announced).
+    pub const UPDATE: &str = "gander.update";
 }
 
 /// The command for a menu item id.
@@ -58,6 +66,7 @@ pub fn command_for_menu_id(menu_id: &str) -> Option<Command> {
         id::PAUSE => Some(Command::TogglePause),
         id::KILL => Some(Command::KillSwitch),
         id::QUIT => Some(Command::Quit),
+        id::UPDATE => Some(Command::Update),
         _ => None,
     }
 }
@@ -71,11 +80,24 @@ pub fn pause_label(paused: bool) -> String {
     }
 }
 
+/// The update item's text for an announced version.
+pub fn update_label(version: &str) -> String {
+    format!("Update available: Gander {version}")
+}
+
 #[cfg(windows)]
 pub use imp::Tray;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use linux::Tray;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub use stub::Tray;
+
+/// The AppIndicator tray (libappindicator on a GTK thread) and freedesktop notifications
+/// (ADR-0009 #13).
+#[cfg(target_os = "linux")]
+pub mod linux;
 
 #[cfg(windows)]
 mod imp {
@@ -84,12 +106,15 @@ mod imp {
         Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     };
 
-    use super::{Command, Sender, TrayState, command_for_menu_id, id, pause_label};
+    use super::{Command, Sender, TrayState, command_for_menu_id, id, pause_label, update_label};
 
     /// The tray icon. Not `Send`: keep it on the thread that made it.
     pub struct Tray {
         icon: TrayIcon,
+        menu: Menu,
         pause_item: MenuItem,
+        update_item: MenuItem,
+        update_shown: Option<String>,
         shown: Option<(TrayState, String, bool)>,
         /// The icon edge in use; the notification area asks for another one when the DPI changes.
         icon_size: u32,
@@ -133,8 +158,9 @@ mod imp {
             ])
             .map_err(|e| e.to_string())?;
 
+            let update = MenuItem::with_id(id::UPDATE, update_label(""), true, None);
             let icon = TrayIconBuilder::new()
-                .with_menu(Box::new(menu))
+                .with_menu(Box::new(menu.clone()))
                 .with_menu_on_left_click(false)
                 .with_icon(icon_for(TrayState::Idle)?)
                 .with_tooltip("Gander")
@@ -170,7 +196,10 @@ mod imp {
             }));
             Ok(Self {
                 icon,
+                menu,
                 pause_item: pause,
+                update_item: update,
+                update_shown: None,
                 shown: None,
                 icon_size: crate::ui::icons::tray_size(),
             })
@@ -202,6 +231,30 @@ mod imp {
                 self.pause_item.set_text(pause_label(paused));
             }
             self.shown = Some(key);
+            Ok(())
+        }
+
+        /// Shows "Update available: Gander X.Y.Z" at the top of the menu, or removes it.
+        pub fn show_update(&mut self, version: Option<&str>) -> Result<(), String> {
+            if self.update_shown.as_deref() == version {
+                return Ok(());
+            }
+            match version {
+                Some(v) => {
+                    self.update_item.set_text(update_label(v));
+                    if self.update_shown.is_none() {
+                        self.menu
+                            .insert(&self.update_item, 0)
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+                None => {
+                    self.menu
+                        .remove(&self.update_item)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            self.update_shown = version.map(str::to_owned);
             Ok(())
         }
 
@@ -243,10 +296,16 @@ mod imp {
             }
             Err("the shell did not accept the notification".to_owned())
         }
+
+        /// The "is viewing" notice: the same balloon on Windows (the tray icon and the viewing
+        /// pill stay on screen meanwhile).
+        pub fn notify_urgent(&self, title: &str, body: &str) -> Result<(), String> {
+            self.notify(title, body)
+        }
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 mod stub {
     use super::{Command, Sender, TrayState};
 
@@ -269,12 +328,22 @@ mod stub {
         }
 
         /// Never called (there is no `Tray` value).
+        pub fn notify_urgent(&self, _title: &str, _body: &str) -> Result<(), String> {
+            Err("no notifications on this platform".to_owned())
+        }
+
+        /// Never called (there is no `Tray` value).
         pub fn show(
             &mut self,
             _state: TrayState,
             _tooltip: &str,
             _paused: bool,
         ) -> Result<(), String> {
+            Ok(())
+        }
+
+        /// Never called (there is no `Tray` value).
+        pub fn show_update(&mut self, _version: Option<&str>) -> Result<(), String> {
             Ok(())
         }
     }
@@ -290,7 +359,13 @@ mod tests {
         assert_eq!(command_for_menu_id(id::PAUSE), Some(Command::TogglePause));
         assert_eq!(command_for_menu_id(id::KILL), Some(Command::KillSwitch));
         assert_eq!(command_for_menu_id(id::QUIT), Some(Command::Quit));
+        assert_eq!(command_for_menu_id(id::UPDATE), Some(Command::Update));
         assert_eq!(command_for_menu_id("something else"), None);
+    }
+
+    #[test]
+    fn the_update_item_names_the_version() {
+        assert_eq!(update_label("0.3.0"), "Update available: Gander 0.3.0");
     }
 
     #[test]

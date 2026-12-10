@@ -86,6 +86,16 @@ does not expose the machine.
     follows the stream's approval and visibility (the being-viewed indicators say "with sound"), is
     captured only while the stream is live and unmuted, and `[stream] audio = false` disables it.
 
+15. **Search indexes are caches, never authorities.** The host's own name index (S1) is built
+    through the path resolver (no links followed, hidden and omitted entries left out, nothing
+    outside the root) and every candidate it, Windows Search or GNOME LocalSearch returns is
+    resolved again through `ShareRoot::resolve`, checked against the listing filter on every
+    ancestor, and reported from the open handle; a stale or hostile row is dropped. The index
+    holds names, sizes and dates of shared folders only, in the per-user data directory (owner-only
+    on Linux), and is deleted with its share. LocalSearch is only read (its CLI, run as the user,
+    terms limited to letters and digits after `--`); its configuration changes only on the owner's
+    click on the Shares page.
+
 ## Residual risks, stated
 
 - **Stream is app-level access.** Once an app is streaming, its Open/Save dialogs expose the
@@ -110,6 +120,59 @@ does not expose the machine.
 - **Protected content** (DRM) captures black; this is a limitation, not a leak.
 - **UIPI**: elevated windows cannot receive injected input from the unelevated host; they also
   cannot be launched by it. Documented, not worked around.
+
+## Updates
+
+Self-update from signed GitHub releases (ADR-0010, `docs/specs/2026-12-10-self-update-and-search.md`
+Part 1). Host side: `gander_core::update` (checks) and `gander_host::update` (fetch, install).
+
+- **Off until the owner agrees.** `[updates] check` in `config.toml` is absent until the owner
+  answers the one-time prompt in the Gander window; only `true` turns checks on. With checks on,
+  the host asks GitHub 2 minutes after start and every 24 hours, plus Check now. A development
+  build (any copy not running from the per-user Linux install or the MSI folder) never checks or
+  installs ("Updates are managed by your build").
+- **The only outbound traffic Gander makes, and only to GitHub.** `GET
+  https://api.github.com/repos/arlofyi/Gander/releases/latest` (the repository is a build
+  constant), then the manifest, its signature and, after Install, one asset. Every URL and every
+  redirect target must be `https` on `api.github.com`, `github.com` or a `*.githubusercontent.com`
+  host, port 443; redirects are followed by hand so each hop is checked. The request carries
+  `User-Agent: Gander-Updater/<version>` and nothing else: no `Accept`, no cookies, no device or
+  host identifier, no environment proxy. TLS is rustls (ring) against the operating system's trust
+  store. Network failures of automatic checks are recorded, never raised.
+- **What is verified, in this order.** (1) The ECDSA P-256 / SHA-256 signature (DER) over the
+  exact bytes of `gander-manifest.json`, against public keys compiled into the binary
+  (`release/update-key.pub.pem`; a test key is trusted only by test builds), before the JSON is
+  parsed. (2) Schema 1, the manifest's tag equals the release's tag. (3) Only newer: the component
+  version is greater than the running one (semver; pre-releases are never offered), and a manifest
+  older than the highest version ever verified is ignored (no rollback by replaying an old signed
+  manifest; the highest version is kept in `<data>/update/state.json`). (4) The asset is
+  downloaded into the owner-only `<data>/update/` folder while its size and SHA-256 are checked
+  against the manifest; any mismatch deletes it.
+- **Nothing installs unasked.** A found update is announced (desktop notification, Home banner,
+  tray item) with its notes; Install starts the download, Later hides that version. An active
+  Stream session or file transfer defers the restart until it ends.
+- **Linux install.** Only when the running binary sits in a per-user install marked by
+  `install.json` (written by `cargo xtask install-linux`). The tarball is unpacked into a staging
+  folder beside it, refusing anything but plain files directly in the `gander-X.Y.Z/` top folder
+  (no links, devices, sub-folders, absolute or `..` paths); the staged `gander-host --version`
+  must name the expected version; the binaries are swapped by rename (the old ones kept as
+  `*.old`). A watchdog run from the old binary starts the new host and, if it has not confirmed
+  within 30 s that it listens, restores the old binaries and starts the old host again.
+- **Windows install.** The verified MSI is run as `msiexec /i <msi> /passive /norestart` (the
+  MSI's own major upgrade replaces the files and starts the host again). Nothing else is executed.
+- **Android.** The app asks once (settings and a one-time card on the shares screen); checks run
+  daily through WorkManager when on. It fetches the same GitHub URLs with a plain OkHttp client
+  (not the host-pinned one) under the same host allowlist and user agent, verifies the manifest
+  signature with the platform `SHA256withECDSA` against the compiled-in key before parsing, and
+  requires `components.android.version_code` to equal `major*10000+minor*100+patch`. The APK is
+  downloaded into the app's cache and checked for size and SHA-256; its signing certificate's
+  SHA-256 must equal both the manifest's `signer_sha256` and the running app's own certificate.
+  Only then, after the user pressed Install, is it handed to `PackageInstaller` (Android also asks
+  the user to allow Gander to install apps). The debug build never installs.
+- **Residual risks.** A stolen manifest signing key lets an attacker offer a build, which the
+  owner must still accept; the Android APK key is separate and Android enforces it. Both private
+  keys live only in GitHub secrets and an offline backup kept by the owner. The MSI is unsigned
+  (code signing is human-gated), so on Windows the manifest signature is what vouches for it.
 
 ## Unattended streaming (open decision, Phase 4)
 

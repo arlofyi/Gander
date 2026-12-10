@@ -47,11 +47,11 @@ pub trait CacheControl: Send + Sync + std::fmt::Debug + 'static {
 }
 
 /// The Windows render caches (`gander_win::thumbs::cache::ThumbCache`: thumbnails and previews).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[derive(Debug)]
 pub struct ThumbCaches(pub Vec<Arc<gander_win::thumbs::cache::ThumbCache>>);
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl CacheControl for ThumbCaches {
     fn used_bytes(&self) -> u64 {
         self.0.iter().map(|c| c.total_bytes()).sum()
@@ -82,7 +82,7 @@ pub struct LiveParts {
     /// The Browse/Fetch/events API state. A share edit goes through `ApiState::set_config`, which
     /// also replaces the events channel's share view and sends `shares.updated` (the API is
     /// Windows only).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     pub api: Arc<crate::api::ApiState>,
     /// The render caches, if they opened.
     pub caches: Option<Arc<dyn CacheControl>>,
@@ -93,6 +93,8 @@ pub struct LiveParts {
     pub clipboard: crate::clipboard::HostClipboard,
     /// The tokio runtime (for background checks and the pause timer).
     pub runtime: tokio::runtime::Handle,
+    /// The update checker (ADR-0010); `None` in harnesses.
+    pub updater: Option<crate::update::Updater>,
 }
 
 impl std::fmt::Debug for LiveParts {
@@ -168,14 +170,14 @@ impl LiveController {
 
     /// The owner-facing sentence for why previews are off, if they are.
     fn previews_problem(&self) -> Option<String> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.p()
                 .api
                 .previews_unavailable()
                 .map(|why| why.describe().to_owned())
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             None
         }
@@ -207,22 +209,22 @@ impl LiveController {
             .save(&*self.p().store, &self.p().config_dir)
             .map_err(|e| ControlError::new(format!("config.toml could not be saved: {e}")))?;
         *self.config() = candidate.clone();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if shares_changed {
             self.p().api.set_config(candidate);
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let _ = shares_changed;
         Ok(())
     }
 
     /// The Stream lifecycle, when the host runs one.
     fn streams(&self) -> Option<crate::lifecycle::StreamSessions> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.p().api.streams()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             None
         }
@@ -280,6 +282,70 @@ impl HostController for LiveController {
 
     fn shares(&self) -> Vec<ShareConfig> {
         self.config().shares.clone()
+    }
+
+    fn search_status(
+        &self,
+    ) -> std::collections::HashMap<gander_core::protocol::ShareId, super::controller::ShareSearchView>
+    {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            use super::controller::{ContentSearchView, SearchIndexView, ShareSearchView};
+            use crate::index::IndexState;
+            use crate::index::localsearch::Coverage;
+            let api = &self.p().api;
+            let shares = self.config().shares.clone();
+            shares
+                .iter()
+                .map(|s| {
+                    let index = match api.name_index().map(|i| i.state(&s.id)) {
+                        Some(IndexState::Building { count }) => SearchIndexView::Building(count),
+                        Some(IndexState::Ready { count, truncated }) => {
+                            SearchIndexView::Ready { count, truncated }
+                        }
+                        Some(IndexState::Off { reason }) => SearchIndexView::Off(reason),
+                        None => SearchIndexView::Off("The index did not start.".to_owned()),
+                    };
+                    let content = match api.localsearch() {
+                        Some(ls) => match ls.coverage(&s.root) {
+                            Coverage::Covered => ContentSearchView::Covered,
+                            Coverage::NotCovered => ContentSearchView::NotCovered,
+                            Coverage::Unavailable => ContentSearchView::Unavailable,
+                        },
+                        None => ContentSearchView::Unavailable,
+                    };
+                    (s.id.clone(), ShareSearchView { index, content })
+                })
+                .collect()
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            std::collections::HashMap::new()
+        }
+    }
+
+    fn add_content_index(&self, share: &gander_core::protocol::ShareId) -> ControlResult<()> {
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            let root = self
+                .config()
+                .share(share)
+                .map(|s| s.root.clone())
+                .ok_or_else(|| ControlError::new("No such share."))?;
+            let ls = self.p().api.localsearch().cloned().ok_or_else(|| {
+                ControlError::new("GNOME LocalSearch is not available on this computer.")
+            })?;
+            ls.add_folder(&root).map_err(|e| {
+                ControlError::new(format!("GNOME LocalSearch refused the folder: {e}"))
+            })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            let _ = share;
+            Err(ControlError::new(
+                "Content indexing is not available on this computer.",
+            ))
+        }
     }
 
     fn apply_shares(&self, shares: Vec<ShareConfig>) -> ControlResult<()> {
@@ -493,7 +559,55 @@ impl HostController for LiveController {
     }
 
     fn take_notices(&self) -> Vec<crate::clipboard::Notice> {
-        self.p().clipboard.notices().take()
+        let mut v = self.p().clipboard.notices().take();
+        if let Some(u) = &self.p().updater {
+            v.extend(
+                u.take_notices()
+                    .into_iter()
+                    .map(|n| crate::clipboard::Notice {
+                        title: n.title,
+                        body: n.body,
+                    }),
+            );
+        }
+        v
+    }
+
+    fn updates(&self) -> crate::update::UpdateView {
+        self.p()
+            .updater
+            .as_ref()
+            .map_or_else(crate::update::UpdateView::unsupported, |u| u.view())
+    }
+
+    fn set_update_checks(&self, on: bool) -> ControlResult<()> {
+        let Some(u) = &self.p().updater else {
+            return Err(ControlError::new("This build has no update checker."));
+        };
+        let mut candidate = self.config().clone();
+        candidate.updates.check = Some(on);
+        self.commit(candidate, false)?;
+        self.audit(AuditEvent::new(kind::SETTINGS_CHANGED).detail("setting", "update_checks"));
+        u.set_consent(on);
+        Ok(())
+    }
+
+    fn check_updates_now(&self) {
+        if let Some(u) = &self.p().updater {
+            u.check_now();
+        }
+    }
+
+    fn install_update(&self) {
+        if let Some(u) = &self.p().updater {
+            u.install();
+        }
+    }
+
+    fn dismiss_update(&self) {
+        if let Some(u) = &self.p().updater {
+            u.dismiss();
+        }
     }
 
     fn pause_listener(&self, duration: Duration) {
@@ -551,7 +665,7 @@ impl HostController for LiveController {
 }
 
 /// The Windows adapter alias that owns the non-loopback bound addresses.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn interface_name(bound: &[SocketAddr]) -> Option<String> {
     let wanted: Vec<_> = bound
         .iter()
@@ -568,7 +682,7 @@ fn interface_name(bound: &[SocketAddr]) -> Option<String> {
         .map(|i| i.alias)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn interface_name(_bound: &[SocketAddr]) -> Option<String> {
     None
 }
@@ -686,6 +800,8 @@ mod tests {
             Arc::default(),
             HostStateConfig::default(),
         );
+        // Only the API (Windows until the Linux wiring lands) holds the events channel.
+        #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
         let events = Events::new(EventsOptions {
             registry,
             shares: shares.clone(),
@@ -695,7 +811,7 @@ mod tests {
         });
         // The same wiring as the binary: a share edit goes through ApiState::set_config, which also
         // replaces the events channel's share view.
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let api = Arc::new(
             crate::api::ApiState::new(
                 config.clone(),
@@ -729,12 +845,13 @@ mod tests {
             config_dir: dir.join("cfg"),
             config,
             pause,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             api,
             caches: Some(caches.clone()),
             autostart: Arc::new(StubAutostart::new()),
             clipboard: clipboard.clone(),
             runtime: tokio::runtime::Handle::current(),
+            updater: None,
         });
         Rig {
             ctrl,
@@ -802,6 +919,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: vec!["**/.git".into()],
+            index_skip: None,
             stream_default: StreamDecision::Ask,
             grants: vec![gander_core::config::ShareGrant {
                 device: device.clone(),
@@ -810,6 +928,9 @@ mod tests {
         }
     }
 
+    // The push to the events channel goes through `ApiState`, Windows only until the Linux host
+    // wiring lands (then drop this gate).
+    #[cfg(any(windows, target_os = "linux"))]
     #[tokio::test]
     async fn shares_are_validated_saved_and_pushed_to_the_events_channel() {
         let rig = rig().await;

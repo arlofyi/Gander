@@ -16,6 +16,38 @@ val sasVectors: File = rootProject.file("../../protocol/test-vectors/sas.json")
 // cannot drift from the Rust host's (host/gander-core/src/tiles.rs runs the same file).
 val tileVectors: File = rootProject.file("../../protocol/test-vectors/tiles.json")
 
+// One version for the host and the app (self-update spec): `gander.version` in gradle.properties.
+// versionCode = major*10000 + minor*100 + patch, so 0.2.0 is 200.
+val ganderVersion: String = providers.gradleProperty("gander.version").get()
+val ganderVersionCode: Int = run {
+    val parts = ganderVersion.split('.')
+    require(parts.size == 3 && parts.all { it.toIntOrNull() in 0..99 }) {
+        "gander.version must be MAJOR.MINOR.PATCH with each part 0..99, got '$ganderVersion'"
+    }
+    parts[0].toInt() * 10000 + parts[1].toInt() * 100 + parts[2].toInt()
+}
+
+// The release manifest's public key (self-update spec), compiled in from the one tracked file. The
+// SPKI DER as base64; several keys (rotation) would be comma separated.
+val updateKeyPem: File = rootProject.file("../../release/update-key.pub.pem")
+val updateKeysBase64: String = updateKeyPem.readText()
+    .lineSequence()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && !it.startsWith("-----") }
+    .joinToString("")
+
+// Release signing (self-update spec): only when all four variables are set; otherwise
+// `assembleRelease` stays unsigned, as before.
+val releaseKeystore: String? = providers.environmentVariable("GANDER_KEYSTORE").orNull
+val releaseKeystorePassword: String? = providers.environmentVariable("GANDER_KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias: String? = providers.environmentVariable("GANDER_KEY_ALIAS").orNull
+val releaseKeyPassword: String? = providers.environmentVariable("GANDER_KEY_PASSWORD").orNull
+val hasReleaseSigning: Boolean = listOf(releaseKeystore, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
+// The search type groups (spec 2026-12-10), published by the host's gander-core::filetypes. Read by
+// FileTypeVectorsTest, which skips while the file does not exist.
+val fileTypeVectors: File = rootProject.file("../../protocol/test-vectors/filetypes.json")
+
 android {
     namespace = "fyi.arlo.gander"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -29,13 +61,29 @@ android {
         applicationId = "fyi.arlo.gander"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ganderVersionCode
+        versionName = ganderVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "UPDATE_KEYS", "\"$updateKeysBase64\"")
+        // Only a release build ever installs an update; a debug build shows it and stops there.
+        buildConfigField("boolean", "SELF_INSTALL", "false")
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystore!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            buildConfigField("boolean", "SELF_INSTALL", "true")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -90,6 +138,11 @@ android {
             test.inputs.file(sasVectors).withPathSensitivity(PathSensitivity.NONE)
             test.systemProperty("gander.tileVectors", tileVectors.absolutePath)
             test.inputs.file(tileVectors).withPathSensitivity(PathSensitivity.NONE)
+            test.systemProperty("gander.updateKeyPem", updateKeyPem.absolutePath)
+            test.inputs.file(updateKeyPem).withPathSensitivity(PathSensitivity.NONE)
+            test.systemProperty("gander.fileTypeVectors", fileTypeVectors.absolutePath)
+            test.inputs.files(fileTypeVectors.parentFile.listFiles { f -> f.name == fileTypeVectors.name }.orEmpty())
+                .withPathSensitivity(PathSensitivity.NONE)
         }
     }
 }
@@ -118,6 +171,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+
+    // Self-update: the daily background check (WorkManager, 24 h, network connected)
+    implementation(libs.androidx.work.runtime)
 
     // App lock: BiometricPrompt with device-credential fallback (needs a FragmentActivity)
     implementation(libs.androidx.biometric)

@@ -8,13 +8,13 @@
 //! asserts in release builds:
 //! `cargo test --release -p gander-host --test browse_fetch list_10k -- --nocapture`.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -101,6 +101,30 @@ fn data_byte(i: usize) -> u8 {
 }
 
 /// `mklink /J` (junctions need no privilege).
+/// A link that leaves the share: a junction on Windows, a symbolic link on Linux.
+#[cfg(not(windows))]
+fn junction(link: &Path, target: &Path) -> bool {
+    std::os::unix::fs::symlink(target, link).is_ok()
+}
+
+/// A hidden file named `name` in `dir`: the hidden attribute on Windows; on Linux, where hidden
+/// means a leading dot, `.name`.
+fn hidden_file(dir: &Path, name: &str) {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    let path = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_ATTRIBUTE_HIDDEN
+        o.attributes(0x2);
+        dir.join(name)
+    };
+    #[cfg(not(windows))]
+    let path = dir.join(format!(".{name}"));
+    o.open(path).unwrap();
+}
+
+#[cfg(windows)]
 fn junction(link: &Path, target: &Path) -> bool {
     Command::new("cmd")
         .args(["/C", "mklink", "/J"])
@@ -155,13 +179,7 @@ fn fixture() -> &'static Fixture {
         for n in UNICODE_NAMES {
             fs::write(docs.join(n), n.as_bytes()).unwrap();
         }
-        // FILE_ATTRIBUTE_HIDDEN
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .attributes(0x2)
-            .open(docs.join("hidden.txt"))
-            .unwrap();
+        hidden_file(&docs, "hidden.txt");
         fs::write(docs.join("desktop.ini"), b"[.ShellClassInfo]").unwrap();
         fs::create_dir_all(share.join(".git")).unwrap();
         fs::write(share.join(".git").join("config"), b"[core]").unwrap();
@@ -325,6 +343,7 @@ fn share(id: &str, root: &Path, device: &DeviceId, perms: &[Permission]) -> Shar
         show_hidden: false,
         show_path: id == MAIN,
         hidden_patterns: vec!["**/.git".to_owned()],
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: if perms.is_empty() {
             Vec::new()
@@ -343,6 +362,8 @@ struct Setup {
     fake_thumbs: bool,
     /// No render worker: no thumbnails or previews, `previews_unavailable` set as `main` does.
     no_worker: bool,
+    /// Start the host's own name index (S1) in the host's temporary data directory.
+    name_index: bool,
 }
 
 impl Default for Setup {
@@ -352,6 +373,7 @@ impl Default for Setup {
             real_associations: false,
             fake_thumbs: true,
             no_worker: false,
+            name_index: false,
         }
     }
 }
@@ -392,6 +414,15 @@ async fn start(setup: Setup) -> Host {
         details,
     )
     .with_options(setup.options);
+    if setup.name_index {
+        let index = gander_host::index::IndexService::start(
+            dir.0.join("index"),
+            gander_host::index::IndexConfig::default(),
+            &HostConfig::default(),
+        )
+        .unwrap();
+        api = api.with_name_index(index);
+    }
     if !setup.real_associations {
         api = api.with_associations(Arc::new(associations()));
     }
@@ -516,8 +547,14 @@ async fn me_and_shares() {
     assert_eq!(me["device"]["id"], host.device.as_str());
     assert_eq!(me["device"]["name"], "Pixel 9");
     let os_version = me["host"]["os_version"].as_str().unwrap();
-    assert_eq!(os_version.split('.').count(), 3, "{os_version}");
-    assert_eq!(me["host"]["os"], "windows");
+    if cfg!(windows) {
+        assert_eq!(os_version.split('.').count(), 3, "{os_version}");
+        assert_eq!(me["host"]["os"], "windows");
+    } else {
+        // "Ubuntu 26.04.1 LTS (Linux 7.0.0-44-generic)": the distribution and the kernel.
+        assert!(os_version.contains("Linux"), "{os_version}");
+        assert_eq!(me["host"]["os"], "linux");
+    }
     assert_eq!(me["network"]["adapter"], "generic");
     assert_eq!(me["capabilities"]["search"], true);
     assert_eq!(me["capabilities"]["fetch"]["range"], true);
@@ -809,6 +846,7 @@ async fn unicode_hidden_and_junction() {
         assert!(listed.contains(n), "{n:?} returned byte-identical");
     }
     assert!(!listed.contains("hidden.txt"), "hidden attribute");
+    assert!(!listed.contains(".hidden.txt"), "dot file (Linux)");
     assert!(!listed.contains("desktop.ini"), "always omitted");
     if fix.junction {
         let j = v["entries"]
@@ -1224,6 +1262,200 @@ async fn search_finds_everything_and_reports_partial() {
     let v = r.json();
     assert_eq!(v["partial"], false);
     assert_eq!(v["entries"].as_array().unwrap().len(), 10);
+}
+
+/// Waits until `/shares` says `share` is searched through an index.
+async fn wait_indexed(host: &Host, share: &str) {
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        let v = host.get("/v1/shares").await.json();
+        let indexed = v["shares"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == share && s["search"] == "indexed");
+        if indexed {
+            return;
+        }
+        assert!(Instant::now() < until, "{share} never became indexed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn found_paths(v: &Value) -> Vec<String> {
+    v["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// S1: the host's own name index answers like the walk would (same visible set, nothing the
+/// listing hides), pages with `n1.` cursors, honours the filters and sort, and a stale row (a
+/// file deleted after it was indexed) is dropped by the resolver, never returned.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_own_name_index_answers_through_the_resolver() {
+    let fix = fixture();
+    let host = start(Setup {
+        name_index: true,
+        ..Default::default()
+    })
+    .await;
+    wait_indexed(&host, MAIN).await;
+    let me = host.get("/v1/me").await.json();
+    assert_eq!(me["capabilities"]["search"], "indexed");
+
+    let v = host
+        .get(&format!(
+            "/v1/shares/{MAIN}/search?q=NEEDLE&path=tree&limit=500"
+        ))
+        .await
+        .json();
+    assert_eq!(v["via"], "index");
+    assert_eq!(v["partial"], false);
+    let found: BTreeSet<String> = found_paths(&v).into_iter().collect();
+    assert_eq!(found, fix.needles, "the same set the walk finds");
+
+    // Paging.
+    let mut all = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut uri = format!("/v1/shares/{MAIN}/search?q=needle&path=tree&limit=7");
+        if let Some(c) = &cursor {
+            uri.push_str(&format!("&cursor={c}"));
+        }
+        let v = host.get(&uri).await.json();
+        assert_eq!(v["via"], "index");
+        all.extend(found_paths(&v));
+        match v["next_cursor"].as_str() {
+            Some(c) => {
+                assert!(c.starts_with("n1."), "{c}");
+                cursor = Some(c.to_owned());
+            }
+            None => break,
+        }
+    }
+    assert_eq!(all.len(), fix.needles.len(), "no duplicates");
+    assert_eq!(all.into_iter().collect::<BTreeSet<_>>(), fix.needles);
+    // A cursor of another query is refused.
+    let first = host
+        .get(&format!(
+            "/v1/shares/{MAIN}/search?q=needle&path=tree&limit=2"
+        ))
+        .await
+        .json();
+    let c = first["next_cursor"].as_str().unwrap();
+    let r = host
+        .get(&format!(
+            "/v1/shares/{MAIN}/search?q=needle&path=tree&limit=2&sort=name&cursor={c}"
+        ))
+        .await;
+    assert_eq!(r.status, 400);
+
+    // Nothing the listing hides: hidden files, hidden patterns, always-omitted names, what is
+    // behind a junction or symlink.
+    for q in ["hidden.txt", "config", "desktop.ini", "secret"] {
+        let v = host
+            .get(&format!("/v1/shares/{MAIN}/search?q={q}"))
+            .await
+            .json();
+        assert_eq!(v["via"], "index");
+        assert!(found_paths(&v).is_empty(), "{q}: {:?}", found_paths(&v));
+    }
+
+    // Filters and sort.
+    let v = host
+        .get(&format!("/v1/shares/{MAIN}/search?q=lv&kind=dir&limit=500"))
+        .await
+        .json();
+    assert!(
+        v["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["kind"] == "dir")
+    );
+    assert_eq!(v["entries"].as_array().unwrap().len(), 6);
+    let v = host
+        .get(&format!(
+            "/v1/shares/{MAIN}/search?q=needle&type=text&limit=500"
+        ))
+        .await
+        .json();
+    assert_eq!(found_paths(&v).len(), fix.needles.len());
+    let v = host
+        .get(&format!("/v1/shares/{MAIN}/search?q=needle&type=pdf,image"))
+        .await
+        .json();
+    assert!(found_paths(&v).is_empty());
+    let v = host
+        .get(&format!(
+            "/v1/shares/{MAIN}/search?q=needle&sort=name&limit=500"
+        ))
+        .await
+        .json();
+    let names: Vec<String> = v["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap().to_lowercase())
+        .collect();
+    assert!(names.windows(2).all(|w| w[0] <= w[1]), "{names:?}");
+    // Relevance: the names that start with the text come before those that only contain it.
+    let v = host
+        .get(&format!("/v1/shares/{MAIN}/search?q=needle&limit=500"))
+        .await
+        .json();
+    let names: Vec<String> = v["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap().to_owned())
+        .collect();
+    let first_x = names.iter().position(|n| n.starts_with("x-")).unwrap();
+    assert!(
+        names[..first_x].iter().all(|n| n.starts_with("Needle")),
+        "{names:?}"
+    );
+    assert!(
+        names[first_x..].iter().all(|n| n.starts_with("x-")),
+        "{names:?}"
+    );
+
+    // A stale row: indexed, then deleted behind the index's back.
+    let stale = std::env::temp_dir().join(format!("gander-s1-stale-{}", ulid::Ulid::new()));
+    fs::create_dir_all(stale.join("sub")).unwrap();
+    fs::write(stale.join("sub").join("gone-marker.txt"), b"g").unwrap();
+    fs::write(stale.join("kept-marker.txt"), b"k").unwrap();
+    let mut config = (*host.api.current_config()).clone();
+    config.shares.push(share(
+        "shr_stale",
+        &stale,
+        &host.device,
+        &[Permission::List],
+    ));
+    host.api.set_config(config);
+    wait_indexed(&host, "shr_stale").await;
+    let v = host
+        .get("/v1/shares/shr_stale/search?q=marker")
+        .await
+        .json();
+    assert_eq!(found_paths(&v).len(), 2);
+    fs::remove_file(stale.join("sub").join("gone-marker.txt")).unwrap();
+    let v = host
+        .get("/v1/shares/shr_stale/search?q=marker")
+        .await
+        .json();
+    assert_eq!(v["via"], "index");
+    assert_eq!(found_paths(&v), vec!["kept-marker.txt"]);
+    // A folder search below an indexed folder.
+    let v = host
+        .get("/v1/shares/shr_stale/search?q=marker&path=sub")
+        .await
+        .json();
+    assert!(found_paths(&v).is_empty());
+    let _ = fs::remove_dir_all(&stale);
 }
 
 #[tokio::test(flavor = "multi_thread")]

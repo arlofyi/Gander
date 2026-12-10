@@ -31,10 +31,10 @@ pub use apps::{AppCatalogue, AppEntry, CloseOnEnd, LaunchSpec, WindowMatch};
 pub use cidr::{CidrError, IpCidr};
 pub use devices::{DeviceRecord, DevicesFile, RecordedIdentity, TokenHash, TokenHashError};
 pub use host::{
-    AdapterChoice, CacheConfig, FirewallConfig, GenericAdapterConfig, HostConfig,
-    IdlePromptDefault, ListenerConfig, MAX_UDP_PORT_SPAN, MIN_CACHE_CAP_MIB, MIN_UDP_PORT,
-    PortRangeError, ShareConfig, ShareGrant, StreamConfig, TrustConfig, UdpPortRange, UiConfig,
-    UiGpu, ZipConfig,
+    AdapterChoice, CacheConfig, DEFAULT_INDEX_SKIP, FirewallConfig, GenericAdapterConfig,
+    HostConfig, IdlePromptDefault, ListenerConfig, MAX_UDP_PORT_SPAN, MIN_CACHE_CAP_MIB,
+    MIN_UDP_PORT, PortRangeError, ShareConfig, ShareGrant, StreamConfig, TrustConfig, UdpPortRange,
+    UiConfig, UiGpu, UpdatesConfig, ZipConfig,
 };
 
 /// The schema version every config file is written with.

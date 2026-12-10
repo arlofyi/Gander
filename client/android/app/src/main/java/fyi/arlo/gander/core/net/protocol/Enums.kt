@@ -66,13 +66,15 @@ enum class RelayPath(override val wire: String) : WireEnum {
 }
 
 /**
- * `SearchResponse.via` (WP-66): what answered a search. [INDEX] is the computer's Windows Search
- * index (names, and file text when asked); [WALK] is the bounded walk over names. Absent from a
- * host that predates it, which is a walk.
+ * `SearchResponse.via` (WP-66, spec 2026-12-10): what answered a search. [INDEX] is an index of the
+ * computer (Windows Search on older hosts, the host's own name index on newer ones); [WINDOWS_SEARCH]
+ * and [LOCALSEARCH] are the desktop search services that can read file text; [WALK] is the bounded
+ * walk over names. Absent from a host that predates it, which is a walk. Unknown values decode to
+ * [UNKNOWN].
  */
 @Serializable(with = SearchVia.Serializer::class)
 enum class SearchVia(override val wire: String) : WireEnum {
-    INDEX("index"), WALK("walk"), UNKNOWN("");
+    INDEX("index"), WALK("walk"), WINDOWS_SEARCH("windows_search"), LOCALSEARCH("localsearch"), UNKNOWN("");
 
     object Serializer : WireEnumSerializer<SearchVia>("SearchVia", SearchVia.entries, SearchVia.UNKNOWN)
 }

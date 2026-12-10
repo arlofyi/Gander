@@ -5,7 +5,9 @@
 //!   SubjectPublicKeyInfo. Clients pin it; the system trust store is never consulted.
 //! - The private key (PKCS#8) is stored in `<dir>/host.key` (`%LOCALAPPDATA%\Gander` in the
 //!   application). On Windows the bytes are DPAPI-protected for the current user and the file is
-//!   written with an owner-only DACL (`gander_win::config_store`); on Unix with mode 0600.
+//!   written with an owner-only DACL (`gander_win::config_store`); on Unix with mode 0600 in a
+//!   0700 folder, never through a symbolic link (ADR-0009 #2: no DPAPI equivalent without a keyring
+//!   prompt, so the key is protected by file permissions only, like an SSH key).
 //! - The certificate is not stored: it is re-issued from the key at every start (CN = host id,
 //!   10-year validity). The SPKI, and so the pin, depends only on the key.
 //! - Key rotation is unsupported in v1 (a new key means re-pairing).
@@ -29,6 +31,7 @@ pub const KEY_FILE: &str = "host.key";
 
 const MAGIC: &[u8; 8] = b"GANDERK1";
 const SCHEME_PLAIN: u8 = 0;
+#[cfg_attr(not(windows), allow(dead_code))]
 const SCHEME_DPAPI: u8 = 1;
 
 /// Certificate validity.
@@ -198,7 +201,7 @@ impl HostIdentity {
             path: path.clone(),
             source,
         };
-        match std::fs::read(&path) {
+        match read_key_file(&path) {
             Ok(bytes) => {
                 let pkcs8 =
                     decode_key_file(&bytes).ok_or_else(|| IdentityError::Corrupt(path.clone()))?;
@@ -267,17 +270,68 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     gander_win::config_store::WindowsConfigStore.write_owner_only(path, bytes)
 }
 
+#[cfg(not(unix))]
+fn read_key_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+/// Reads the key without following a symbolic link, and narrows a file that others can read
+/// (copied in by hand, a loose umask) back to 0600 before using it.
 #[cfg(unix)]
+fn read_key_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    let mut f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc_nofollow())
+        .open(path)?;
+    let meta = f.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("the host key is not a regular file"));
+    }
+    if meta.permissions().mode() & 0o077 != 0 {
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn libc_nofollow() -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits()).unwrap_or(0)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        0
+    }
+}
+
+/// Linux: the owner-only store (temp file + rename in a 0700 folder it checks, `O_NOFOLLOW`).
+#[cfg(target_os = "linux")]
+fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use gander_core::config::SecureFileStore as _;
+    gander_win::config_store::PlatformConfigStore.write_owner_only(path, bytes)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
 fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(parent)?;
     }
+    // `create_new` refuses an existing file or symbolic link at `path`.
     let mut f = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
+        .custom_flags(libc_nofollow())
         .open(path)?;
     f.write_all(bytes)?;
     f.sync_all()
@@ -344,5 +398,33 @@ mod tests {
             Err(IdentityError::Corrupt(_))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_the_key_is_owner_only_and_never_read_through_a_link() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = temp_dir().join("nested");
+        let a = HostIdentity::load_or_create(&dir).unwrap();
+        let key = dir.join(KEY_FILE);
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&key), 0o600);
+        assert_eq!(mode(&dir), 0o700);
+        // A loosened file is narrowed again and still loads.
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let b = HostIdentity::load_or_create(&dir).unwrap();
+        assert_eq!(a.host_id(), b.host_id());
+        assert_eq!(mode(&key), 0o600);
+        // A symbolic link in place of the key is refused, not followed or replaced.
+        let other = temp_dir();
+        HostIdentity::load_or_create(&other).unwrap();
+        std::fs::remove_file(&key).unwrap();
+        std::os::unix::fs::symlink(other.join(KEY_FILE), &key).unwrap();
+        assert!(matches!(
+            HostIdentity::load_or_create(&dir),
+            Err(IdentityError::Io { .. })
+        ));
+        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+        std::fs::remove_dir_all(&other).unwrap();
     }
 }

@@ -6,14 +6,14 @@
 //! compared with the fixture tree on disk; limits, permissions, the skipped-items note, HEAD,
 //! `Range` (ignored), the audit event and the client going away mid-stream are covered too.
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read as _};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -64,6 +64,30 @@ fn data(len: usize, seed: usize) -> Vec<u8> {
         .collect()
 }
 
+/// A link that leaves the share: a junction on Windows, a symbolic link on Linux.
+#[cfg(not(windows))]
+fn junction(link: &Path, target: &Path) -> bool {
+    std::os::unix::fs::symlink(target, link).is_ok()
+}
+
+/// A hidden file named `name` in `dir`: the hidden attribute on Windows; on Linux, where hidden
+/// means a leading dot, `.name`.
+fn hidden_file(dir: &Path, name: &str) {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(windows)]
+    let path = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // FILE_ATTRIBUTE_HIDDEN
+        o.attributes(0x2);
+        dir.join(name)
+    };
+    #[cfg(not(windows))]
+    let path = dir.join(format!(".{name}"));
+    o.open(path).unwrap();
+}
+
+#[cfg(windows)]
 fn junction(link: &Path, target: &Path) -> bool {
     Command::new("cmd")
         .args(["/C", "mklink", "/J"])
@@ -128,12 +152,7 @@ impl Fixture {
             None,
         );
         // Not in the archive: a hidden-attribute file and desktop.ini (listing rules).
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .attributes(0x2)
-            .open(docs.join("hidden.txt"))
-            .unwrap();
+        hidden_file(&docs, "hidden.txt");
         fs::write(docs.join("desktop.ini"), b"[.ShellClassInfo]").unwrap();
         let junction = junction(&docs.join("escape"), &outside);
         Self {
@@ -246,6 +265,7 @@ fn share_cfg(id: &str, root: &Path, device: &DeviceId, perms: &[Permission]) -> 
         show_hidden: false,
         show_path: false,
         hidden_patterns: vec!["**/.git".to_owned()],
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: vec![ShareGrant {
             device: device.clone(),
@@ -439,6 +459,7 @@ async fn zip_of_a_folder_matches_the_fixture_tree() {
     }
     // Nothing from outside the share, nothing hidden.
     assert!(!got.contains_key("hidden.txt"));
+    assert!(!got.contains_key(".hidden.txt"));
     assert!(!got.contains_key("desktop.ini"));
     assert!(
         !got.keys()

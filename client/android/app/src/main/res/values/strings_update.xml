@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Self-update (spec 2026-12-10, Part 1). -->
+    <string name="update_title">About &amp; updates</string>
+    <string name="update_settings_row">About &amp; updates</string>
+    <string name="update_settings_row_available">Update available: %1$s</string>
+    <string name="update_version">Gander %1$s</string>
+    <string name="update_switch_title">Check for updates</string>
+    <string name="update_switch_summary">Once a day, Gander asks GitHub whether a new version is out. Nothing is installed without asking, and nothing about you or your phone is sent.</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking&#8230;</string>
+    <string name="update_last_check">Last checked %1$s</string>
+    <string name="update_up_to_date">Gander is up to date.</string>
+    <string name="update_failed_network">Could not reach GitHub. Check the connection and try again.</string>
+    <string name="update_failed_manifest">The latest release has no update information for this app yet.</string>
+    <string name="update_failed_signature">The update information is not signed by the Gander release key, so it was ignored.</string>
+    <string name="update_failed_bad">The update information could not be read, so it was ignored.</string>
+    <string name="update_available_title">Gander %1$s is available</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading %1$s of %2$s&#8230;</string>
+    <string name="update_installing">Waiting for the installer&#8230;</string>
+    <string name="update_needs_permission">Allow Gander to install apps on the page that opened, then come back and tap Install again.</string>
+    <string name="update_wrong_signer">The downloaded app is not signed with the same key as this one, so it was not installed.</string>
+    <string name="update_mismatch">The download did not match the signed release information and was deleted.</string>
+    <string name="update_download_failed">The download failed. Try again.</string>
+    <string name="update_debug_build">This is a development build: it shows updates but does not install them. Install the release app by hand.</string>
+    <string name="update_install_failed">The update was not installed.</string>
+
+    <!-- One-time card on the shares screen -->
+    <string name="update_card_title">Check for updates?</string>
+    <string name="update_card_body">Check GitHub for Gander updates once a day? Nothing is installed without asking.</string>
+    <string name="update_card_on">Turn on</string>
+    <string name="update_card_not_now">Not now</string>
+
+    <!-- Notifications -->
+    <string name="update_channel">Updates</string>
+    <string name="update_notification_title">Gander %1$s is available</string>
+    <string name="update_notification_text">Tap to see what is new and install it.</string>
+</resources>

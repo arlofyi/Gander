@@ -61,12 +61,12 @@ impl Drop for TempDir {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn store() -> SharedStore {
     Arc::new(gander_win::config_store::WindowsConfigStore)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn store() -> SharedStore {
     #[derive(Debug)]
     struct Plain;

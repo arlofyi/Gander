@@ -78,7 +78,7 @@ impl FromStr for TokenHash {
             return Err(TokenHashError);
         }
         let mut out = [0u8; 32];
-        for (i, pair) in bytes.chunks_exact(2).enumerate() {
+        for (i, pair) in bytes.as_chunks::<2>().0.iter().enumerate() {
             let hi = (pair[0] as char).to_digit(16).ok_or(TokenHashError)?;
             let lo = (pair[1] as char).to_digit(16).ok_or(TokenHashError)?;
             // Both digits are < 16, so the value fits a byte.

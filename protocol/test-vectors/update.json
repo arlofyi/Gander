@@ -1,0 +1,168 @@
+{
+  "description": "Self-update vectors (docs/specs/2026-12-10-self-update-and-search.md Part 1). Signatures were made with `openssl dgst -sha256 -sign` and the TEST key whose public half is below (host/gander-core/src/update/test-key.pub.pem); no release build trusts it. 'manifest' is the exact signed text (UTF-8). kinds: signature (verify, then parse schema 1), version (semver compare, pre-releases sort before their release, build metadata ignored), offer (evaluate a manifest for a component, running version and highest version seen before).",
+  "test_public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZONlsD+Osp3R/CevniRkMRSihT3q\nkQ7FDbzFNZIVt0lTJ8OcAejYJ9Jy5+QXieS0O6C1dKQG96Ah3Aal5rQ7eQ==\n-----END PUBLIC KEY-----\n",
+  "vectors": [
+    {
+      "id": "sig-good",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "signature_b64": "MEUCIArzcLMFJ2G2sbxTCjEixnVygOheIFobMwavyH2222/YAiEA0gQwlFH4VUY0T0ZWe+pLsjZFlhO0I0WkxRVJsir4KnA=",
+      "valid": true
+    },
+    {
+      "id": "sig-tampered-size",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123457,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "signature_b64": "MEUCIArzcLMFJ2G2sbxTCjEixnVygOheIFobMwavyH2222/YAiEA0gQwlFH4VUY0T0ZWe+pLsjZFlhO0I0WkxRVJsir4KnA=",
+      "valid": false
+    },
+    {
+      "id": "sig-trailing-newline",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n\n",
+      "signature_b64": "MEUCIArzcLMFJ2G2sbxTCjEixnVygOheIFobMwavyH2222/YAiEA0gQwlFH4VUY0T0ZWe+pLsjZFlhO0I0WkxRVJsir4KnA=",
+      "valid": false
+    },
+    {
+      "id": "sig-other-key",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "signature_b64": "MEQCIFzNcqYGksk4+rx84mk2ud12VMeeztJ/jt0JrsShc924AiAeB2IJgJixThiMiLSRparPzdAa7HswfBRb1oW9ugr/Bg==",
+      "valid": false
+    },
+    {
+      "id": "sig-garbage",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "signature_b64": "bm90IGEgc2lnbmF0dXJl",
+      "valid": false
+    },
+    {
+      "id": "sig-good-schema-2",
+      "kind": "signature",
+      "manifest": "{\n  \"schema\": 2,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "signature_b64": "MEYCIQDdebNC9uiEpFrPWzYDPEcs4dMGlrGS93IF1m0bF6sHoQIhALsrfRtqzqA5ZdPQAKQXRyTXTeL/aRndVwdg5BOUzMs7",
+      "valid": false,
+      "note": "signature holds, schema 2 is refused"
+    },
+    {
+      "id": "version-1",
+      "kind": "version",
+      "a": "0.2.0",
+      "b": "0.1.1",
+      "cmp": ">"
+    },
+    {
+      "id": "version-2",
+      "kind": "version",
+      "a": "0.10.0",
+      "b": "0.9.9",
+      "cmp": ">"
+    },
+    {
+      "id": "version-3",
+      "kind": "version",
+      "a": "1.0.0",
+      "b": "1.0.0-rc.1",
+      "cmp": ">"
+    },
+    {
+      "id": "version-4",
+      "kind": "version",
+      "a": "1.0.0-rc.2",
+      "b": "1.0.0-rc.10",
+      "cmp": "<"
+    },
+    {
+      "id": "version-5",
+      "kind": "version",
+      "a": "1.0.0-alpha",
+      "b": "1.0.0-alpha.1",
+      "cmp": "<"
+    },
+    {
+      "id": "version-6",
+      "kind": "version",
+      "a": "1.0.0-alpha.1",
+      "b": "1.0.0-alpha.beta",
+      "cmp": "<"
+    },
+    {
+      "id": "version-7",
+      "kind": "version",
+      "a": "v1.2.3",
+      "b": "1.2.3",
+      "cmp": "="
+    },
+    {
+      "id": "version-8",
+      "kind": "version",
+      "a": "1.2.3+build.5",
+      "b": "1.2.3",
+      "cmp": "="
+    },
+    {
+      "id": "offer-newer",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "host-linux-x86_64",
+      "running": "0.1.1",
+      "highest_seen": null,
+      "expect": "update"
+    },
+    {
+      "id": "offer-same",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "host-linux-x86_64",
+      "running": "0.2.0",
+      "highest_seen": null,
+      "expect": "up_to_date"
+    },
+    {
+      "id": "offer-older",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "host-linux-x86_64",
+      "running": "0.3.0",
+      "highest_seen": null,
+      "expect": "up_to_date"
+    },
+    {
+      "id": "offer-prerelease",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.3.0-rc.1\",\n  \"tag\": \"v0.3.0-rc.1\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.3.0-rc.1\",\n      \"asset\": \"gander-host-0.3.0-rc.1-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.3.0-rc.1\",\n      \"version_code\": 300,\n      \"asset\": \"gander-android-0.3.0-rc.1.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "host-linux-x86_64",
+      "running": "0.2.0",
+      "highest_seen": null,
+      "expect": "pre_release"
+    },
+    {
+      "id": "offer-missing-component",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "host-windows-x64",
+      "running": "0.1.1",
+      "highest_seen": null,
+      "expect": "no_component"
+    },
+    {
+      "id": "offer-replayed",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "android",
+      "running": "0.1.0",
+      "highest_seen": "0.3.0",
+      "expect": "replayed"
+    },
+    {
+      "id": "offer-android-newer",
+      "kind": "offer",
+      "manifest": "{\n  \"schema\": 1,\n  \"version\": \"0.2.0\",\n  \"tag\": \"v0.2.0\",\n  \"published_at\": \"2026-12-11T09:00:00Z\",\n  \"notes\": \"Test release.\",\n  \"components\": {\n    \"host-linux-x86_64\": {\n      \"version\": \"0.2.0\",\n      \"asset\": \"gander-host-0.2.0-linux-x86_64.tar.gz\",\n      \"size\": 9123456,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    },\n    \"android\": {\n      \"version\": \"0.2.0\",\n      \"version_code\": 200,\n      \"asset\": \"gander-android-0.2.0.apk\",\n      \"size\": 21000000,\n      \"sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\",\n      \"signer_sha256\": \"4f5a1e0e3c0d3e2c4b8e7a9d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6978695a4b\"\n    }\n  }\n}\n",
+      "component": "android",
+      "running": "0.1.0",
+      "highest_seen": "0.2.0",
+      "expect": "update"
+    }
+  ]
+}

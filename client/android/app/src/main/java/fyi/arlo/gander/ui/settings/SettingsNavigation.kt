@@ -16,6 +16,8 @@ import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.fetch.CachedFile
 import fyi.arlo.gander.ui.fetch.FileIntents
 import fyi.arlo.gander.ui.navigation.Routes
+import fyi.arlo.gander.ui.update.UpdateRoutes
+import fyi.arlo.gander.ui.update.UpdatesSettingsRow
 import kotlinx.coroutines.launch
 
 /**
@@ -46,6 +48,7 @@ fun NavGraphBuilder.settingsGraph(
             onBack = { navController.popBackStack() },
             onOpenStorage = { navController.navigate(Routes.STORAGE) },
             onOpenHost = { hostId -> navController.navigate(Routes.hostDetails(hostId)) },
+            updatesRow = { UpdatesSettingsRow(graph) { navController.navigate(UpdateRoutes.ABOUT_UPDATES) } },
         )
     }
 

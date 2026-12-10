@@ -32,6 +32,9 @@
 //! max_mib = 4096            # largest total size of the files in one zip (4 GiB)
 //! max_entries = 20000       # most files and folders in one zip
 //!
+//! [updates]               # ADR-0010; absent until the owner answers the prompt
+//! check = true              # check GitHub for a new release once a day (nothing installs unasked)
+//!
 //! [ui]
 //! gpu = "integrated"        # integrated | discrete | auto: the GPU the host's own windows use
 //!
@@ -95,6 +98,9 @@ pub struct HostConfig {
     /// Folder download (zip) limits.
     #[serde(default, skip_serializing_if = "ZipConfig::is_default")]
     pub zip: ZipConfig,
+    /// Update checks (ADR-0010): off until the owner agrees.
+    #[serde(default, skip_serializing_if = "UpdatesConfig::is_default")]
+    pub updates: UpdatesConfig,
     /// Shares, in display order.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<ShareConfig>,
@@ -111,6 +117,7 @@ impl Default for HostConfig {
             ui: UiConfig::default(),
             firewall: FirewallConfig::default(),
             zip: ZipConfig::default(),
+            updates: UpdatesConfig::default(),
             shares: Vec::new(),
         }
     }
@@ -326,6 +333,29 @@ impl ZipConfig {
     }
 }
 
+/// `[updates]`: whether the host checks GitHub for new releases (ADR-0010). `check` is absent
+/// until the owner answers the one-time prompt; absent and `false` both mean no checks. Nothing
+/// is ever downloaded or installed without the owner pressing Install.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct UpdatesConfig {
+    /// `true`: check at start (after 2 minutes) and every 24 hours. `None`: not asked yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<bool>,
+}
+
+impl UpdatesConfig {
+    /// Whether this is the default (so the section is left out of a saved file).
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether checks are on.
+    pub fn enabled(&self) -> bool {
+        self.check == Some(true)
+    }
+}
+
 /// Lowest UDP port the firewall range may start at (below it are the well-known and registered
 /// service ports).
 pub const MIN_UDP_PORT: u16 = 1024;
@@ -479,10 +509,30 @@ pub struct ShareConfig {
     /// Stream decision for unknown handlers in this share (default ask).
     #[serde(default = "default_stream_decision")]
     pub stream_default: StreamDecision,
+    /// Folder names the search index lists but does not descend into (S1). `None` (the key
+    /// absent) means [`DEFAULT_INDEX_SKIP`]; an empty list skips nothing. An item with a `/`
+    /// matches the end of the folder's share-relative path (`build/intermediates`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_skip: Option<Vec<String>>,
     /// Per-device permissions. A device without a grant cannot see the share.
     #[serde(default, rename = "grant", skip_serializing_if = "Vec::is_empty")]
     pub grants: Vec<ShareGrant>,
 }
+
+/// The search index's default skip list (folders indexed as names but not descended into).
+pub const DEFAULT_INDEX_SKIP: &[&str] = &[
+    "node_modules",
+    ".git",
+    "target",
+    "__pycache__",
+    ".cache",
+    ".gradle",
+    ".venv",
+    "venv",
+    ".next",
+    "dist",
+    "build",
+];
 
 fn default_stream_decision() -> StreamDecision {
     StreamDecision::Ask
@@ -506,6 +556,14 @@ impl ShareConfig {
             .find(|g| &g.device == device)
             .map(|g| g.permissions.as_slice())
             .unwrap_or(&[])
+    }
+
+    /// The index skip list in force: the share's own, or [`DEFAULT_INDEX_SKIP`].
+    pub fn index_skip(&self) -> Vec<String> {
+        match &self.index_skip {
+            Some(list) => list.clone(),
+            None => DEFAULT_INDEX_SKIP.iter().map(|s| (*s).to_owned()).collect(),
+        }
     }
 
     /// Whether `device` holds `permission` here.
@@ -582,6 +640,20 @@ impl ConfigFile for HostConfig {
                     format!("share {} has an empty hidden pattern", share.id),
                 ));
             }
+            if let Some(skip) = &share.index_skip
+                && skip.iter().any(|p| {
+                    let p = p.trim_matches('/');
+                    p.is_empty() || p.split('/').any(|s| s.is_empty() || s == "." || s == "..")
+                })
+            {
+                return Err(ConfigError::invalid(
+                    FILE,
+                    format!(
+                        "share {} has an empty or relative index_skip entry",
+                        share.id
+                    ),
+                ));
+            }
             if let Some(dup) = find_duplicate(share.grants.iter().map(|g| &g.device)) {
                 return Err(ConfigError::invalid(
                     FILE,
@@ -656,6 +728,28 @@ permissions = ["list", "stream"]
         assert!(!share.show_hidden);
         let back = HostConfig::from_toml_str(&cfg.to_toml_string().unwrap()).unwrap();
         assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn update_checks_are_off_until_the_owner_answers() {
+        let cfg = HostConfig::from_toml_str(&sample()).unwrap();
+        assert_eq!(cfg.updates.check, None);
+        assert!(!cfg.updates.enabled());
+        assert!(
+            !HostConfig::default()
+                .to_toml_string()
+                .unwrap()
+                .contains("[updates]")
+        );
+        for (answer, text) in [(true, "check = true"), (false, "check = false")] {
+            let mut c = cfg.clone();
+            c.updates.check = Some(answer);
+            let toml = c.to_toml_string().unwrap();
+            assert!(toml.contains("[updates]") && toml.contains(text), "{toml}");
+            let back = HostConfig::from_toml_str(&toml).unwrap();
+            assert_eq!(back.updates.enabled(), answer);
+        }
+        assert!(HostConfig::from_toml_str("[updates]\nchannel = \"beta\"\n").is_err());
     }
 
     #[test]

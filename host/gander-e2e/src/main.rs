@@ -24,9 +24,13 @@
 //! reachable, 1 otherwise, 2 on a usage or setup error.
 
 mod client;
+// The decode and Stream stages drive gander-testwin (a Win32 window); on Linux Stream needs the
+// owner at the GNOME share dialog, so `gander-e2e stream` only reports the host stage deferred.
+#[cfg_attr(not(windows), allow(dead_code))]
 mod decode;
 mod pair;
 mod report;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod stream;
 mod suite;
 #[cfg(windows)]

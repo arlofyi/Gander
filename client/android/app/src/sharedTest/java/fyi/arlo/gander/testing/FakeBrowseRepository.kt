@@ -6,6 +6,7 @@ import fyi.arlo.gander.core.data.browse.ListQuery
 import fyi.arlo.gander.core.data.browse.Loaded
 import fyi.arlo.gander.core.data.browse.PageResult
 import fyi.arlo.gander.core.data.browse.RecentPage
+import fyi.arlo.gander.core.data.browse.SearchFilters
 import fyi.arlo.gander.core.data.browse.SearchPage
 import fyi.arlo.gander.core.data.hosts.PairedHost
 import fyi.arlo.gander.core.net.GanderError
@@ -14,6 +15,7 @@ import fyi.arlo.gander.core.net.protocol.ServerEvent
 import fyi.arlo.gander.core.net.protocol.ShareInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import java.time.ZonedDateTime
 
 /**
  * A canned [BrowseRepository] for UI tests: folders by path, paging by `o<offset>` cursors,
@@ -64,14 +66,30 @@ class FakeBrowseRepository(
     /** The `inside` of each search, in order (WP-66). */
     val searchInside = mutableListOf<Boolean>()
 
-    override suspend fun search(host: PairedHost, shareId: String, path: String, text: String, cursor: String?, inside: Boolean): SearchPage {
+    /** The filters of each search, in order. */
+    val searchFilters = mutableListOf<SearchFilters>()
+
+    /** Shares whose search fails with [failure] even when the rest answer (search everywhere). */
+    var failingSearchShares: Set<String> = emptySet()
+
+    override suspend fun search(
+        host: PairedHost,
+        shareId: String,
+        path: String,
+        text: String,
+        cursor: String?,
+        inside: Boolean,
+        filters: SearchFilters,
+    ): SearchPage {
         searchInside += inside
-        failure?.let { throw it }
+        searchFilters += filters
+        failure?.let { if (failingSearchShares.isEmpty() || shareId in failingSearchShares) throw it }
         val hits = folders.flatMap { (folder, entries) ->
             entries.filter { it.name.contains(text, ignoreCase = true) }
                 .map { entry -> entry.copy(path = if (folder.isEmpty()) entry.name else "$folder/${entry.name}") }
         }
-        return SearchPage(hits, searchPartial, nextCursor = null)
+        // Like the real repository against a host that ignores the filter parameters.
+        return SearchPage(filters.apply(hits, ZonedDateTime.now()), searchPartial, nextCursor = null)
     }
 
     override suspend fun recent(host: PairedHost, limit: Int): RecentPage {

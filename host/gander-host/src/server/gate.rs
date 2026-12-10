@@ -395,6 +395,7 @@ async fn limit(
         )
         .into_response();
     };
+    let transfer = is_transfer(req.uri().path()).then(TransferGuard::new);
     let resp = next.run(req).await;
     let (parts, body) = resp.into_parts();
     Response::from_parts(
@@ -402,14 +403,45 @@ async fn limit(
         Body::new(PermitBody {
             inner: body,
             _permit: permit,
+            _transfer: transfer,
         }),
     )
+}
+
+/// File downloads in progress (`GET /v1/shares/{share}/file`, `GET /v1/zip`), counted from the
+/// request until the body is sent or dropped. An update waits until this is 0.
+static TRANSFERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// File downloads in progress on this host (the self-update defers its restart while any run).
+pub fn transfers_in_flight() -> usize {
+    TRANSFERS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn is_transfer(path: &str) -> bool {
+    path == "/v1/zip" || (path.starts_with("/v1/shares/") && path.ends_with("/file"))
+}
+
+/// One counted transfer.
+struct TransferGuard;
+
+impl TransferGuard {
+    fn new() -> Self {
+        TRANSFERS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for TransferGuard {
+    fn drop(&mut self) {
+        TRANSFERS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// A response body that holds a limiter permit until it is fully sent or dropped.
 struct PermitBody {
     inner: Body,
     _permit: Permit,
+    _transfer: Option<TransferGuard>,
 }
 
 impl HttpBody for PermitBody {
@@ -429,6 +461,20 @@ impl HttpBody for PermitBody {
 
     fn size_hint(&self) -> SizeHint {
         self.inner.size_hint()
+    }
+}
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::is_transfer;
+
+    #[test]
+    fn downloads_count_as_transfers() {
+        assert!(is_transfer("/v1/shares/shr_a/file"));
+        assert!(is_transfer("/v1/zip"));
+        assert!(!is_transfer("/v1/shares/shr_a/list"));
+        assert!(!is_transfer("/v1/events"));
+        assert!(!is_transfer("/v1/shares/shr_a/thumb"));
     }
 }
 

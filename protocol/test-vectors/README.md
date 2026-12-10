@@ -21,7 +21,7 @@ Template tokens inside `input` and fixture values:
 | `{{same}}` | the same value as `input` |
 
 Fixture keys: `files` (created with small content), `dirs`, `symlinks` (`dir: true` for directory
-links), `junctions` (Windows), `reparse` (creates a file carrying the named reparse tag where the
+links), `junctions` (Windows; a POSIX runner creates a directory symlink instead), `fifos` (POSIX named pipes), `reparse` (creates a file carrying the named reparse tag where the
 harness can; otherwise the vector is skipped), `attrs` (Windows attributes per name), `share`
 (share-level options for this vector), `race` (a described mutation the test performs after
 `resolve` returns).
@@ -52,6 +52,21 @@ key with the same nonces and must give a different code. The vectors were genera
 independent implementation (Python `hashlib`); the Rust runner is
 `host/gander-core/tests/sas_vectors.rs`, the Android client (WP-22) reads the same file.
 
+## `filetypes.json`
+
+The extension groups of the search `type` parameter (S1,
+`docs/specs/2026-12-10-self-update-and-search.md`, Part 2). `groups` is generated from
+`host/gander-core/src/filetypes.rs` (the table's unit test fails when the file and the table
+differ); `vectors` classify sample names (`group: null` means none, folders never have one). The
+Android client filters an older host's answers with the same table.
+
+## `search.json`
+
+Search name matching (S1): `fold` vectors (NFKD, diacritics removed, lower case) and `vectors`
+giving a query, a name and the expected relevance (`exact`, `prefix`, `word_starts`,
+`substring`, or `null` for no match). Every word of the query must occur in the folded name. The
+Rust runner is `host/gander-core/tests/search_vectors.rs`.
+
 ## `tiles.json`
 
 Deep-zoom tile pyramid vectors (WP-67, `docs/specs/2026-11-01-preview-renderers.md`, "Deep-zoom
@@ -62,3 +77,17 @@ null when the tile does not exist, else the tile image `size` and the area it sh
 width, height in top-level pixels, clipped to the page). The Rust runner is the unit test in
 `host/gander-core/src/tiles.rs`; the Android client reads the same file (`TilePyramidTest`,
 property `gander.tileVectors`).
+
+## `update.json`
+
+Self-update vectors (`docs/specs/2026-12-10-self-update-and-search.md` Part 1), shared by the
+host (`gander_core::update`) and the Android client. `test_public_key_pem` is the TEST key
+(`host/gander-core/src/update/test-key.pub.pem`), never trusted by a release build; every
+signature was made with `openssl dgst -sha256 -sign`, as the release workflow signs. Each vector
+has a `kind`:
+
+| Kind | Fields | Check |
+| --- | --- | --- |
+| `signature` | `manifest` (the exact signed text), `signature_b64`, `valid` | verify ECDSA P-256 / SHA-256 (DER) with the test key, then parse schema 1; `valid` is whether both pass |
+| `version` | `a`, `b`, `cmp` (`<`, `=`, `>`) | semver order; pre-releases sort before their release, build metadata is ignored |
+| `offer` | `manifest`, `component`, `running`, `highest_seen` (or `null`), `expect` | `update`, `up_to_date`, `no_component`, `pre_release` or `replayed` (manifest older than `highest_seen`) |

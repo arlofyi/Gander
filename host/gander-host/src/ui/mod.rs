@@ -29,7 +29,7 @@
 //! // ... start the server, then, on the thread that owns the event loop (the main thread):
 //! let controller = LiveController::new(LiveParts { server: server.handle(), pairing, store,
 //!     config_dir, config, clipboard, pause, api, caches, autostart: system_autostart(),
-//!     runtime: tokio::runtime::Handle::current() });
+//!     runtime: tokio::runtime::Handle::current(), updater: None });
 //! gander_host::ui::run(Arc::new(controller))?;   // returns when the owner picks Quit (or `run_live(parts)`)
 //! ```
 //!
@@ -79,13 +79,13 @@ pub use demo::DemoController;
 pub use live::{LiveController, LiveParts};
 
 /// The folder dialog the application uses.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn system_picker() -> Arc<dyn FolderPicker> {
     Arc::new(picker::SystemPicker)
 }
 
 /// There is no folder dialog on this platform yet: Add folder does nothing.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn system_picker() -> Arc<dyn FolderPicker> {
     Arc::new(picker::ScriptedPicker::new(Vec::new()))
 }
@@ -125,6 +125,56 @@ fn gpu_choice(_choice: gander_core::config::UiGpu) -> NoGpuChoice {
 #[derive(Debug)]
 struct NoGpuChoice;
 
+/// Which window system the windows use on Linux.
+///
+/// Measured on GNOME 50 / Mutter (Wayland, 2026-12-02, eframe 0.33.3, winit 0.30.13): natively on
+/// Wayland the session design does not work. The 1x1 off-screen root (see [`app`]) is a protocol
+/// error (`wl_surface` error 4) and the window cannot be created; a larger root is created but
+/// its `update` is not called again (no frame callbacks for a transparent, input-less surface),
+/// so no window ever shows. Wayland also ignores window positions and always-on-top, which the
+/// toast, the flyout and the viewing pill need. Through XWayland (`DISPLAY`) the same code passes
+/// `--ui-smoke` (every window, the toast, the tray states, notifications). So the windows use X11
+/// when a display is available; `GANDER_UI_BACKEND=wayland` or `x11` overrides the choice.
+#[cfg(target_os = "linux")]
+pub mod linux_backend {
+    /// Whether to use X11 for `backend` (the `GANDER_UI_BACKEND` value) and whether `DISPLAY`
+    /// is set.
+    pub fn prefer_x11(backend: Option<&str>, display_set: bool) -> bool {
+        match backend.map(str::trim) {
+            Some(b) if b.eq_ignore_ascii_case("wayland") => false,
+            Some(b) if b.eq_ignore_ascii_case("x11") => true,
+            _ => display_set,
+        }
+    }
+
+    /// The event-loop hook for the choice above (`None`: winit's default, Wayland first).
+    pub fn hook() -> Option<eframe::EventLoopBuilderHook> {
+        let backend = std::env::var("GANDER_UI_BACKEND").ok();
+        let display = std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty());
+        if !prefer_x11(backend.as_deref(), display) {
+            return None;
+        }
+        Some(Box::new(|builder| {
+            use winit::platform::x11::EventLoopBuilderExtX11 as _;
+            builder.with_x11();
+        }))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::prefer_x11;
+
+        #[test]
+        fn x11_when_a_display_exists_unless_overridden() {
+            assert!(prefer_x11(None, true));
+            assert!(!prefer_x11(None, false));
+            assert!(!prefer_x11(Some("wayland"), true));
+            assert!(prefer_x11(Some("X11"), false));
+            assert!(prefer_x11(Some("something"), true));
+        }
+    }
+}
+
 pub(crate) fn run_app(
     controller: Arc<dyn HostController>,
     picker: Arc<dyn FolderPicker>,
@@ -150,6 +200,8 @@ pub(crate) fn run_app(
             viewport: app::root_viewport(),
             // Return when the session's root closes; eframe reuses its event loop next time.
             run_and_return: true,
+            #[cfg(target_os = "linux")]
+            event_loop_builder: linux_backend::hook(),
             ..Default::default()
         };
         let result = eframe::run_native(

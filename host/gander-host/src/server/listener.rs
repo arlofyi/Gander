@@ -71,11 +71,11 @@ impl SystemPlan {
 }
 
 fn interfaces() -> Result<Vec<InterfaceInfo>, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         gander_win::net::interfaces::list_interfaces().map_err(|e| e.to_string())
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         // Other hosts arrive later; until then only loopback is served there.
         Ok(Vec::new())
@@ -117,6 +117,11 @@ pub fn bind_exclusive(addr: SocketAddr) -> io::Result<TcpListener> {
     {
         use std::os::windows::io::AsRawSocket as _;
         gander_win::net::socket::set_exclusive_address_use(socket.as_raw_socket())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd as _;
+        gander_win::net::socket::set_exclusive_address_use(socket.as_raw_fd())?;
     }
     if addr.is_ipv6() {
         socket.set_only_v6(true)?;

@@ -102,7 +102,7 @@ fn look(p: &Palette, kind: Kind) -> Look {
     match kind {
         Kind::Standard => Look {
             fill: p.layer,
-            stroke: Stroke::new(1.0, p.stroke_2),
+            stroke: Stroke::new(1.0_f32, p.stroke_2),
             text: p.text,
         },
         Kind::Primary => Look {
@@ -117,7 +117,7 @@ fn look(p: &Palette, kind: Kind) -> Look {
         },
         Kind::DangerOutline => Look {
             fill: p.layer,
-            stroke: Stroke::new(1.0, p.bad.gamma_multiply(0.55)),
+            stroke: Stroke::new(1.0_f32, p.bad.gamma_multiply(0.55)),
             text: p.bad,
         },
         Kind::Subtle => Look {
@@ -195,7 +195,7 @@ impl Widget for Btn {
                 painter.rect_stroke(
                     rect.expand(2.0),
                     CornerRadius::same(6),
-                    Stroke::new(2.0, p.accent),
+                    Stroke::new(2.0_f32, p.accent),
                     StrokeKind::Outside,
                 );
             }
@@ -239,7 +239,12 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
                 p.on_primary,
             );
         } else {
-            painter.rect_stroke(rect, radius, Stroke::new(1.0, p.text_2), StrokeKind::Inside);
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.0_f32, p.text_2),
+                StrokeKind::Inside,
+            );
             painter.circle_filled(
                 egui::pos2(rect.left() + 9.0, rect.center().y),
                 6.0,
@@ -250,7 +255,7 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
             painter.rect_stroke(
                 rect,
                 radius,
-                Stroke::new(1.0, p.text.gamma_multiply(0.5)),
+                Stroke::new(1.0_f32, p.text.gamma_multiply(0.5)),
                 StrokeKind::Outside,
             );
         }
@@ -291,7 +296,7 @@ pub fn check(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
                 b,
                 CornerRadius::same(4),
                 fill,
-                Stroke::new(1.0, p.text_2.gamma_multiply(alpha)),
+                Stroke::new(1.0_f32, p.text_2.gamma_multiply(alpha)),
                 StrokeKind::Inside,
             );
         }
@@ -331,7 +336,7 @@ pub fn status(ui: &mut Ui, dot: Dot, text: &str, size: f32) -> Response {
         let painter = ui.painter();
         match dot {
             Dot::Off => {
-                painter.circle_stroke(c, 3.0, Stroke::new(2.0, color));
+                painter.circle_stroke(c, 3.0, Stroke::new(2.0_f32, color));
             }
             Dot::Live => {
                 painter.circle_filled(c, 6.0, p.accent.gamma_multiply(0.3));
@@ -361,7 +366,7 @@ pub fn card_with<R>(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui) -> R)
     let p = pal(ui);
     egui::Frame::new()
         .fill(p.layer)
-        .stroke(Stroke::new(1.0, p.stroke))
+        .stroke(Stroke::new(1.0_f32, p.stroke))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(margin)
         .show(ui, |ui| {
@@ -390,7 +395,7 @@ pub fn setting_row(
     let p = pal(ui);
     egui::Frame::new()
         .fill(p.layer)
-        .stroke(Stroke::new(1.0, p.stroke))
+        .stroke(Stroke::new(1.0_f32, p.stroke))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(14, 10))
         .show(ui, |ui| {
@@ -506,7 +511,7 @@ pub fn infobar_with(
     };
     egui::Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(1.0, p.stroke))
+        .stroke(Stroke::new(1.0_f32, p.stroke))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -617,7 +622,7 @@ pub fn table_row(
     let y = top + height;
     let x = ui.min_rect().left();
     ui.painter()
-        .hline(x..=x + full, y, Stroke::new(1.0, p.stroke));
+        .hline(x..=x + full, y, Stroke::new(1.0_f32, p.stroke));
 }
 
 /// A table header row: caption text in `text_2`, semibold, with a stronger rule.
@@ -638,7 +643,7 @@ pub fn table_header(ui: &mut Ui, cols: &[Col], titles: &[&str]) {
     );
     let x = ui.min_rect().left();
     ui.painter()
-        .hline(x..=x + full, top + 30.0, Stroke::new(1.0, p.stroke_2));
+        .hline(x..=x + full, top + 30.0, Stroke::new(1.0_f32, p.stroke_2));
 }
 
 /// A segmented control; returns whether the choice changed.
@@ -646,7 +651,7 @@ pub fn segmented(ui: &mut Ui, selected: &mut usize, options: &[&str]) -> bool {
     let p = pal(ui);
     let mut changed = false;
     let frame = egui::Frame::new()
-        .stroke(Stroke::new(1.0, p.outline()))
+        .stroke(Stroke::new(1.0_f32, p.outline()))
         .corner_radius(CornerRadius::same(4))
         .fill(p.layer);
     frame.show(ui, |ui| {
@@ -674,7 +679,11 @@ pub fn segmented(ui: &mut Ui, selected: &mut usize, options: &[&str]) -> bool {
                     painter.rect_filled(rect, CornerRadius::same(3), p.text.gamma_multiply(0.05));
                 }
                 if i > 0 {
-                    painter.vline(rect.left(), rect.y_range(), Stroke::new(1.0, p.outline()));
+                    painter.vline(
+                        rect.left(),
+                        rect.y_range(),
+                        Stroke::new(1.0_f32, p.outline()),
+                    );
                 }
                 let color = if on { p.on_accent_container } else { p.text_2 };
                 painter.galley(rect.center() - galley.size() / 2.0, galley, color);
@@ -717,7 +726,7 @@ pub fn value_box(ui: &mut Ui, text: RichText) {
     let p = pal(ui);
     egui::Frame::new()
         .fill(p.layer_2)
-        .stroke(Stroke::new(1.0, p.stroke_2))
+        .stroke(Stroke::new(1.0_f32, p.stroke_2))
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {

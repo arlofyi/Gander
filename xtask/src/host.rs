@@ -56,7 +56,7 @@ fn build_args(release: bool) -> Vec<&'static str> {
     v
 }
 
-fn target_dir() -> PathBuf {
+pub(crate) fn target_dir() -> PathBuf {
     let root = workspace_root();
     std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)

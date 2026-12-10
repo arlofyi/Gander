@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Gander render worker: parses untrusted bytes out of process under a job object.
+//! Gander render worker: parses untrusted bytes out of process under a job object (Windows) or
+//! in its own resource-limited process group (Linux, ADR-0009 #11).
 //!
 //! Contract (renderer spec, "Worker protocol"; types in `gander_win::render::job`):
 //!
 //! - stdin: one JSON [`RenderJob`], then EOF. It names a file **handle** that the host
-//!   duplicated into this process read-only; the worker never receives a path.
+//!   duplicated into this process read-only (Linux: descriptor 3); the worker never receives a
+//!   path.
 //! - stdout: the encoded image (WebP or JPEG). stderr: one-line diagnostics, never file contents.
 //! - exit code: 0 ok, 1 bad job, 2 unsupported, 3 timeout, 4 decoder error.
 //!
@@ -14,26 +16,66 @@
 
 #[cfg(windows)]
 mod dispatch;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod encode;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod fallback;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod office;
 #[cfg(windows)]
 mod office_com;
 #[cfg(windows)]
 mod pdf;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod preview;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod raw;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]
 mod wic;
 
-#[cfg(windows)]
+// Linux renderers (ADR-0009 #11) behind the Windows module names, so `preview`, `raw` and
+// `office` call `wic::`, `pdf::` and `shell::` on both platforms.
+#[cfg(target_os = "linux")]
+mod gst;
+#[cfg(target_os = "linux")]
+mod imaging;
+#[cfg(target_os = "linux")]
+mod poppler;
+#[cfg(target_os = "linux")]
+mod tools;
+#[cfg(target_os = "linux")]
+use gst as shell;
+#[cfg(target_os = "linux")]
+use imaging as wic;
+#[cfg(target_os = "linux")]
+use poppler as pdf;
+
+/// Office automation does not exist on Linux: Office documents are converted to PDF by
+/// LibreOffice in the host (`gander_win::preview::libreoffice`) and rendered as PDF.
+#[cfg(target_os = "linux")]
+mod office_com {
+    use std::fs::File;
+
+    use image::RgbaImage;
+
+    use crate::{Failure, Rendered};
+
+    pub fn render_page(_file: &File, _ext: &str, _page: u32, _width: u32) -> Rendered<RgbaImage> {
+        Err(Failure::unsupported(
+            "no Office automation on this platform",
+        ))
+    }
+
+    pub fn export_pdf(_file: &File, _ext: &str) -> Rendered<Vec<u8>> {
+        Err(Failure::unsupported(
+            "no Office automation on this platform",
+        ))
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 use gander_win::render::job::RenderJob;
 
 /// Largest image (in pixels) any decoder is allowed to materialise before downscaling. A
@@ -146,22 +188,23 @@ pub fn read_all(file: &std::fs::File) -> Rendered<Vec<u8>> {
     Ok(buf)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn main() {
     std::process::exit(worker::run() as i32);
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
-    // Only the Windows renderers exist in v1.
+    // Only the Windows and Linux renderers exist.
     eprintln!("gander-render: unsupported platform");
     std::process::exit(2);
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod worker {
     use std::fs::File;
     use std::io::{Read, Write};
+    #[cfg(windows)]
     use std::os::windows::io::FromRawHandle;
     use std::sync::Mutex;
     use std::time::Duration;
@@ -172,15 +215,17 @@ mod worker {
         MAX_JOB_BYTES, RenderKind, RenderOp,
     };
     use image::RgbaImage;
+    #[cfg(windows)]
     use windows::Win32::Foundation::HANDLE;
+    #[cfg(windows)]
     use windows::Win32::Storage::FileSystem::{FILE_TYPE_DISK, GetFileType};
+    #[cfg(windows)]
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, CoInitializeEx,
     };
 
     use super::{
-        Failure, RenderJob, Rendered, encode, fallback, fit, office, office_com, pdf, preview, raw,
-        shell, wic,
+        Failure, RenderJob, Rendered, encode, fallback, fit, office, pdf, preview, raw, shell, wic,
     };
 
     /// Minimum size requested from the shell for video posters (spec: 512 px).
@@ -282,8 +327,16 @@ mod worker {
         }
     }
 
+    /// No COM on Linux.
+    #[cfg(not(windows))]
+    #[allow(clippy::unnecessary_wraps)]
+    fn init_com(_sta: bool) -> Rendered<()> {
+        Ok(())
+    }
+
     /// First and only COM initialisation of this thread (the process exits after one job).
     /// Office automation and the shell need a single-threaded apartment.
+    #[cfg(windows)]
     fn init_com(sta: bool) -> Rendered<()> {
         let apartment = if sta {
             COINIT_APARTMENTTHREADED
@@ -323,12 +376,45 @@ mod worker {
             }
             eprintln!("gander-render: watchdog fired");
             // An Office instance is not a child of this process, so the job object does not
-            // contain it: stop it (and remove the scratch copy) before exiting.
-            office_com::emergency_cleanup();
+            // contain it: stop it (and remove the scratch copy) before exiting. (Linux: the
+            // converters are in the worker's process group, which the host kills.)
+            #[cfg(windows)]
+            super::office_com::emergency_cleanup();
             std::process::exit(EXIT_TIMEOUT as i32);
         });
     }
 
+    /// The file the host passed as descriptor `value` (always `WORKER_FD`, 3): a regular file
+    /// open read-only. It is made close-on-exec so converters only see it when they ask for it.
+    #[cfg(not(windows))]
+    fn take_handle(value: u64) -> Result<File, String> {
+        use std::os::fd::FromRawFd;
+        let fd = i32::try_from(value).map_err(|_| "descriptor out of range".to_owned())?;
+        if fd != gander_win::render::worker::WORKER_FD {
+            return Err("unexpected descriptor".into());
+        }
+        // SAFETY: plain fcntl/fstat calls on a descriptor number; results are checked.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            if flags < 0 {
+                return Err("descriptor is not open".into());
+            }
+            if flags & libc::O_ACCMODE != libc::O_RDONLY || flags & libc::O_PATH != 0 {
+                return Err("descriptor is not read-only".into());
+            }
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::fstat(fd, &mut st) != 0 || st.st_mode & libc::S_IFMT != libc::S_IFREG {
+                return Err("descriptor is not a regular file".into());
+            }
+            if libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) != 0 {
+                return Err("cannot mark descriptor close-on-exec".into());
+            }
+            // SAFETY: the host passed this descriptor for this job; nothing else owns it.
+            Ok(File::from_raw_fd(fd))
+        }
+    }
+
+    #[cfg(windows)]
     fn take_handle(value: u64) -> Result<File, String> {
         let raw = usize::try_from(value).map_err(|_| "handle out of range".to_owned())?;
         if raw == 0 {
@@ -364,7 +450,14 @@ mod worker {
             RenderKind::Pdf => pdf::thumb(file, size),
             RenderKind::Office => office::thumb(file, size),
             RenderKind::Video => shell::thumb(file, size.max(VIDEO_POSTER_SIZE)),
+            #[cfg(windows)]
             RenderKind::Audio | RenderKind::Shell => shell::thumb(file, size),
+            #[cfg(not(windows))]
+            RenderKind::Audio => shell::audio_cover(file, size),
+            #[cfg(not(windows))]
+            RenderKind::Shell => Err(Failure::unsupported(
+                "no shell thumbnail providers on this platform",
+            )),
         }?;
         Ok(downscale(img, size))
     }

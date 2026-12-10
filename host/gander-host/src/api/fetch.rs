@@ -16,7 +16,6 @@
 
 use std::fs::File;
 use std::io;
-use std::os::windows::fs::FileExt as _;
 use std::sync::Arc;
 
 use axum::Extension;
@@ -176,7 +175,7 @@ fn body_from_file(file: File, start: u64, len: u64) -> Body {
         while remaining > 0 {
             let n = usize::try_from(remaining).unwrap_or(CHUNK).min(CHUNK);
             let mut buf = vec![0u8; n];
-            let item = match file.seek_read(&mut buf, offset) {
+            let item = match super::read_at(&file, &mut buf, offset) {
                 Ok(0) => Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
                     "the file shrank while being sent",

@@ -66,6 +66,14 @@ pub enum Call {
     Resume,
     /// `kill_switch`.
     KillSwitch,
+    /// `set_update_checks`.
+    SetUpdateChecks(bool),
+    /// `check_updates_now`.
+    CheckUpdates,
+    /// `install_update`.
+    InstallUpdate,
+    /// `dismiss_update`.
+    DismissUpdate,
 }
 
 #[derive(Debug)]
@@ -81,6 +89,7 @@ struct State {
     fail_apply: Option<String>,
     calls: Vec<Call>,
     notices: Vec<crate::clipboard::Notice>,
+    updates: crate::update::UpdateView,
 }
 
 /// See the module docs.
@@ -132,6 +141,19 @@ pub fn sample_pending(id: &str, name: &str, flow: Flow, identity: bool) -> Pendi
     }
 }
 
+/// A sample root as this platform writes it: the Windows path, or on other systems a Unix path
+/// with the same folders (`D:\\Projects` becomes `/data/d/Projects`), so the sample passes the
+/// config validation (absolute roots) everywhere.
+fn demo_root(windows: &str) -> PathBuf {
+    if cfg!(windows) {
+        return PathBuf::from(windows);
+    }
+    let (drive, rest) = windows.split_once(":\\").unwrap_or(("c", windows));
+    let mut p = PathBuf::from("/data").join(drive.to_lowercase());
+    p.extend(rest.split('\\').filter(|s| !s.is_empty()));
+    p
+}
+
 fn share(
     id: &str,
     name: &str,
@@ -142,10 +164,11 @@ fn share(
     ShareConfig {
         id: ShareId::from(id),
         name: name.into(),
-        root: PathBuf::from(root),
+        root: demo_root(root),
         show_hidden: false,
         show_path: false,
         hidden_patterns: hidden.iter().map(|s| (*s).to_owned()).collect(),
+        index_skip: None,
         stream_default: StreamDecision::Ask,
         grants: grants
             .into_iter()
@@ -230,6 +253,10 @@ impl DemoController {
             fail_apply: None,
             calls: Vec::new(),
             notices: Vec::new(),
+            updates: crate::update::UpdateView {
+                supported: true,
+                ..crate::update::UpdateView::unsupported()
+            },
         };
         Self {
             state: Mutex::new(st),
@@ -416,6 +443,11 @@ impl DemoController {
     /// Replaces the status (tray state tests).
     pub fn set_status(&self, status: HostStatus) {
         self.lock().status = status;
+    }
+
+    /// Replaces what [`HostController::updates`] returns.
+    pub fn set_updates(&self, view: crate::update::UpdateView) {
+        self.lock().updates = view;
     }
 
     /// Queues a notice for the next `take_notices` (clipboard notification tests).
@@ -632,6 +664,38 @@ impl HostController for DemoController {
 
     fn take_notices(&self) -> Vec<crate::clipboard::Notice> {
         std::mem::take(&mut self.lock().notices)
+    }
+
+    fn updates(&self) -> crate::update::UpdateView {
+        self.lock().updates.clone()
+    }
+
+    fn set_update_checks(&self, on: bool) -> ControlResult<()> {
+        let mut s = self.lock();
+        s.calls.push(Call::SetUpdateChecks(on));
+        s.updates.consent = Some(on);
+        Ok(())
+    }
+
+    fn check_updates_now(&self) {
+        self.lock().calls.push(Call::CheckUpdates);
+    }
+
+    fn install_update(&self) {
+        let mut s = self.lock();
+        s.calls.push(Call::InstallUpdate);
+        if s.updates.available.is_some() {
+            s.updates.phase = crate::update::InstallPhase::Downloading {
+                done: 0,
+                total: 9_123_456,
+            };
+        }
+    }
+
+    fn dismiss_update(&self) {
+        let mut s = self.lock();
+        s.calls.push(Call::DismissUpdate);
+        s.updates.dismissed = true;
     }
 
     fn pause_listener(&self, duration: Duration) {

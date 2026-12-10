@@ -48,7 +48,16 @@ interface HostApi {
         ifNoneMatch: String?,
     ): Listing
 
-    suspend fun search(share: String, q: String, path: String, limit: Int?, cursor: String?, scope: String? = null): SearchResponse
+    /** [filters] are the 2026-12-10 parameters; an older host ignores them or answers 400 `bad_request`. */
+    suspend fun search(
+        share: String,
+        q: String,
+        path: String,
+        limit: Int?,
+        cursor: String?,
+        scope: String? = null,
+        filters: SearchParams = SearchParams(),
+    ): SearchResponse
 
     suspend fun recent(limit: Int?, since: String? = null): RecentResponse
 }
@@ -92,8 +101,15 @@ class GanderHostApi(private val api: GanderApi) : HostApi {
         ifNoneMatch: String?,
     ): Listing = api.list(share, path, cursor, limit, sort, order, kinds, ext, ifNoneMatch)
 
-    override suspend fun search(share: String, q: String, path: String, limit: Int?, cursor: String?, scope: String?) =
-        api.search(share, q, path, limit, cursor, scope)
+    override suspend fun search(
+        share: String,
+        q: String,
+        path: String,
+        limit: Int?,
+        cursor: String?,
+        scope: String?,
+        filters: SearchParams,
+    ) = api.search(share, q, path, limit, cursor, scope, filters)
 
     override suspend fun recent(limit: Int?, since: String?) = api.recent(limit, since)
 }

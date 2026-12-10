@@ -391,7 +391,9 @@ fn ffmpeg_decodes_the_encoded_stream_to_the_tone_that_went_in() {
     );
     let mono: Vec<f32> = raw
         .stdout
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect();
     let d = tone::detect(tone::loudest(&mono, 12_000), 48_000.0, 100.0, 4000.0).unwrap();

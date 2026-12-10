@@ -12,6 +12,10 @@
 //! `%LOCALAPPDATA%/Gander/cache`) with the token authenticator, and runs until Quit in the tray
 //! menu (or Ctrl+C without the UI).
 //!
+//! On Linux (ADR-0009) the same files live in `$XDG_CONFIG_HOME/gander` (configuration),
+//! `$XDG_DATA_HOME/gander` (host key, logs, the portal restore token) and `$XDG_CACHE_HOME/gander`
+//! (thumbnail and preview caches; `<data>/cache` when `--data-dir` is given).
+//!
 //! Options:
 //!
 //! - `--config-dir <dir>` / `--data-dir <dir>`: override `%APPDATA%\Gander` /
@@ -50,6 +54,15 @@
 //!
 //! - `--autostart on|off|status`: turns the sign-in Task Scheduler task on or off, or reports it,
 //!   as the current user (no elevation), then exits. The MSI runs it at install and uninstall.
+//!
+//! - `--version`: prints `gander-host <version>` and exits (the self-update checks a staged
+//!   binary with it).
+//! - `--post-update-check --dir <lib> --version <v> [--pid <n>] -- <host args>`: Linux, internal.
+//!   The update watchdog the old host starts from `gander-host.old` before it exits: starts the
+//!   new host and rolls the install back if it does not come up (`gander_host::update::linux`).
+//!
+//! Environment (test-hooks builds only): `GANDER_TEST_UPDATE_BASE=http://127.0.0.1:<port>` makes
+//! the update checker ask that server instead of GitHub.
 //!
 //! Ready lines on stdout, in this order: `listening on 127.0.0.1:<port>` (one per socket),
 //! `host id <id>`, and in test mode `TEST HOOK ENABLED: ...`.
@@ -95,24 +108,69 @@ use gander_host::server::{ListenerPause, PausablePlan};
 /// Tokio worker threads of the host runtime.
 const RUNTIME_WORKERS: usize = 2;
 
+#[cfg(not(target_os = "linux"))]
 fn dir_from_env(var: &str) -> anyhow::Result<PathBuf> {
     let base = std::env::var_os(var).with_context(|| format!("{var} is not set"))?;
     Ok(PathBuf::from(base).join("Gander"))
 }
 
-#[cfg(windows)]
-fn store() -> SharedStore {
-    Arc::new(gander_win::config_store::WindowsConfigStore)
+/// Where `config.toml`, `devices.toml` and `apps.toml` live: `%APPDATA%\Gander`, or on Linux
+/// `$XDG_CONFIG_HOME/gander` (ADR-0009 #2).
+fn default_config_dir() -> anyhow::Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(gander_win::config_store::config_dir()?)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        dir_from_env("APPDATA")
+    }
 }
 
-#[cfg(not(windows))]
+/// The host key, logs and (on Windows) caches: `%LOCALAPPDATA%\Gander`, or on Linux
+/// `$XDG_DATA_HOME/gander`.
+fn default_data_dir() -> anyhow::Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(gander_win::config_store::data_dir()?)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        dir_from_env("LOCALAPPDATA")
+    }
+}
+
+/// The thumbnail and preview caches: `<data>\cache` on Windows; on Linux `$XDG_CACHE_HOME/gander`,
+/// or `<data>/cache` when the data directory was given (`--data-dir`, harnesses and tests).
+#[cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(dead_code, clippy::unnecessary_wraps)
+)]
+fn cache_root(data_dir: &std::path::Path, data_dir_given: bool) -> anyhow::Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    if !data_dir_given {
+        // Thumbnails and previews show file contents: the folder is the owner's alone (0700).
+        let dir = gander_win::config_store::cache_dir()?;
+        gander_win::config_store::create_owner_only_dir(&dir)?;
+        return Ok(dir);
+    }
+    let _ = data_dir_given;
+    Ok(data_dir.join("cache"))
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn store() -> SharedStore {
+    Arc::new(gander_win::config_store::PlatformConfigStore)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn store() -> SharedStore {
     // Non-Windows hosts are not built yet; refuse rather than write files without an ACL.
     unimplemented!("owner-only config store for this platform")
 }
 
 /// `apps.toml`; a broken file streams nothing rather than stopping the host.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn load_catalogue(
     store: &dyn gander_core::config::SecureFileStore,
     dir: &std::path::Path,
@@ -124,11 +182,11 @@ fn load_catalogue(
 }
 
 /// The test-only catalogue entry (`--test-stream-app`).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const TEST_STREAM_APP: &str = "e2e-testwin";
 
 /// The `--test-stream-app` catalogue entry: approved for `.gtw`, closes what it launched.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn test_stream_entry(exe: &std::path::Path) -> gander_core::config::AppEntry {
     use gander_core::config::{AppEntry, CloseOnEnd, LaunchSpec, WindowMatch};
     AppEntry {
@@ -148,8 +206,35 @@ fn test_stream_entry(exe: &std::path::Path) -> gander_core::config::AppEntry {
     }
 }
 
+/// Linux test host: `<data>/test-app/e2e-testwin.desktop` starting `exe` with the file, written
+/// owner-only; returns its canonical path (the handler path the policy and the platform compare).
+#[cfg(target_os = "linux")]
+fn test_stream_desktop(
+    exe: &std::path::Path,
+    data_dir: &std::path::Path,
+) -> anyhow::Result<PathBuf> {
+    use gander_core::config::SecureFileStore as _;
+    let exe = exe
+        .to_str()
+        .context("--test-stream-app: the path is not UTF-8")?;
+    if exe.contains(['"', '\\', '`', '$', '\n', '%']) {
+        bail!("--test-stream-app: unsupported characters in the path");
+    }
+    let path = data_dir
+        .join("test-app")
+        .join(format!("{TEST_STREAM_APP}.desktop"));
+    let text = format!(
+        "[Desktop Entry]\nType=Application\nName=Gander test window\nExec=\"{exe}\" %f\n\
+         NoDisplay=true\n"
+    );
+    gander_win::config_store::PlatformConfigStore
+        .write_owner_only(&path, text.as_bytes())
+        .with_context(|| format!("write {}", path.display()))?;
+    Ok(std::fs::canonicalize(&path)?)
+}
+
 /// `exe` canonicalised, without the `\\?\` prefix (the form the policy compares).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn plain_canonical(exe: &std::path::Path) -> anyhow::Result<PathBuf> {
     let p = std::fs::canonicalize(exe)
         .with_context(|| format!("--test-stream-app {}", exe.display()))?;
@@ -160,7 +245,7 @@ fn plain_canonical(exe: &std::path::Path) -> anyhow::Result<PathBuf> {
 }
 
 /// What the Browse/Fetch/preview API is built from.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 struct ApiParts {
     config: HostConfig,
     catalogue: gander_core::config::AppCatalogue,
@@ -168,6 +253,8 @@ struct ApiParts {
     events: Events,
     shares: Arc<ConfigShares>,
     details: gander_core::protocol::host::HostDetails,
+    /// `<data_dir>/index`: the search index files (S1).
+    index_dir: PathBuf,
 }
 
 /// The Browse/Fetch/preview API state with the render services (each optional: a host whose
@@ -175,11 +262,11 @@ struct ApiParts {
 /// caches that opened (the tray's Settings shows their size and can purge them). The cap of each
 /// cache is half of `[cache] cap_mib` (default 2048 MiB in total, 1 GiB each); a change applies
 /// at the next start.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn build_api(
     parts: ApiParts,
     pairing: &Arc<PairingService>,
-    data_dir: &std::path::Path,
+    cache_root: PathBuf,
 ) -> (
     Arc<gander_host::api::ApiState>,
     Vec<Arc<gander_win::thumbs::cache::ThumbCache>>,
@@ -191,9 +278,28 @@ fn build_api(
     use gander_win::thumbs::cache::ThumbCache;
     use gander_win::thumbs::service::ThumbService;
 
-    let cache_root = data_dir.join("cache");
     let cache_cap = parts.config.cache.per_cache_bytes();
     let mut caches = Vec::new();
+    // The search index (S1): one background crawler per share; a change seen by the directory
+    // watcher re-reads that folder in the index too.
+    let index = match gander_host::index::IndexService::start(
+        parts.index_dir,
+        gander_host::index::IndexConfig::default(),
+        &parts.config,
+    ) {
+        Ok(index) => {
+            let hook = Arc::clone(&index);
+            parts
+                .events
+                .set_change_hook(Arc::new(move |share, dir| hook.dir_changed(share, dir)));
+            Some(index)
+        }
+        Err(e) => {
+            eprintln!("WARNING: search index unavailable: {e}");
+            tracing::warn!(error = %e, "search index unavailable; searches walk the share");
+            None
+        }
+    };
     let mut api = gander_host::api::ApiState::new(
         parts.config,
         Arc::clone(pairing.registry()),
@@ -202,6 +308,13 @@ fn build_api(
     )
     .with_catalogue(parts.catalogue)
     .with_events(parts.events, parts.shares);
+    if let Some(index) = index {
+        api = api.with_name_index(index);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        api = api.with_localsearch(gander_host::index::localsearch::LocalSearch::system());
+    }
     // The path is always formed; whether the worker is there is a separate question. Without
     // this check a host started by a bare `cargo run -p gander-host` (which does not build
     // gander-render) advertised previews and failed every one of them.
@@ -269,7 +382,7 @@ struct TestOverrides {
 
 /// The kill switch as the tray's "Stop everything" runs it (`ui::live`): every stream session
 /// ends, the pairing window closes, every connection drops, and the audit log says so.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn kill_switch(
     streams: Option<gander_host::lifecycle::StreamSessions>,
     pairing: Arc<PairingService>,
@@ -280,6 +393,9 @@ fn kill_switch(
         if let Some(s) = &streams {
             s.kill_all();
         }
+        // Every portal session goes too, so GNOME's sharing indicator ends at once.
+        #[cfg(target_os = "linux")]
+        gander_win::portal::registry::close_all();
         pairing.close_window();
         server.disconnect_all();
         audit.record(gander_host::audit::AuditEvent::new(
@@ -292,7 +408,7 @@ fn kill_switch(
 /// `ReadDirectoryChangesW` watches on the configured shares. Also returns the share view the
 /// API replaces when the configuration changes. The test host's state probe takes overrides
 /// (a simulated lock, a forced attended state; idle by default).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn build_events(
     registry: Arc<DeviceRegistry>,
     config: &HostConfig,
@@ -329,7 +445,7 @@ fn build_events(
 /// the Windows launch/input platform, keep-awake and catalogue approvals, installed on the API
 /// and the events channel. `None` (Stream stays `stream_unavailable`) when the session-lock
 /// watcher cannot start: without it nothing could stop a stream on lock.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn build_streams(
     config: &HostConfig,
@@ -345,14 +461,25 @@ fn build_streams(
     overrides: &mut TestOverrides,
 ) -> Option<gander_host::lifecycle::StreamSessions> {
     use gander_core::policy::{DecisionReason, PolicyDecision, approve_extension, approve_handler};
-    use gander_host::lifecycle::windows::{SystemAwake, WindowsPlatform};
+    #[cfg(target_os = "linux")]
+    use gander_host::lifecycle::linux::{LinuxPlatform as Platform, SystemAwake};
+    #[cfg(windows)]
+    use gander_host::lifecycle::windows::{SystemAwake, WindowsPlatform as Platform};
     use gander_host::lifecycle::{
         LifecycleSignalling, SessionDeps, SessionsConfig, StreamSessions,
     };
-    use gander_host::stream::{EventsSink, OverrideLock, windows_engine};
+    #[cfg(target_os = "linux")]
+    use gander_host::stream::linux_engine as platform_engine;
+    #[cfg(windows)]
+    use gander_host::stream::windows_engine as platform_engine;
+    use gander_host::stream::{EventsSink, OverrideLock};
     use gander_stream::LockSource;
+    #[cfg(target_os = "linux")]
+    use gander_stream::linux::SessionLock;
+    #[cfg(windows)]
+    use gander_stream::win::SessionLock;
 
-    let real_lock = match gander_stream::win::SessionLock::start() {
+    let real_lock = match SessionLock::start() {
         Ok(l) => Arc::new(l),
         Err(e) => {
             eprintln!("Stream mode off: the session-lock watcher did not start ({e})");
@@ -371,7 +498,7 @@ fn build_streams(
         } else {
             (real_lock, real_probe)
         };
-    let engine = windows_engine(config, events, server, Arc::clone(&lock));
+    let engine = platform_engine(config, events, server, Arc::clone(&lock));
     let names_registry = api.registry();
     let approve_api = Arc::clone(api);
     let approve: gander_host::lifecycle::ApproveAlways =
@@ -421,7 +548,7 @@ fn build_streams(
         },
         SessionDeps {
             engine,
-            platform: Arc::new(WindowsPlatform {
+            platform: Arc::new(Platform {
                 data_dir,
                 lock_probe,
                 only_exe: test_app,
@@ -439,11 +566,16 @@ fn build_streams(
     events.set_stream_signalling(Arc::new(LifecycleSignalling(sessions.clone())));
     sessions.watch_revocations(&api.registry());
     api.set_streams(Some(sessions.clone()));
+    // The search index crawls only while no Stream session runs.
+    if let Some(index) = api.name_index() {
+        let s = sessions.clone();
+        index.set_busy(Arc::new(move || s.active().is_some()));
+    }
     events.host_monitor().set_stream_engine(true);
     Some(sessions)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn build_events(
     _registry: Arc<DeviceRegistry>,
     _config: &HostConfig,
@@ -576,7 +708,7 @@ fn parse_args() -> anyhow::Result<Args> {
 }
 
 /// Test hook: grants `grants` to `device` in `config` (in memory). Unknown shares are ignored.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn with_test_grants(
     mut config: HostConfig,
     device: &gander_core::protocol::DeviceId,
@@ -595,7 +727,7 @@ fn with_test_grants(
 }
 
 /// Test hook: prints approvals and applies `--test-grant` to every approved device.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn spawn_test_grants(
     pairing: &Arc<PairingService>,
     api: &Arc<gander_host::api::ApiState>,
@@ -704,12 +836,23 @@ fn spawn_stdin_commands(pairing: Arc<PairingService>, events: Events, overrides:
     });
 }
 
+/// Where the update checker asks for releases: GitHub, or in a test-hooks build the server named
+/// by `GANDER_TEST_UPDATE_BASE`.
+fn update_source() -> gander_host::update::Source {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(base) = std::env::var("GANDER_TEST_UPDATE_BASE") {
+        match gander_host::update::Source::local(&base) {
+            Ok(s) => return s,
+            Err(e) => eprintln!("GANDER_TEST_UPDATE_BASE ignored: {e}"),
+        }
+    }
+    gander_host::update::Source::github()
+}
+
 /// The data directory the log goes under, read from the raw arguments before they are parsed (so
-/// a bad argument is logged too): `--data-dir <dir>`, else `<LOCALAPPDATA>\Gander`.
-fn early_data_dir(
-    argv: impl IntoIterator<Item = String>,
-    local_app_data: Option<std::ffi::OsString>,
-) -> PathBuf {
+/// a bad argument is logged too): `--data-dir <dir>`, else `default` (the platform data
+/// directory, [`default_data_dir`]), else `<temp>/Gander`.
+fn early_data_dir(argv: impl IntoIterator<Item = String>, default: Option<PathBuf>) -> PathBuf {
     let mut it = argv.into_iter();
     while let Some(a) = it.next() {
         if a == "--data-dir"
@@ -718,10 +861,7 @@ fn early_data_dir(
             return dir.into();
         }
     }
-    local_app_data.map_or_else(
-        || std::env::temp_dir().join("Gander"),
-        |base| PathBuf::from(base).join("Gander"),
-    )
+    default.unwrap_or_else(|| std::env::temp_dir().join("Gander"))
 }
 
 /// `--autostart on|off|status`: no server, no configuration, no window.
@@ -745,9 +885,50 @@ fn run_autostart(command: AutostartCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `--post-update-check ...` (Linux): the update watchdog. Exit code 0 when the new host came
+/// up, 1 when the install was rolled back, 2 on a usage or file error.
+#[cfg(target_os = "linux")]
+fn run_watchdog(rest: &[String]) -> i32 {
+    use gander_host::update::linux::{WatchdogOutcome, WatchdogParams, run_watchdog};
+    let params = match WatchdogParams::parse(rest) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("--post-update-check: {e}");
+            return 2;
+        }
+    };
+    match run_watchdog(&params) {
+        Ok(WatchdogOutcome::Started) => {
+            println!("update to {} started", params.version);
+            0
+        }
+        Ok(WatchdogOutcome::RolledBack) => {
+            eprintln!(
+                "update to {} did not start; the previous version was restored",
+                params.version
+            );
+            1
+        }
+        Err(e) => {
+            eprintln!("update watchdog: {e}");
+            2
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().map(String::as_str) == Some("--version") {
+        println!("gander-host {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    // The update watchdog runs detached with no output and touches only the install folder.
+    #[cfg(target_os = "linux")]
+    if argv.first().map(String::as_str) == Some("--post-update-check") {
+        std::process::exit(run_watchdog(&argv[1..]));
+    }
     let output = gander_host::diagnostics::init(&gander_host::diagnostics::log_dir(
-        &early_data_dir(std::env::args().skip(1), std::env::var_os("LOCALAPPDATA")),
+        &early_data_dir(std::env::args().skip(1), default_data_dir().ok()),
     ));
     if matches!(output, gander_host::diagnostics::Output::LogFile(_)) {
         println!(
@@ -792,11 +973,13 @@ async fn run(args: Args) -> anyhow::Result<()> {
     let open_settings = args.open;
     let config_dir = match args.config_dir {
         Some(d) => d,
-        None => dir_from_env("APPDATA")?,
+        None => default_config_dir()?,
     };
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_variables))]
+    let data_dir_given = args.data_dir.is_some();
     let data_dir = match args.data_dir {
         Some(d) => d,
-        None => dir_from_env("LOCALAPPDATA")?,
+        None => default_data_dir()?,
     };
     // One host per data directory: a second start (the Start menu entry while the tray
     // application runs) asks the first to open its window and ends. Held until the host exits.
@@ -825,11 +1008,11 @@ async fn run(args: Args) -> anyhow::Result<()> {
     };
     let store = store();
     let config = HostConfig::load(&*store, &config_dir)?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let catalogue = load_catalogue(&*store, &config_dir);
     let identity = HostIdentity::load_or_create(&data_dir)?;
     let audit = Arc::new(AuditLog::open(&data_dir.join("logs"))?);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let kill_audit = Arc::clone(&audit);
     let registry = Arc::new(DeviceRegistry::load(
         Arc::clone(&store),
@@ -844,24 +1027,28 @@ async fn run(args: Args) -> anyhow::Result<()> {
         host_details(identity.host_id().clone(), Vec::new(), None),
         config.listener.port,
     );
-    #[cfg_attr(not(windows), allow(unused_mut))]
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(unused_mut))]
     let (events, shares, mut overrides) =
         build_events(Arc::clone(pairing.registry()), &config, args.test_approve)?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let stream_audit = Arc::clone(&audit);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let mut catalogue = catalogue;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let test_app = match &args.test_stream_app {
         Some(exe) => {
             let exe = plain_canonical(exe)?;
+            // Linux catalogue entries name a `.desktop` file (ADR-0009 #10): the test host writes
+            // one for the test executable in its own data directory and allows only that.
+            #[cfg(target_os = "linux")]
+            let exe = test_stream_desktop(&exe, &data_dir)?;
             catalogue.apps.retain(|a| a.id.as_str() != TEST_STREAM_APP);
             catalogue.apps.push(test_stream_entry(&exe));
             Some(exe)
         }
         None => None,
     };
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     #[cfg_attr(not(feature = "ui"), allow(unused_variables))]
     let (api, caches) = build_api(
         ApiParts {
@@ -871,13 +1058,14 @@ async fn run(args: Args) -> anyhow::Result<()> {
             events: events.clone(),
             shares,
             details: host_details(identity.host_id().clone(), Vec::new(), None),
+            index_dir: data_dir.join("index"),
         },
         &pairing,
-        &data_dir,
+        cache_root(&data_dir, data_dir_given)?,
     );
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let routes = gander_host::api::host_routes(identity.host_id().clone(), &pairing, &api);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let routes = {
         drop(shares);
         gander_host::server::hello::router(identity.host_id().clone(), pairing.pairing_open_flag())
@@ -903,7 +1091,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     if args.test_approve {
         options.watch_address_changes = false;
     } else {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             options.tailscale = Some(Arc::new(gander_win::net::tailscale::system_tailscale()));
         }
@@ -915,7 +1103,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
         .map(|p| p.network().to_vec())
         .unwrap_or_default();
     let port = bound.first().map_or(config.listener.port, |a| a.port());
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         api.set_host_details(host_details(
             identity.host_id().clone(),
@@ -935,7 +1123,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     {
         let handle = server.handle();
         let pairing = Arc::clone(&pairing);
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let api = Arc::clone(&api);
         let host_id = identity.host_id().clone();
         let mut last = addresses;
@@ -952,7 +1140,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
                     continue;
                 }
                 let port = handle.bound_addrs().first().map_or(port, |a| a.port());
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "linux"))]
                 api.set_host_details(host_details(host_id.clone(), now.clone(), None));
                 pairing.set_host_details(host_details(host_id.clone(), now.clone(), None), port);
                 tracing::info!(count = now.len(), "private-network addresses changed");
@@ -963,7 +1151,7 @@ async fn run(args: Args) -> anyhow::Result<()> {
     // The owner's clipboard setting and the notices for the tray, shared by the stream sessions
     // and the settings window.
     let clipboard = gander_host::clipboard::HostClipboard::new(config.stream.clipboard);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let streams = build_streams(
         &config,
         &events,
@@ -986,9 +1174,9 @@ async fn run(args: Args) -> anyhow::Result<()> {
         server
             .host_allow_list()
             .set_loopback_aliases([ANDROID_EMULATOR_HOST]);
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         spawn_test_grants(&pairing, &api, args.test_grants.clone());
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             overrides.kill = Some(kill_switch(
                 streams.clone(),
@@ -1004,6 +1192,17 @@ async fn run(args: Args) -> anyhow::Result<()> {
         println!("listening on {addr}");
     }
     println!("host id {}", server.host_id());
+    // A host started from the per-user install: confirm to an update watchdog that it is up, and
+    // remove what the last update left behind (`*.old`, staging folders).
+    #[cfg(target_os = "linux")]
+    if let Ok(exe) = std::env::current_exe()
+        && gander_host::update::linux::after_start(&exe)
+    {
+        println!(
+            "update confirmed: gander-host {}",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
     if args.test_approve {
         println!("TEST HOOK ENABLED: loopback pairing requests are approved without a UI");
     } else {
@@ -1012,15 +1211,39 @@ async fn run(args: Args) -> anyhow::Result<()> {
             println!("connectivity self-check: {report:?}");
         }
     }
+    // The update checker (ADR-0010): off until the owner agrees; never in the test host.
+    let updater = (!args.test_approve).then(|| {
+        #[cfg(any(windows, target_os = "linux"))]
+        let streams_busy = streams.clone();
+        let busy: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            #[cfg(any(windows, target_os = "linux"))]
+            let streaming = streams_busy
+                .as_ref()
+                .and_then(|s| s.view())
+                .is_some_and(|v| v.is_live());
+            #[cfg(not(any(windows, target_os = "linux")))]
+            let streaming = false;
+            streaming || gander_host::server::gate::transfers_in_flight() > 0
+        });
+        gander_host::update::Updater::start(gander_host::update::UpdaterOptions {
+            data_dir: data_dir.clone(),
+            consent: config.updates.check,
+            install: gander_host::update::InstallKind::detect(),
+            source: update_source(),
+            busy,
+            args: std::env::args().skip(1).collect(),
+            first_check_after: gander_host::update::FIRST_CHECK_AFTER,
+        })
+    });
     // The tray and windows own the main thread until the owner picks Quit; the server keeps
     // running on the runtime's worker threads meanwhile. Without them (or if no window system is
     // available) the host waits for Ctrl+C.
     #[cfg(feature = "ui")]
     let headless = if wants_ui {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let caches: Option<Arc<dyn gander_host::ui::live::CacheControl>> =
             Some(Arc::new(gander_host::ui::live::ThumbCaches(caches)));
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let caches = None;
         let parts = gander_host::ui::LiveParts {
             server: server.handle(),
@@ -1030,11 +1253,12 @@ async fn run(args: Args) -> anyhow::Result<()> {
             config: config.clone(),
             clipboard: clipboard.clone(),
             pause,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             api: Arc::clone(&api),
             caches,
             autostart: gander_host::ui::system_autostart(),
             runtime: tokio::runtime::Handle::current(),
+            updater: updater.clone(),
         };
         if open_settings {
             gander_host::ui::request_open_window();
@@ -1054,15 +1278,25 @@ async fn run(args: Args) -> anyhow::Result<()> {
     #[cfg(not(feature = "ui"))]
     let headless = true;
     if headless {
-        tokio::signal::ctrl_c().await?;
+        tokio::select! {
+            r = tokio::signal::ctrl_c() => r?,
+            () = gander_host::update::restart_wanted() => {}
+        }
+    }
+    if let Some(u) = &updater {
+        u.stop();
     }
     // End a running stream first: its window is restored (and closed if Gander started it).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if let Some(s) = &streams {
         s.shutdown().await;
     }
     pairing.close_window();
     server.shutdown().await;
+    #[cfg(any(windows, target_os = "linux"))]
+    if let Some(index) = api.name_index() {
+        index.shutdown();
+    }
     drop(events);
     Ok(())
 }
@@ -1079,11 +1313,13 @@ mod tests {
     fn the_log_goes_under_the_data_dir_argument_or_local_app_data() {
         let with_arg = early_data_dir(argv(&["--no-ui", "--data-dir", "D:/d"]), None);
         assert_eq!(with_arg, PathBuf::from("D:/d"));
-        let without = early_data_dir(argv(&["--no-ui"]), Some("C:/Local".into()));
-        assert_eq!(without, PathBuf::from("C:/Local").join("Gander"));
+        let without = early_data_dir(argv(&["--no-ui"]), Some("C:/Local/Gander".into()));
+        assert_eq!(without, PathBuf::from("C:/Local/Gander"));
         // A trailing --data-dir with no value falls through to the default.
-        let dangling = early_data_dir(argv(&["--data-dir"]), Some("C:/Local".into()));
-        assert_eq!(dangling, PathBuf::from("C:/Local").join("Gander"));
+        let dangling = early_data_dir(argv(&["--data-dir"]), Some("C:/Local/Gander".into()));
+        assert_eq!(dangling, PathBuf::from("C:/Local/Gander"));
+        let nothing = early_data_dir(argv(&["--no-ui"]), None);
+        assert_eq!(nothing, std::env::temp_dir().join("Gander"));
     }
 
     #[test]
@@ -1141,6 +1377,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: Vec::new(),
+            index_skip: None,
             stream_default: gander_core::protocol::files::StreamDecision::Ask,
             grants: vec![gander_core::config::ShareGrant {
                 device: other.clone(),

@@ -22,6 +22,8 @@ import coil3.disk.DiskCache
 import fyi.arlo.gander.core.data.browse.BrowseRepository
 import fyi.arlo.gander.core.data.browse.BrowserPrefsRepository
 import fyi.arlo.gander.core.data.browse.DataStoreBrowserPrefs
+import fyi.arlo.gander.core.data.browse.DataStoreRecentSearches
+import fyi.arlo.gander.core.data.browse.RecentSearchStore
 import fyi.arlo.gander.core.data.browse.DefaultBrowseRepository
 import fyi.arlo.gander.core.data.browse.HostConnector
 import fyi.arlo.gander.core.data.browse.PinnedHostConnector
@@ -81,7 +83,20 @@ import fyi.arlo.gander.core.net.GanderHttpClients
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import fyi.arlo.gander.core.DebugLog
+import fyi.arlo.gander.core.data.update.ApkInstaller
+import fyi.arlo.gander.core.data.update.DataStoreUpdateState
+import fyi.arlo.gander.core.data.update.ManifestVerifier
+import fyi.arlo.gander.core.data.update.SemVer
+import fyi.arlo.gander.core.data.update.UpdateChecker
+import fyi.arlo.gander.core.data.update.UpdateDownloader
+import fyi.arlo.gander.core.data.update.UpdateSources
+import fyi.arlo.gander.core.data.update.UpdateStateStore
+import fyi.arlo.gander.ui.update.UpdateSchedule
+import java.io.File
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -187,6 +202,9 @@ class AppGraph(val appContext: Context) {
     }
 
     val browserPrefs: BrowserPrefsRepository by lazy { DataStoreBrowserPrefs(settingsDataStore) }
+
+    /** The last searches per computer, on this phone only (cleared with the computer's browser prefs). */
+    val recentSearches: RecentSearchStore by lazy { DataStoreRecentSearches(settingsDataStore) }
 
     /** The stream viewer's remembered touch mode per host (WP-54). */
     val streamPrefs: StreamPrefsRepository by lazy { DataStoreStreamPrefs(settingsDataStore) }
@@ -294,10 +312,41 @@ class AppGraph(val appContext: Context) {
         )
     }
 
+    // Self-update (spec 2026-12-10, Part 1): GitHub releases over a plain client, never a host's.
+
+    val updateState: UpdateStateStore by lazy { DataStoreUpdateState(settingsDataStore) }
+
+    private val updateClient by lazy { UpdateSources.client(BuildConfig.VERSION_NAME) }
+
+    val updateChecker: UpdateChecker by lazy {
+        UpdateChecker(
+            client = updateClient,
+            verifier = ManifestVerifier.fromBase64List(BuildConfig.UPDATE_KEYS),
+            running = requireNotNull(SemVer.parse(BuildConfig.VERSION_NAME)),
+            store = updateState,
+        )
+    }
+
+    val updateDownloader: UpdateDownloader by lazy {
+        UpdateDownloader(updateClient, File(appContext.cacheDir, "updates"))
+    }
+
+    val apkInstaller: ApkInstaller by lazy { ApkInstaller(appContext) }
+
     /** Starts the work that must run whenever the app is up (called from `MainActivity`). */
     fun startBackgroundWork() {
         cacheEnforcer.start()
+        if (!updateScheduleStarted) {
+            updateScheduleStarted = true
+            appScope.launch {
+                updateState.state.map { it.checksOn }.distinctUntilChanged().collect { on ->
+                    runCatching { UpdateSchedule.apply(appContext, on) }.onFailure { DebugLog.failure("update schedule", it) }
+                }
+            }
+        }
     }
+
+    @Volatile private var updateScheduleStarted = false
 
     private companion object {
         const val VPN_PROBE_MS = 300L

@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Power source (`GetSystemPowerStatus`), read only.
+//! Power source, read only (Windows `GetSystemPowerStatus`; Linux UPower), and [`KeepAwake`].
 
+#[cfg(windows)]
 use std::io;
 
+#[cfg(windows)]
 use std::sync::mpsc;
+#[cfg(windows)]
 use std::thread::JoinHandle;
 
+#[cfg(target_os = "linux")]
+#[path = "linux/power.rs"]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{KeepAwake, power_status};
+
+#[cfg(windows)]
 use windows_sys::Win32::System::Power::{
     ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, GetSystemPowerStatus,
     SYSTEM_POWER_STATUS, SetThreadExecutionState,
@@ -54,6 +64,7 @@ impl PowerStatus {
 }
 
 /// Reads the power status.
+#[cfg(windows)]
 pub fn power_status() -> io::Result<PowerStatus> {
     let mut raw = SYSTEM_POWER_STATUS {
         ACLineStatus: 0,
@@ -79,12 +90,14 @@ pub fn power_status() -> io::Result<PowerStatus> {
 /// thread of its own, cleared with `ES_CONTINUOUS` alone when dropped. The execution state
 /// belongs to the calling thread, so a dedicated thread holds it for exactly the guard's life.
 /// Power settings are never changed.
+#[cfg(windows)]
 #[derive(Debug)]
 pub struct KeepAwake {
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
 
+#[cfg(windows)]
 impl KeepAwake {
     /// Starts holding the system and display awake.
     pub fn start() -> io::Result<Self> {
@@ -119,6 +132,7 @@ impl KeepAwake {
     }
 }
 
+#[cfg(windows)]
 impl Drop for KeepAwake {
     fn drop(&mut self) {
         drop(self.stop.take());
@@ -130,6 +144,7 @@ impl Drop for KeepAwake {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     #[test]
     fn keep_awake_starts_and_clears() {
         let guard = super::KeepAwake::start().expect("keep awake");
@@ -162,6 +177,7 @@ mod tests {
         assert!(!unknown.has_battery);
     }
 
+    #[cfg(windows)]
     #[test]
     fn real_status_is_readable() {
         let s = power_status().expect("GetSystemPowerStatus");

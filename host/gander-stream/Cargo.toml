@@ -55,5 +55,12 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Linux (ADR-0009 #6-#9): the portal session, launch registry and input live in gander-win; capture
+# and encode run in a `gst-launch-1.0` child (no GStreamer library is linked), libc for the child's
+# file descriptors.
+[target.'cfg(target_os = "linux")'.dependencies]
+gander-win.workspace = true
+libc.workspace = true
+
 [lints]
 workspace = true

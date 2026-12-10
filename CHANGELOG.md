@@ -8,6 +8,200 @@
   a separate commercial Console. New spec and backlog plan for editions and organisation features
   (`docs/specs/2026-11-03-editions-and-org-features.md`, WP-90..9F) and Phase 4 individual value
   adds (WP-74..78); roadmap Phase 5, architecture and README licence section updated.
+- Self-update, host side (ADR-0010, U1): `gander_core::update` reads the schema 1 release
+  manifest, verifies its ECDSA P-256 signature against the compiled-in release key
+  (`release/update-key.pub.pem`) before parsing, offers only newer non-pre-release versions,
+  ignores a manifest older than the highest one verified, and checks downloads by size and
+  SHA-256 (shared vectors in `protocol/test-vectors/update.json`). `gander_host::update` checks
+  GitHub after the owner agrees (`[updates] check`, asked once on the Home banner; 2 minutes after
+  start, every 24 h, Check now), talks only to GitHub hosts with `User-Agent:
+  Gander-Updater/<version>` (ureq, rustls with ring, the system trust store), and installs only
+  after Install: Linux per-user install (staging, plain-file-only extraction, `--version` check,
+  renames, a `--post-update-check` watchdog that rolls back a new host that does not start within
+  30 s, `*.old` cleanup), Windows MSI through `msiexec /passive`. Development builds never check
+  or install. A Stream session or file transfer defers the restart. UI: the Home banner (consent,
+  "Update available" with notes, Install / Later, progress), an "Update available" tray item, a
+  desktop notification, and a Settings "Updates" section (switch, Check now, last check).
+  `gander-host --version`. `install-linux` writes `lib/gander/install.json`.
+- Release pipeline: `cargo xtask linux-package` (deterministic tarball, top folder
+  `gander-X.Y.Z/`), `cargo xtask release-manifest` (sizes and SHA-256 of the assets) and
+  `.github/workflows/release.yml` on `v*` tags (Linux tarball, MSI, signed APK with its signer
+  certificate hash, the manifest signed with `openssl`, `SHA256SUMS`, `gh release create`).
+- Workspace version 0.2.0.
+- Search index and search filters (S1, `docs/specs/2026-12-10-self-update-and-search.md` Part 2):
+  the host keeps a per-share name index (`gander_host::index`, redb in `<data_dir>/index/`, built
+  by one lowest-priority thread per share through the path resolver: `show_hidden`, hidden
+  patterns, always-omitted names, no links followed; folders on the per-share `index_skip` list,
+  default `node_modules`, `.git`, `target`, `__pycache__`, `.cache`, `.gradle`, `.venv`, `venv`,
+  `.next`, `dist`, `build`, are names but not descended; 2,000,000 entries at most; paused while a
+  Stream session runs; refreshed every 30 minutes by folder mtime and at once for folders the
+  watcher reports; deleted and rebuilt when stale or corrupt). `/search` answers from it
+  (`via: "index"`, `n1.` cursors) once it is built and `/shares` says `search: "indexed"`; every
+  hit is resolved again through `ShareRoot::resolve` and the listing filter. New optional
+  parameters `kind`, `type` (extension groups, `gander_core::filetypes`, exported as
+  `protocol/test-vectors/filetypes.json`), `modified_after`, `modified_before` and `sort`
+  (`relevance`, `modified`, `name`, `size`) for every search path; unknown values are
+  `bad_request`. Names match folded (NFKD, no diacritics, lower case), every word anywhere
+  (`protocol/test-vectors/search.json`). On Linux `scope=content` asks GNOME LocalSearch when the
+  folder is inside its indexed folders (`via: "localsearch"`, `l1.` cursors); otherwise the
+  answer carries `content_unavailable: true`. The Shares page shows each share's index state,
+  edits the skip list and offers "Let GNOME index this folder for content search". Measurements:
+  `docs/specs/2026-12-10-search-index-findings.md`.
+- Linux host wiring: `gander-host` on Linux is the full host. XDG directories (config, data,
+  cache), the owner-only config store for the configuration and the host key, Browse/Fetch,
+  previews and thumbnails (`gander-render` beside the host), folder zips, events (logind/GNOME
+  lock, idle, UPower, inotify watches), Tailscale identity, exclusive binds, the firewall
+  self-check, and Stream: the portal engine (`stream::linux_engine`), the
+  `lifecycle::linux::LinuxPlatform` (launch through the GNOME share dialog, restore token in the
+  data directory, the portal session closed when a stream ends and by the kill switch), and a
+  hard refusal of programs and scripts (ELF, `#!`, execute bit, refused extensions) before any
+  app is chosen. The host name comes from the kernel when `HOSTNAME` is not exported; the
+  missing-worker message no longer names `.exe`.
+### Host (Linux, Rust)
+
+- Linux path resolver (`gander_win::path`, ADR-0009 #3): per-segment `openat2` with
+  `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_NO_XDEV` from an
+  `O_PATH` root, symlinks, magic links and mount points refused as `reparse_point`, FIFOs, sockets
+  and devices never opened (`forbidden`), the final item reopened `O_RDONLY | O_NOFOLLOW` and
+  checked to be the same inode, step 7 through `/proc/self/fd`; listing through the handle
+  (`getdents64` + `statx`), dot-files hidden, non-UTF-8 names counted as `unlistable`.
+- `paths.json`: five POSIX vectors (case-sensitive duplicates, `/proc/self/fd` and
+  `/proc/self/root` links, a FIFO, NUL in a name) and the `fifos` fixture key; the Linux runner
+  passes 64 of 67 vectors (the three Windows reparse-tag fixtures are skipped with a reason).
+- Linux directory watcher (`gander_win::watch`) on inotify, same `Watcher`/`Batch` API: shared
+  descriptors per directory, queue overflow reported to every watch, `ended` on deletion.
+- Linux config store (`gander_win::config_store`, ADR-0009 #2): `$XDG_CONFIG_HOME/gander` 0700,
+  files 0600 written via temp file + `fsync` + `renameat` through the directory handle,
+  `O_NOFOLLOW`, a symlinked or foreign-owned config directory refused; `PlatformConfigStore` on
+  both OSes; XDG data and cache directories.
+- Linux thumbnail identity (device, inode, size, mtime in ns) and `search::IndexSession`, which
+  reports no index so the host answers searches from its bounded walk.
+- Linux host (ADR-0009): `gander_win::net` on Linux: interfaces from `getifaddrs` (the
+  `tailscale*` TUN device is reported as the Tailscale adapter), address and link changes from a
+  netlink route socket, the Tailscale LocalAPI over `/run/tailscale/tailscaled.sock` with the CLI
+  as fallback, `/proc/self/net/tcp{,6}` for this process's listeners, exclusive binding by
+  turning `SO_REUSEADDR`/`SO_REUSEPORT` off, and a read-only ufw summary for the self-check.
+- Linux host: `gander_win::session` on Linux: lock state from GNOME ScreenSaver and logind
+  `LockedHint`/`Active` (fail closed), lock and unlock signals with a 15 s re-query, idle time
+  from Mutter's IdleMonitor, power from UPower, keep-awake through logind and GNOME session
+  inhibitors; `gander_win::sysinfo::os_version` from os-release and the kernel release. The
+  session state types moved to `session/state.rs` and the Windows code to `session/windows.rs`
+  (no behaviour change).
+- Linux render worker (ADR-0009 #11): `gander-render` builds and runs on Linux. Each job runs in
+  its own process group with `RLIMIT_DATA` 512 MiB (`RLIMIT_AS` 2 GiB backstop), `RLIMIT_CPU`
+  20 s plus a host-side CPU poll, `RLIMIT_NOFILE`, `RLIMIT_FSIZE`, no core files,
+  `PR_SET_NO_NEW_PRIVS`, `PR_SET_PDEATHSIG`, nice 10, a clean environment and only stdio plus the
+  file (read-only, fd 3); the whole group is killed after every job and at the wall-clock
+  timeout.
+- Linux renderers: images through the `image` crate (EXIF orientation, pixel and allocation
+  limits; large photos scaled before the RGBA conversion), RAW embedded previews, PDF thumbnails,
+  pages, tiles and page counts through poppler (`pdfinfo`, `pdftoppm`), video posters and audio
+  cover art through GStreamer (`gst-video-thumbnailer`, `gst-audio-thumbnailer`, first-frame
+  `gst-launch-1.0` fallback), Office embedded thumbnails (EMF unsupported). No shell-thumbnail
+  fallback on Linux ("unsupported").
+- Linux Office previews through LibreOffice headless: private profile, own process group killed
+  and waited for (plus any process carrying the profile URL), no display or session bus in its
+  environment, `RLIMIT_DATA` 2 GiB; found in `/usr/lib/libreoffice/program` or on `PATH`.
+- `preview` (runner, service, LibreOffice), `thumbs::service` and `render::worker` build on Linux;
+  `preview::procs` reads `/proc` there. The worker spawner's shared types moved to
+  `render/worker.rs` with `worker/windows.rs` and `worker/linux.rs` behind them (Windows code
+  unchanged).
+- Linux Stream (ADR-0009 #6): `gander_win::portal`, one xdg-desktop-portal RemoteDesktop session
+  with a ScreenCast window source per Stream session (the owner picks the window in the GNOME
+  dialog; restore token kept owner-only), plus a registry that maps the engine's window handle to
+  that session and the started process.
+- Linux Stream capture: `gander_stream::linux::GstSource` runs a `gst-launch-1.0` child
+  (`pipewiresrc` -> `vah264enc` when it works, else `x264enc` -> RTP over a pipe) and rebuilds
+  access units; pause, keyframes, large bitrate changes and window resizes restart the child
+  (about 150 ms, IDR first).
+- Linux Stream sound: `gander_stream::linux::PipeWireAudio` captures only the PipeWire playback
+  streams of the launched process tree (`pw-dump`, server-recorded pids, no fallback to a device)
+  into the existing Opus path.
+- Linux input, clipboard and lock/power adapters: `gander_win::input` and `gander_win::clipboard`
+  on the portal session (evdev keys, Unicode keysyms, wheel notches; text clipboard, 64 KiB),
+  `gander_stream::linux::{SessionLock, SystemPower, engine_deps}`.
+- Linux launch and associations (ADR-0009 #10): `gander_win::assoc` resolves handlers from
+  `mimeapps.list`, `mimeinfo.cache` and `.desktop` files without running anything and refuses
+  ELF, `#!` and executable files, `.desktop`/AppImage/`.deb`/`.rpm`/`.run`/`.sh`/Flatpak/Snap
+  bundles, shells, interpreters, terminals, installers and (for now) browsers; `gander_win::launch`
+  expands `Exec` without a shell and starts the app in its own session.
+- `cargo run -p gander-stream --example portal_probe [-- --share [--input]]`: the owner's
+  attended check of the portal, the encoder and the capture.
+- Linux host UI (ADR-0009 #13): single instance per data directory (`flock` on
+  `$XDG_RUNTIME_DIR/gander/<key>.lock`, `--open` over a same-user unix socket), the tray as an
+  AppIndicator on its own GTK thread (libappindicator; the tray-only loop wakes on a condition
+  variable), desktop notifications through `org.freedesktop.Notifications` (the "is viewing"
+  notice with critical urgency), the folder dialog through the xdg-desktop-portal FileChooser
+  (rfd), the windows on XWayland by default (native Wayland measured not to work with the
+  session design; `GANDER_UI_BACKEND` overrides) with the `fyi.arlo.Gander` app id, and output
+  that would be discarded sent to `host.log`.
+- Linux autostart (ADR-0009 #14): `gander-host --autostart on|off|status` and the Settings switch
+  write `$XDG_CONFIG_HOME/autostart/gander.desktop` (Exec quoted by the Desktop Entry rules,
+  pointing at the installed launcher).
+- Host key on Unix: created in a 0700 folder, never read or written through a symbolic link, a
+  loosened file narrowed back to 0600.
+- `cargo xtask install-linux [--prefix <dir>] [--no-build] [--no-autostart]` and
+  `uninstall-linux`: per-user install of the release host and worker into `~/.local/lib/gander`,
+  the `gander` launcher, the `fyi.arlo.Gander.desktop` menu entry and hicolor icons (rendered from
+  `brand/`), and the autostart entry through the host itself; idempotent, no root.
+- `cargo xtask preflight` on Linux: Windows-only checks skipped with a reason, the Android
+  toolchain optional, new checks for CMake, the GStreamer elements, `pdftoppm`, `soffice` and the
+  portal interfaces; free disk measured with `df`. `test-all` gains a `linux-packaging` step
+  (`desktop-file-validate` on the menu entry, icon rendering).
+- CI: `host-linux` workflow (ubuntu-latest): fmt, clippy, build, test, vectors-check, preflight
+  (report only) and an install/uninstall round trip into a temporary prefix.
+- UI code made warning-free on Rust 1.100 (`f32` literal fallback, `as_chunks`), and the sample
+  shares and Task Scheduler tests made platform-correct so the UI tests pass on Linux.
+
+### Client (Android): self-update (U2)
+
+- Version 0.2.0 from one place (`gander.version` in `client/android/gradle.properties`),
+  `versionCode = major*10000 + minor*100 + patch` (200). The release build is signed when
+  `GANDER_KEYSTORE`, `GANDER_KEYSTORE_PASSWORD`, `GANDER_KEY_ALIAS` and `GANDER_KEY_PASSWORD` are
+  set, and stays unsigned without them.
+- Update check against the latest GitHub release (`UpdateChecker`): fetches
+  `gander-manifest.json` and its `.sig` from `api.github.com`, `github.com` and
+  `*.githubusercontent.com` only (every redirect hop checked), over a plain OkHttp client that
+  sends `User-Agent: Gander-Updater/<version>` and nothing else. The ECDSA P-256 signature is
+  verified with the key compiled in from `release/update-key.pub.pem` before the JSON is parsed;
+  schema 1, unknown fields ignored, only newer non-pre-release versions, and the highest verified
+  version stored so an older signed manifest is refused.
+- Off until the user agrees: a one-time card on the shares screen and Settings > About & updates
+  (version, switch, Check now, the update with its notes, Install, Later). When on, WorkManager
+  checks once a day on a connected network and posts one notification per version in the new
+  `updates` channel; background failures stay silent.
+- Install: the APK is downloaded to `cacheDir/updates/`, checked for size and SHA-256, its
+  signing certificate must equal both the manifest's `signer_sha256` and the running app's own,
+  then Gander asks to be allowed to install apps if needed and hands the APK to a
+  `PackageInstaller` session (`REQUEST_INSTALL_PACKAGES`). Debug builds show updates but never
+  install them.
+- Unit tests with signed test vectors (a throw-away test key) for signature checks, manifest
+  parsing, version order, rollback refusal, the host allowlist, the download check and the
+  signer rule.
+### Client (Android): search and offline (S2, spec 2026-12-10 Part 3)
+
+- Offline is visible: a folder shown from its saved copy carries "Offline: showing the copy from
+  <relative time>" with Retry and Connection help; a folder never opened before says there is no
+  saved copy and that the computer can't be reached, with Retry and Connection help (the
+  computer's details screen). The shares screen's saved-copy banner gains Retry.
+- Search everywhere: a search button on the shares screen searches every listable share of every
+  paired computer in parallel, results grouped by share (this computer first) and shown as each
+  answers; a share that fails shows its own error without hiding the rest. Inside a folder,
+  search stays scoped and offers a "Search all shares" chip that carries the text over.
+- Filter chips (Type with the ten extension groups, Modified, Files only / Folders only, Sort)
+  sent as `type`, `modified_after`, `kind` and `sort`. A host that answers them with 400 is
+  asked again without them and remembered for the session; every page is also filtered on the
+  phone, because hosts before 0.2 ignore unknown parameters. Empty filtered pages follow the
+  cursor (up to five pages).
+- Recent searches: the last 10 per computer, on the phone only, shown while the field is empty,
+  each removable, plus Clear; kept on the Search key and when a result is opened; forgotten
+  with the computer.
+- Faster folders: the next page is asked for at 70 % of the list instead of ten rows from the
+  end; the saved listing still shows at once and is revalidated in place with its ETag.
+- Protocol: `SearchVia` accepts `windows_search` and `localsearch` beside `index` and `walk`
+  (unknown values stay lenient), `SearchResponse.content_unavailable`; the search parameters
+  are on `GanderApi.search`. `FileTypeVectorsTest` compares the Kotlin type groups with
+  `protocol/test-vectors/filetypes.json` once the host publishes it (skipped until then).
 
 ## 0.1.1 - 2026-11-03
 

@@ -23,7 +23,7 @@
 //! # Wiring (application)
 //!
 //! ```no_run
-//! # #[cfg(windows)]
+//! # #[cfg(any(windows, target_os = "linux"))]
 //! # async fn demo(registry: std::sync::Arc<gander_host::pairing::DeviceRegistry>,
 //! #               config: gander_core::config::HostConfig) -> anyhow::Result<()> {
 //! use std::sync::Arc;
@@ -57,7 +57,7 @@
 
 pub mod hoststate;
 mod socket;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod system;
 pub mod watch;
 
@@ -238,6 +238,8 @@ pub(crate) struct Inner {
     pub(crate) watches: Arc<WatchRegistry>,
     pub(crate) config: EventsConfig,
     pub(crate) streams: RwLock<Arc<dyn StreamSignalling>>,
+    /// Also told about every coalesced directory change (the search index, S1).
+    change_hook: Arc<RwLock<Option<ChangeSink>>>,
     sockets: Mutex<HashMap<DeviceId, Vec<Slot>>>,
     next_slot: AtomicU64,
     open: AtomicUsize,
@@ -338,9 +340,14 @@ impl Events {
             config,
         } = options;
         let (hub, _) = broadcast::channel(config.hub_capacity.max(1));
+        let change_hook: Arc<RwLock<Option<ChangeSink>>> = Arc::new(RwLock::new(None));
         let sink: ChangeSink = {
             let hub = hub.clone();
+            let hook = Arc::clone(&change_hook);
             Arc::new(move |share, dir| {
+                if let Some(h) = hook.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    h(share, dir);
+                }
                 // No receivers (nobody connected) is fine.
                 let _ = hub.send(HubEvent::ShareChanged {
                     share: share.clone(),
@@ -358,6 +365,7 @@ impl Events {
                 watches,
                 config,
                 streams: RwLock::new(Arc::new(StreamUnavailable)),
+                change_hook,
                 sockets: Mutex::new(HashMap::new()),
                 next_slot: AtomicU64::new(1),
                 open: AtomicUsize::new(0),
@@ -383,6 +391,16 @@ impl Events {
     /// Shorthand for `watch_registry().touch_armed(share, dir)`: arm the watch, then list.
     pub async fn touch_armed(&self, share: &ShareId, dir: &str) {
         self.inner.watches.touch_armed(share, dir).await;
+    }
+
+    /// Also calls `hook` for every coalesced directory change (`(share, directory)`), from the
+    /// watcher's task: it must be cheap and must not block. Replaces an earlier hook.
+    pub fn set_change_hook(&self, hook: ChangeSink) {
+        *self
+            .inner
+            .change_hook
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = Some(hook);
     }
 
     /// Tells every open socket that shares or permissions changed (`shares.updated`); clients

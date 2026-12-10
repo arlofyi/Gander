@@ -11,7 +11,7 @@ use gander_core::pairing::qr::QrPayload;
 use time::{OffsetDateTime, UtcOffset};
 
 use super::controller::{
-    DeviceRow, HostController, HostStatus, NetworkView, PairingView, SettingsView,
+    DeviceRow, HostController, HostStatus, NetworkView, PairingView, SettingsView, ShareSearchView,
 };
 use crate::audit::AuditEvent;
 
@@ -66,6 +66,8 @@ pub struct UiData {
     pub qr: Option<QrPayload>,
     /// Saved shares.
     pub shares: Vec<ShareConfig>,
+    /// Search index state per share (S1).
+    pub search: std::collections::HashMap<gander_core::protocol::ShareId, ShareSearchView>,
     /// Device records.
     pub devices: Vec<DeviceRow>,
     /// Audit tail, oldest first.
@@ -74,6 +76,8 @@ pub struct UiData {
     pub network: NetworkView,
     /// Settings window data.
     pub settings: SettingsView,
+    /// The update checker (Home banner, tray item, Settings "Updates").
+    pub updates: crate::update::UpdateView,
     /// When this poll ran.
     pub fetched_at: Instant,
     /// Wall clock for "5 min ago".
@@ -105,10 +109,12 @@ impl UiData {
             pairing,
             qr,
             shares: ctrl.shares(),
+            search: ctrl.search_status(),
             devices: ctrl.devices(),
             activity: ctrl.activity(ACTIVITY_ROWS),
             network: ctrl.network(),
             settings: ctrl.settings(),
+            updates: ctrl.updates(),
             fetched_at: Instant::now(),
             now: OffsetDateTime::now_utc(),
             offset: super::format::local_offset(),
@@ -120,6 +126,7 @@ impl UiData {
     pub fn refresh_light(&mut self, ctrl: &dyn HostController) {
         self.status = ctrl.status();
         self.pairing = ctrl.pairing();
+        self.updates = ctrl.updates();
         self.fetched_at = Instant::now();
         self.now = OffsetDateTime::now_utc();
     }

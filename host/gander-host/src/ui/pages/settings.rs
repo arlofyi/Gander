@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The Settings page (mockup 45, `hSettings`): Fluent setting rows for autostart and the theme,
-//! the listener port, the stream clipboard setting, and the thumbnail and preview cache.
+//! updates (ADR-0010, [`super::updates`]), the listener port, the stream clipboard setting, and the thumbnail and preview cache.
 //!
 //! The port and the cache cap are read when Gander starts, so changing them saves the value and
 //! says "after restart". The autostart switch goes through the [`crate::ui::autostart`] trait. The
@@ -67,6 +67,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             general(ui, st, cx);
+            super::updates::section(ui, cx);
             listener(ui, st, cx);
             streaming(ui, st, cx);
             storage(ui, st, cx);

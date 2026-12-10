@@ -713,7 +713,9 @@ async fn read_audio(track: Arc<dyn TrackRemote>, stats: Arc<ViewerStats>) {
                 if a.pcm.len() + n <= AudioRx::MAX_PCM {
                     a.pcm.extend(
                         out[..n * CHANNELS]
-                            .chunks_exact(CHANNELS)
+                            .as_chunks::<CHANNELS>()
+                            .0
+                            .iter()
                             .map(|s| (s[0] + s[1]) / 2.0),
                     );
                 }

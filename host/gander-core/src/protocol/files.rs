@@ -260,16 +260,23 @@ pub struct SearchResponse {
     /// What produced the answer. Absent from a host that predates it (the walk).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<SearchVia>,
+    /// `scope=content` was asked for but no content index covers the folder, so only names
+    /// were searched (S1). Absent (false) otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_unavailable: bool,
 }
 
 /// What answered a search.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchVia {
-    /// The Windows Search index (names, and file text for `scope=content`).
+    /// A search index: the Windows Search index (names, and file text for `scope=content`) or
+    /// the host's own name index (S1, names only).
     Index,
     /// The bounded breadth-first walk (names only).
     Walk,
+    /// GNOME LocalSearch on a Linux host (`scope=content`: names and file text).
+    Localsearch,
 }
 
 /// `GET /v1/recent` response.

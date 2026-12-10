@@ -42,6 +42,9 @@ const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WindowsConfigStore;
 
+/// The platform's store under one name on every OS (Linux: `LinuxConfigStore`).
+pub use WindowsConfigStore as PlatformConfigStore;
+
 impl SecureFileStore for WindowsConfigStore {
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         match std::fs::read(path) {
@@ -339,6 +342,7 @@ mod tests {
             show_hidden: false,
             show_path: false,
             hidden_patterns: vec![],
+            index_skip: None,
             stream_default: StreamDecision::Ask,
             grants: vec![ShareGrant {
                 device: "dev_test".into(),

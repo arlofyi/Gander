@@ -3,22 +3,27 @@
 //!
 //! OOXML: the package relationship of type `.../metadata/thumbnail` in `_rels/.rels` (usually
 //! `docProps/thumbnail.jpeg`, sometimes `.emf` or `.wmf`). ODF: `Thumbnails/thumbnail.png`.
-//! JPEG/PNG go through WIC; EMF is played into a bitmap with GDI. WMF and a missing thumbnail are
-//! "unsupported" (no page rendering here; page rendering is [`crate::office_com`]).
+//! JPEG/PNG go through WIC (Linux: the `image` crate); EMF is played into a bitmap with GDI on
+//! Windows and is "unsupported" on Linux (no EMF player without a new C library). WMF and a
+//! missing thumbnail are "unsupported" (no page rendering here; page rendering is [`crate::office_com`]).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 
 use gander_win::render::job::PreviewMeta;
 use image::RgbaImage;
+#[cfg(windows)]
 use windows::Win32::Foundation::RECT;
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
     DeleteDC, DeleteEnhMetaFile, DeleteObject, ENHMETAHEADER, GdiFlush, GetEnhMetaFileHeader,
     HGDIOBJ, PatBlt, PlayEnhMetaFile, SelectObject, SetEnhMetaFileBits, WHITENESS,
 };
 
-use crate::{Failure, Rendered, fit, wic};
+#[cfg(windows)]
+use crate::fit;
+use crate::{Failure, Rendered, wic};
 
 /// Largest embedded thumbnail read (uncompressed).
 const MAX_THUMB_BYTES: u64 = 16 * 1024 * 1024;
@@ -163,7 +168,16 @@ fn rels_thumbnail_target<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> Option
     None
 }
 
+/// EMF needs GDI: no thumbnail from it on Linux.
+#[cfg(not(windows))]
+fn render_emf(_bytes: &[u8], _size: u32) -> Rendered<RgbaImage> {
+    Err(Failure::unsupported(
+        "EMF thumbnails are not rendered on this platform",
+    ))
+}
+
 /// Plays an EMF into a white bitmap that fits `size`.
+#[cfg(windows)]
 fn render_emf(bytes: &[u8], size: u32) -> Rendered<RgbaImage> {
     // SAFETY: GDI calls on objects created here and released on every path; the DIB section's
     // bits pointer is valid while the bitmap exists and is read only after GdiFlush.
@@ -230,7 +244,7 @@ fn render_emf(bytes: &[u8], size: u32) -> Rendered<RgbaImage> {
             return Err(Failure::decode("EMF playback failed"));
         }
         let mut rgba = bgra;
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px.swap(0, 2);
             px[3] = 255;
         }

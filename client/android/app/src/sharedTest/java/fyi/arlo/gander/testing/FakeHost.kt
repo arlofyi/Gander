@@ -6,6 +6,7 @@ import fyi.arlo.gander.core.data.browse.HostConnection
 import fyi.arlo.gander.core.data.browse.HostConnector
 import fyi.arlo.gander.core.data.browse.KindsFilter
 import fyi.arlo.gander.core.data.browse.ListQuery
+import fyi.arlo.gander.core.data.browse.SearchParams
 import fyi.arlo.gander.core.data.browse.SortField
 import fyi.arlo.gander.core.data.browse.SortOrder
 import fyi.arlo.gander.core.data.browse.SortSpec
@@ -36,7 +37,13 @@ data class ListCall(
     val ifNoneMatch: String?,
 )
 
-data class SearchCall(val q: String, val path: String, val cursor: String?, val scope: String? = null)
+data class SearchCall(
+    val q: String,
+    val path: String,
+    val cursor: String?,
+    val scope: String? = null,
+    val filters: SearchParams = SearchParams(),
+)
 
 data class StatCall(val share: String, val path: String, val meta: Boolean)
 
@@ -138,8 +145,16 @@ class FakeHostApi : HostApi {
         return Listing.Page(ListResponse(path, page, next, truncated = false, unlistable = 0, etag = etag))
     }
 
-    override suspend fun search(share: String, q: String, path: String, limit: Int?, cursor: String?, scope: String?): SearchResponse {
-        val call = SearchCall(q, path, cursor, scope)
+    override suspend fun search(
+        share: String,
+        q: String,
+        path: String,
+        limit: Int?,
+        cursor: String?,
+        scope: String?,
+        filters: SearchParams,
+    ): SearchResponse {
+        val call = SearchCall(q, path, cursor, scope, filters)
         searchCalls += call
         failure?.let { throw it }
         return searchHandler(call)

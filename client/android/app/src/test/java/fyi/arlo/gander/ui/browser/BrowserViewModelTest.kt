@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import fyi.arlo.gander.core.data.UiErrorKind
 import fyi.arlo.gander.core.data.browse.BrowserPrefs
 import fyi.arlo.gander.core.data.browse.DefaultBrowseRepository
+import fyi.arlo.gander.core.data.browse.FileTypeGroup
+import fyi.arlo.gander.core.data.browse.InMemoryRecentSearches
+import fyi.arlo.gander.core.data.browse.SearchFilters
 import fyi.arlo.gander.core.data.browse.InMemoryBrowserPrefs
 import fyi.arlo.gander.core.data.browse.InMemorySnapshotStore
 import fyi.arlo.gander.core.data.browse.KindsFilter
@@ -763,5 +766,74 @@ class BrowserViewModelTest {
         connector.events.emit(ServerEvent.DeviceRevoked)
         runCurrent()
         assertEquals(UiErrorKind.REVOKED, vm.uiState.value.fatal?.kind)
+    }
+
+    // Filters and recent searches (spec 2026-12-10) -----------------------------------------------
+
+    @Test
+    fun aFilterChipRerunsTheSearchWithTheNewParameters() = runTest {
+        seedTree()
+        api.searchHandler = { SearchResponse(listOf(file("Deck.pptx", path = "Deck.pptx"), file("a.pdf", path = "a.pdf")), partial = false, nextCursor = null) }
+        val vm = viewModel()
+        vm.openSearch()
+        vm.onSearchTextChange("d")
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals(2, vm.uiState.value.search.entries.size)
+
+        vm.setSearchFilters(SearchFilters(types = setOf(FileTypeGroup.PRESENTATION)))
+        runCurrent()
+        assertEquals("presentation", api.searchCalls.last().filters.type)
+        // This scripted host ignores the parameters, like a host older still: the phone filters.
+        assertEquals(listOf("Deck.pptx"), vm.uiState.value.search.entries.map { it.name })
+        assertEquals(2, api.searchCalls.size)
+    }
+
+    @Test
+    fun contentUnavailableMeansOnlyNamesWereSearched() = runTest {
+        seedTree()
+        api.shares = listOf(SampleData.share(search = SearchCapability.INDEXED))
+        api.searchHandler = { SearchResponse(emptyList(), partial = false, nextCursor = null, via = SearchVia.INDEX, contentUnavailable = true) }
+        val vm = viewModel()
+        vm.openSearch()
+        vm.setSearchInFiles(true)
+        vm.onSearchTextChange("budget")
+        advanceTimeBy(301)
+        runCurrent()
+        assertTrue(vm.uiState.value.search.namesOnly)
+    }
+
+    @Test
+    fun recentSearchesAreKeptOnSubmitAndOnOpeningAResult() = runTest {
+        seedTree()
+        api.searchHandler = { SearchResponse(listOf(file("Deck.pptx", path = "Deck.pptx")), partial = false, nextCursor = null) }
+        val recent = InMemoryRecentSearches()
+        val vm = BrowserViewModel(host.id, share, hosts, repository, prefs, SavedStateHandle(), recentSearches = recent)
+        vm.openSearch()
+        vm.onSearchTextChange("deck")
+        vm.submitSearch()
+        runCurrent()
+        assertEquals(listOf("deck"), vm.uiState.value.recentSearches)
+
+        vm.onSearchTextChange("dec")
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals("typing alone keeps nothing", listOf("deck"), vm.uiState.value.recentSearches)
+        vm.onEntryClick(vm.uiState.value.search.entries.single())
+        runCurrent()
+        assertEquals(listOf("dec", "deck"), vm.uiState.value.recentSearches)
+
+        vm.useRecentSearch("deck")
+        runCurrent()
+        assertEquals("deck", vm.uiState.value.search.text)
+        assertEquals("deck", api.searchCalls.last().q)
+        assertEquals(listOf("deck", "dec"), vm.uiState.value.recentSearches)
+
+        vm.removeRecentSearch("dec")
+        runCurrent()
+        assertEquals(listOf("deck"), vm.uiState.value.recentSearches)
+        vm.clearRecentSearches()
+        runCurrent()
+        assertEquals(emptyList<String>(), vm.uiState.value.recentSearches)
     }
 }

@@ -2,6 +2,11 @@
 //! `cargo xtask preflight`: the automated preflight of master plan section 1b (WP-00).
 //!
 //! Hard checks decide the exit code. Optional checks are reported but never fail the run.
+//!
+//! On Linux (the Linux host, ADR-0009) the Windows-only checks (MSVC, Windows build, Office,
+//! pwsh) are skipped with a reason, the Android toolchain is optional, and the Linux host's own
+//! needs are checked: CMake (libopus build), the GStreamer elements Stream uses, `pdftoppm` and
+//! `soffice` (previews) and the xdg-desktop-portal ScreenCast/RemoteDesktop interfaces.
 //! Nothing here installs software, changes machine settings, or contacts another computer:
 //! `tailscale status` and `adb devices` only talk to the local daemon.
 
@@ -89,7 +94,14 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
 
     let root = workspace_root();
     let sdk = android_sdk_root();
-    let checks = vec![
+    // The Android toolchain is a hard need on the Windows development laptop (master plan 1b);
+    // on a Linux host machine it is only needed for the Android client.
+    let android = if cfg!(windows) {
+        Level::Hard
+    } else {
+        Level::Optional
+    };
+    let mut checks = vec![
         check("cargo", Level::Hard, "cargo >= 1.90", check_cargo),
         check(
             "msvc-build",
@@ -97,10 +109,10 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
             "hello-world cargo build links and runs (MSVC)",
             || check_msvc_build(&root),
         ),
-        check("java", Level::Hard, "java 17 or 21", check_java),
+        check("java", android, "java 17 or 21", check_java),
         check(
             "android-sdk",
-            Level::Hard,
+            android,
             "ANDROID_HOME with platforms/android-36, build-tools/36.*, cmdline-tools/latest",
             || check_android_sdk(sdk.as_deref()),
         ),
@@ -129,7 +141,7 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
             "msvc-cl",
             Level::Optional,
             "cl.exe locatable through vswhere",
-            check_cl_exe,
+            || windows_only(check_cl_exe),
         ),
         check(
             "emulator-avd",
@@ -149,19 +161,13 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
             "`adb devices` lists a device",
             || check_adb(sdk.as_deref()),
         ),
-        check(
-            "office",
-            Level::Optional,
-            "POWERPNT.EXE exists",
-            check_office,
-        ),
+        check("office", Level::Optional, "POWERPNT.EXE exists", || {
+            windows_only(check_office)
+        }),
         check("ffmpeg", Level::Optional, "ffmpeg on PATH", check_ffmpeg),
-        check(
-            "pwsh",
-            Level::Optional,
-            "PowerShell 7+ installed",
-            check_pwsh,
-        ),
+        check("pwsh", Level::Optional, "PowerShell 7+ installed", || {
+            windows_only(check_pwsh)
+        }),
         check(
             "cargo-deny",
             Level::Optional,
@@ -169,6 +175,9 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
             check_cargo_deny,
         ),
     ];
+    if cfg!(target_os = "linux") {
+        checks.extend(linux_checks());
+    }
     let tools = tool_inventory(sdk.as_deref());
 
     print_summary(&checks);
@@ -189,6 +198,211 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
     }
     println!("preflight passed (all hard checks)");
     Ok(ExitCode::SUCCESS)
+}
+
+/// A Windows-only check: skipped with a reason elsewhere.
+fn windows_only(run: impl FnOnce() -> (Outcome, String)) -> (Outcome, String) {
+    if cfg!(windows) {
+        run()
+    } else {
+        (Outcome::Skipped, "Windows only".into())
+    }
+}
+
+/// The GStreamer elements the Linux Stream pipeline and video posters use (ADR-0009 #6, #8, #11).
+const GST_ELEMENTS: [&str; 5] = [
+    "pipewiresrc",
+    "videoconvert",
+    "videoscale",
+    "x264enc",
+    "audioconvert",
+];
+
+/// The Linux host's own checks (ADR-0009).
+fn linux_checks() -> Vec<Check> {
+    vec![
+        check(
+            "cmake",
+            Level::Hard,
+            "cmake >= 3.16 on PATH or in ~/.local/opt/cmake (libopus build)",
+            check_cmake,
+        ),
+        check(
+            "gstreamer",
+            Level::Optional,
+            "gst-launch-1.0 with pipewiresrc, videoconvert, videoscale, x264enc, audioconvert (Stream)",
+            check_gstreamer,
+        ),
+        check(
+            "pdftoppm",
+            Level::Optional,
+            "pdftoppm (poppler-utils) on PATH (PDF previews)",
+            || check_tool_on_path("pdftoppm", &["-v"], "PDF previews and thumbnails are off"),
+        ),
+        check(
+            "soffice",
+            Level::Optional,
+            "soffice (LibreOffice) on PATH (Office previews)",
+            || check_tool_on_path("soffice", &["--version"], "Office previews are off"),
+        ),
+        check(
+            "xdg-portal",
+            Level::Optional,
+            "xdg-desktop-portal with ScreenCast and RemoteDesktop (Stream, folder dialog)",
+            check_portal,
+        ),
+    ]
+}
+
+/// `cmake` on `PATH`, else the per-user copy in `~/.local/opt/cmake/bin`.
+fn cmake_executable() -> Option<PathBuf> {
+    find_on_path("cmake").or_else(|| {
+        let home = std::env::var_os("HOME")?;
+        let exe = Path::new(&home).join(".local/opt/cmake/bin/cmake");
+        exe.is_file().then_some(exe)
+    })
+}
+
+fn check_cmake() -> (Outcome, String) {
+    let Some(exe) = cmake_executable() else {
+        return (
+            Outcome::Fail,
+            "cmake not found (on PATH or ~/.local/opt/cmake/bin)".into(),
+        );
+    };
+    let on_path = find_on_path("cmake").is_some();
+    match capture(&exe, &["--version"]) {
+        Ok(out) if out.success() => {
+            let line = out.first_line();
+            let version = line.rsplit(' ').next().and_then(|v| {
+                let mut it = v.split('.').map(|n| n.parse::<u32>().ok());
+                Some((it.next()??, it.next()??))
+            });
+            match version {
+                Some(v) if v >= (3, 16) => (
+                    Outcome::Pass,
+                    format!(
+                        "{line} ({}){}",
+                        display_path(&exe),
+                        if on_path {
+                            ""
+                        } else {
+                            "; not on PATH: add its folder to PATH for cargo build"
+                        }
+                    ),
+                ),
+                _ => (Outcome::Fail, format!("{line}: need 3.16 or newer")),
+            }
+        }
+        Ok(out) => (Outcome::Fail, format!("cmake failed: {}", out.first_line())),
+        Err(e) => (Outcome::Fail, format!("{e:#}")),
+    }
+}
+
+fn check_gstreamer() -> (Outcome, String) {
+    let Some(launch) = find_on_path("gst-launch-1.0") else {
+        return (
+            Outcome::Fail,
+            "gst-launch-1.0 not on PATH (gstreamer1.0-tools; Stream is off)".into(),
+        );
+    };
+    let Some(inspect) = find_on_path("gst-inspect-1.0") else {
+        return (
+            Outcome::Fail,
+            "gst-inspect-1.0 not on PATH (gstreamer1.0-tools)".into(),
+        );
+    };
+    let missing: Vec<&str> = GST_ELEMENTS
+        .into_iter()
+        .filter(|e| !capture(&inspect, &[e]).is_ok_and(|o| o.success()))
+        .collect();
+    let version = capture(&launch, &["--version"])
+        .map(|o| o.first_line())
+        .unwrap_or_default();
+    if missing.is_empty() {
+        (Outcome::Pass, format!("{version}; all elements present"))
+    } else {
+        (
+            Outcome::Fail,
+            format!(
+                "{version}; missing element(s): {} (pipewiresrc: gstreamer1.0-pipewire, \
+                 x264enc: gstreamer1.0-plugins-ugly)",
+                missing.join(", ")
+            ),
+        )
+    }
+}
+
+fn check_tool_on_path(name: &str, version_args: &[&str], without: &str) -> (Outcome, String) {
+    match find_on_path(name) {
+        Some(path) => {
+            let version = capture(&path, version_args)
+                .map(|o| {
+                    let first = o.first_line();
+                    if first.is_empty() {
+                        o.combined().lines().next().unwrap_or_default().to_owned()
+                    } else {
+                        first
+                    }
+                })
+                .unwrap_or_default();
+            (
+                Outcome::Pass,
+                format!("{version} ({})", display_path(&path)),
+            )
+        }
+        None => (Outcome::Fail, format!("{name} not on PATH ({without})")),
+    }
+}
+
+/// The portal interfaces, read with `gdbus introspect` on the session bus (no dialog opens).
+fn check_portal() -> (Outcome, String) {
+    let Some(gdbus) = find_on_path("gdbus") else {
+        return (
+            Outcome::Fail,
+            "gdbus not on PATH (cannot ask the session bus)".into(),
+        );
+    };
+    let out = capture(
+        &gdbus,
+        &[
+            "introspect",
+            "--session",
+            "--dest",
+            "org.freedesktop.portal.Desktop",
+            "--object-path",
+            "/org/freedesktop/portal/desktop",
+        ],
+    );
+    match out {
+        Ok(o) if o.success() => {
+            let want = [
+                "org.freedesktop.portal.ScreenCast",
+                "org.freedesktop.portal.RemoteDesktop",
+                "org.freedesktop.portal.FileChooser",
+            ];
+            let missing: Vec<&str> = want
+                .into_iter()
+                .filter(|i| !o.stdout.contains(&format!("interface {i} ")))
+                .collect();
+            if missing.is_empty() {
+                (
+                    Outcome::Pass,
+                    "ScreenCast, RemoteDesktop and FileChooser present".into(),
+                )
+            } else {
+                (
+                    Outcome::Fail,
+                    format!("missing portal interface(s): {}", missing.join(", ")),
+                )
+            }
+        }
+        Ok(o) => (
+            Outcome::Fail,
+            format!("xdg-desktop-portal not reachable: {}", o.first_line()),
+        ),
+        Err(e) => (Outcome::Fail, format!("{e:#}")),
+    }
 }
 
 fn print_summary(checks: &[Check]) {
@@ -445,10 +659,7 @@ fn check_disk(root: &Path) -> (Outcome, String) {
             Outcome::Fail,
             format!("{:.1} GiB free, need 20", gib(bytes)),
         ),
-        None => (
-            Outcome::Skipped,
-            "free disk is only measured on Windows".into(),
-        ),
+        None => (Outcome::Skipped, "free disk could not be measured".into()),
     }
 }
 
@@ -820,6 +1031,18 @@ fn tool_inventory(sdk: Option<&Path>) -> Vec<Tool> {
         tool("pwsh", pwsh_executable(), &["-NoProfile", "-Version"]),
         tool("cargo-deny", cargo_deny_executable(), &["--version"]),
     ];
+    if cfg!(target_os = "linux") {
+        tools.extend([
+            tool("cmake", cmake_executable(), &["--version"]),
+            tool(
+                "gst-launch-1.0",
+                find_on_path("gst-launch-1.0"),
+                &["--version"],
+            ),
+            tool("pdftoppm", find_on_path("pdftoppm"), &["-v"]),
+            tool("soffice", find_on_path("soffice"), &["--version"]),
+        ]);
+    }
     if let Some(sdk) = sdk {
         tools.push(tool(
             "sdkmanager",
@@ -1050,9 +1273,30 @@ mod platform {
         None
     }
 
-    pub fn free_disk_bytes(_path: &Path) -> Option<u64> {
-        None
+    /// Bytes available on the file system that holds `path`, from POSIX `df -Pk`.
+    pub fn free_disk_bytes(path: &Path) -> Option<u64> {
+        let out = std::process::Command::new("df")
+            .arg("-Pk")
+            .arg(path)
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        super::parse_df_available_kib(&String::from_utf8_lossy(&out.stdout)).map(|k| k * 1024)
     }
+}
+
+/// The "Available" column (KiB) of the data line of `df -Pk` output.
+#[cfg_attr(windows, allow(dead_code))]
+fn parse_df_available_kib(output: &str) -> Option<u64> {
+    output
+        .lines()
+        .nth(1)?
+        .split_whitespace()
+        .nth(3)?
+        .parse()
+        .ok()
 }
 
 #[cfg(test)]
@@ -1172,5 +1416,26 @@ mod tests {
         assert!(!soft.is_hard_failure());
         assert!(!skipped.is_hard_failure());
         assert_eq!(soft.label(), "WARN");
+    }
+
+    #[test]
+    fn df_output_parses() {
+        let out = "Filesystem     1024-blocks      Used Available Capacity Mounted on\n\
+                   /dev/nvme0n1p2   490617784 123456789 342123456      27% /\n";
+        assert_eq!(parse_df_available_kib(out), Some(342_123_456));
+        assert_eq!(parse_df_available_kib("header only\n"), None);
+    }
+
+    #[test]
+    fn windows_only_checks_are_skipped_elsewhere() {
+        let (outcome, detail) = windows_only(|| (Outcome::Fail, "ran".into()));
+        if cfg!(windows) {
+            assert_eq!((outcome, detail.as_str()), (Outcome::Fail, "ran"));
+        } else {
+            assert_eq!(
+                (outcome, detail.as_str()),
+                (Outcome::Skipped, "Windows only")
+            );
+        }
     }
 }

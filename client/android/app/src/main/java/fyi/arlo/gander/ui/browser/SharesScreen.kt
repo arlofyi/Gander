@@ -1,5 +1,6 @@
 package fyi.arlo.gander.ui.browser
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,12 +18,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -37,6 +41,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import fyi.arlo.gander.R
+import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.net.protocol.Permission
 import fyi.arlo.gander.core.net.protocol.ShareInfo
 import fyi.arlo.gander.ui.common.CachedChip
@@ -47,6 +52,7 @@ import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.EmptyState
 import fyi.arlo.gander.ui.components.GanderChip
+import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.ListRow
@@ -59,20 +65,47 @@ object SharesTags {
     fun card(shareId: String) = "share-card-$shareId"
 }
 
-/** Shares of one host: the entry point to a browser. `shares.updated` refreshes it while visible. */
+/**
+ * Shares of one host: the entry point to a browser. `shares.updated` refreshes it while visible.
+ * With [search] the top bar offers "Search everywhere" (spec 2026-12-10): every share of every
+ * paired computer; a tapped result goes to [onOpenResult] (folders open in the browser, files in
+ * the file sheet). [onConnectionHelp] is offered when the computer can't be reached.
+ */
 @Composable
 fun SharesScreen(
     viewModel: SharesViewModel,
     onBack: () -> Unit,
     onOpenShare: (shareId: String) -> Unit,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
+    search: SearchEverywhereViewModel? = null,
+    onOpenResult: (EntryTarget) -> Unit = {},
+    onConnectionHelp: (() -> Unit)? = null,
+    rowScope: ShareRowScope? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watchEvents() }
     }
-    SharesContent(state, onBack, onOpenShare, viewModel::refresh, modifier)
+    val everywhere = search?.uiState?.collectAsStateWithLifecycle()?.value
+    val currentOpenResult by rememberUpdatedState(onOpenResult)
+    val everywhereActions = remember(search) {
+        search?.let { vm -> EverywhereActions.of(vm) { group, entry -> currentOpenResult(vm.targetOf(group, entry)) } }
+    }
+    BackHandler(enabled = everywhere?.active == true) { search?.close() }
+    SharesContent(
+        state = state,
+        onBack = onBack,
+        onOpenShare = onOpenShare,
+        onRefresh = viewModel::refresh,
+        modifier = modifier,
+        everywhere = everywhere,
+        everywhereActions = everywhereActions,
+        onConnectionHelp = onConnectionHelp,
+        rowScope = rowScope,
+        header = header,
+    )
 }
 
 /** Stateless Shares screen (mockup 11): full-bleed folder rows with their permission chips. */
@@ -84,24 +117,47 @@ fun SharesContent(
     onOpenShare: (shareId: String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Drawn above the list (the one-time update question). */
+    header: @Composable () -> Unit = {},
+    everywhere: EverywhereState? = null,
+    everywhereActions: EverywhereActions? = null,
+    onConnectionHelp: (() -> Unit)? = null,
+    rowScope: ShareRowScope? = null,
 ) {
     var pulled by remember { mutableStateOf(false) }
+    val searching = everywhere?.active == true && everywhereActions != null
     LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
 
     Scaffold(
         modifier = modifier,
         containerColor = GanderTheme.colors.bg,
         topBar = {
-            GanderTopBar(
-                title = state.hostName,
-                subtitle = stringResource(R.string.shares_subtitle),
-                navigationIcon = GanderIcons.Back,
-                navigationDescription = stringResource(R.string.action_back),
-                onNavigate = onBack,
-                modifier = Modifier.statusBarsPadding(),
-            )
+            if (searching) {
+                EverywhereSearchBar(everywhere!!, everywhereActions!!)
+            } else {
+                GanderTopBar(
+                    title = state.hostName,
+                    subtitle = stringResource(R.string.shares_subtitle),
+                    navigationIcon = GanderIcons.Back,
+                    navigationDescription = stringResource(R.string.action_back),
+                    onNavigate = onBack,
+                    modifier = Modifier.statusBarsPadding(),
+                ) {
+                    everywhereActions?.let { GanderIconButton(GanderIcons.Search, stringResource(R.string.search_all_shares), it.onOpen) }
+                }
+            }
         },
     ) { innerPadding ->
+        if (searching) {
+            // Search everywhere replaces the list of shares until it is closed.
+            val body = Modifier.fillMaxSize().padding(innerPadding)
+            if (rowScope != null) {
+                EverywhereBody(everywhere!!, everywhereActions!!, body, rowScope)
+            } else {
+                EverywhereBody(everywhere!!, everywhereActions!!, body)
+            }
+            return@Scaffold
+        }
         PullToRefreshBox(
             isRefreshing = pulled && state.refreshing,
             onRefresh = {
@@ -125,7 +181,7 @@ fun SharesContent(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center,
-                ) { ErrorPanel(state.error, onRetry = onRefresh, modifier = Modifier.fillMaxWidth()) }
+                ) { ErrorPanel(state.error, onRetry = onRefresh, modifier = Modifier.fillMaxWidth(), onHelp = onConnectionHelp) }
 
                 state.shares.isEmpty() -> Column(
                     modifier = Modifier
@@ -141,6 +197,7 @@ fun SharesContent(
                 }
 
                 else -> LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    item { header() }
                     state.cachedAtMillis?.let { cachedAt ->
                         item {
                             Banner(
@@ -150,6 +207,9 @@ fun SharesContent(
                             ) {
                                 CachedChip(cachedAt, Modifier.padding(bottom = 4.dp))
                                 Text(stringResource(R.string.cached_hint), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                                    Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }

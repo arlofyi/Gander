@@ -427,6 +427,9 @@ mod tests {
     }
 
     /// Notepad on Windows 11: a signed executable inside a package, with an AppUserModelID.
+    // MSIX packages and `WindowsApps` paths exist only on Windows (the path test needs Windows
+    // separators to find the package folder).
+    #[cfg(windows)]
     #[test]
     fn an_executable_inside_a_package_is_activated_not_spawned() {
         let aumid = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App";

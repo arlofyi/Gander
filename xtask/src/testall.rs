@@ -2,7 +2,10 @@
 //! `cargo xtask test-all`: the local equivalent of the CI gates, run in one go.
 //!
 //! Runs every step even after a failure and prints a summary table, so one run shows the full
-//! picture. Exit code is non-zero if any step failed.
+//! picture. Exit code is non-zero if any step failed. The same steps run on Windows and Linux;
+//! `installer-check` covers the MSI sources on both (the PowerShell parse needs a shell and
+//! warns without one), and `linux-packaging` (the menu entry and icons of `install-linux`) runs
+//! on Linux only.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -103,6 +106,21 @@ fn run_docs_check() -> Status {
     }
 }
 
+fn run_linux_packaging() -> Status {
+    if !cfg!(target_os = "linux") {
+        return Status::Skipped("Linux only");
+    }
+    println!("\n==> linux-packaging");
+    match crate::linux_install::check_packaging() {
+        Ok(None) => Status::Passed,
+        Ok(Some(why)) => Status::Skipped(why),
+        Err(e) => {
+            eprintln!("linux-packaging: {e:#}");
+            Status::Failed
+        }
+    }
+}
+
 /// Entry point for `cargo xtask test-all [--skip-deny] [--skip-android]`.
 pub fn run(args: &[String]) -> Result<ExitCode> {
     let mut skip_deny = false;
@@ -161,6 +179,10 @@ pub fn run(args: &[String]) -> Result<ExitCode> {
         Step {
             name: "docs-check",
             status: run_docs_check(),
+        },
+        Step {
+            name: "linux-packaging",
+            status: run_linux_packaging(),
         },
         Step {
             name: "android-unit",

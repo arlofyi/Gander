@@ -112,7 +112,7 @@ impl Readback {
                     mapped.pData.cast::<u8>().add(y * mapped.RowPitch as usize),
                     w as usize * 4,
                 );
-                px.extend(row.chunks_exact(4).map(|b| {
+                px.extend(row.as_chunks::<4>().0.iter().map(|b| {
                     // BGRA in memory.
                     (u32::from(b[2]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[0])
                 }));

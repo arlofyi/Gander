@@ -1,0 +1,126 @@
+{
+ "description": "Search name matching (docs/specs/2026-12-10-self-update-and-search.md, Part 2). fold: Unicode NFKD, combining marks (diacritics) removed, lower case, then NFKD and marks removed once more. A query is folded and split on whitespace into words; a name matches when every word occurs in its folded name (AND, any order). relevance (best first): exact (folded name == words joined by one space), prefix (folded name starts with that), word_starts (every word occurs right after a character that is not a letter or digit, or at the start), substring; null = no match. Rust runner: host/gander-core/tests/search_vectors.rs; clients filtering an older host's answers use the same rules.",
+ "version": 1,
+ "fold": [
+  {
+   "id": "fold-accents",
+   "input": "Résumé.PDF",
+   "expect": "resume.pdf"
+  },
+  {
+   "id": "fold-decomposed",
+   "input": "Résumé",
+   "expect": "resume"
+  },
+  {
+   "id": "fold-ligature",
+   "input": "ﬁle",
+   "expect": "file"
+  },
+  {
+   "id": "fold-fullwidth",
+   "input": "ＡＢＣ",
+   "expect": "abc"
+  },
+  {
+   "id": "fold-dotted-capital-i",
+   "input": "İstanbul",
+   "expect": "istanbul"
+  },
+  {
+   "id": "fold-sharp-s-kept",
+   "input": "Straße",
+   "expect": "straße"
+  },
+  {
+   "id": "fold-cjk",
+   "input": "日本語",
+   "expect": "日本語"
+  },
+  {
+   "id": "fold-emoji",
+   "input": "Emoji 😀",
+   "expect": "emoji 😀"
+  }
+ ],
+ "vectors": [
+  {
+   "id": "exact",
+   "query": "report",
+   "name": "Report",
+   "relevance": "exact"
+  },
+  {
+   "id": "prefix",
+   "query": "report",
+   "name": "report.pdf",
+   "relevance": "prefix"
+  },
+  {
+   "id": "word-start-space",
+   "query": "report",
+   "name": "Final report.pdf",
+   "relevance": "word_starts"
+  },
+  {
+   "id": "word-start-underscore",
+   "query": "report",
+   "name": "final_report.pdf",
+   "relevance": "word_starts"
+  },
+  {
+   "id": "substring",
+   "query": "report",
+   "name": "myreport.pdf",
+   "relevance": "substring"
+  },
+  {
+   "id": "no-match",
+   "query": "report",
+   "name": "repo.pdf",
+   "relevance": null
+  },
+  {
+   "id": "and-any-order",
+   "query": "budget 2026",
+   "name": "2026 Budget final.xlsx",
+   "relevance": "word_starts"
+  },
+  {
+   "id": "and-missing-word",
+   "query": "budget 2026",
+   "name": "Budget 2025.xlsx",
+   "relevance": null
+  },
+  {
+   "id": "multi-word-exact",
+   "query": "  Plan   Budget ",
+   "name": "plan budget",
+   "relevance": "exact"
+  },
+  {
+   "id": "multi-word-prefix",
+   "query": "plan budget",
+   "name": "Plan Budgets.md",
+   "relevance": "prefix"
+  },
+  {
+   "id": "folded-query",
+   "query": "RESUME",
+   "name": "Résumé.pdf",
+   "relevance": "prefix"
+  },
+  {
+   "id": "folded-name-accented-query",
+   "query": "résumé",
+   "name": "resume.pdf",
+   "relevance": "prefix"
+  },
+  {
+   "id": "inner-substring",
+   "query": "plan budget",
+   "name": "xplan budget",
+   "relevance": "substring"
+  }
+ ]
+}
