@@ -17,30 +17,77 @@ import java.util.Locale
  * there. The client uses it to filter by itself when a host does not take the new parameters.
  */
 enum class FileTypeGroup(val wire: String, val extensions: Set<String>) {
+    // Generated from protocol/test-vectors/filetypes.json (host gander-core::filetypes); FileTypeVectorsTest keeps them equal.
     IMAGE(
         "image",
         setOf(
-            "jpg", "jpeg", "jpe", "png", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "svg", "ico",
-            "raw", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "psd",
+            "jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "webp", "tif", "tiff", "heic", "heif",
+            "avif", "jxl", "svg", "ico", "psd", "xcf", "raw", "dng", "cr2", "cr3", "nef", "arw", "orf",
+            "rw2", "raf",
         ),
     ),
-    VIDEO("video", setOf("mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "mts", "m2ts", "vob")),
-    AUDIO("audio", setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus", "wma", "aif", "aiff", "mid", "midi", "alac")),
-    DOCUMENT("document", setOf("doc", "docx", "docm", "dot", "dotx", "odt", "rtf", "pages", "wpd", "epub")),
-    PDF("pdf", setOf("pdf")),
-    SPREADSHEET("spreadsheet", setOf("xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ods", "csv", "tsv", "numbers")),
-    PRESENTATION("presentation", setOf("ppt", "pptx", "pptm", "pps", "ppsx", "pot", "potx", "odp", "key")),
-    TEXT("text", setOf("txt", "text", "md", "markdown", "rst", "log", "nfo", "tex")),
+    VIDEO(
+        "video",
+        setOf(
+            "mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "mts",
+            "m2ts", "vob", "ogv",
+        ),
+    ),
+    AUDIO(
+        "audio",
+        setOf(
+            "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "mid",
+            "midi", "amr",
+        ),
+    ),
+    DOCUMENT(
+        "document",
+        setOf(
+            "doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "pages", "wpd", "wps", "epub",
+            "mobi",
+        ),
+    ),
+    PDF(
+        "pdf",
+        setOf(
+            "pdf",
+        ),
+    ),
+    SPREADSHEET(
+        "spreadsheet",
+        setOf(
+            "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ods", "ots", "numbers", "csv", "tsv",
+        ),
+    ),
+    PRESENTATION(
+        "presentation",
+        setOf(
+            "ppt", "pptx", "pptm", "pps", "ppsx", "pot", "potx", "odp", "otp", "key",
+        ),
+    ),
+    TEXT(
+        "text",
+        setOf(
+            "txt", "text", "md", "markdown", "rst", "log", "nfo", "tex", "org", "adoc", "srt", "vtt",
+        ),
+    ),
     CODE(
         "code",
         setOf(
-            "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "cs", "java", "kt", "kts", "py", "rb", "go", "rs", "js", "mjs",
-            "cjs", "ts", "tsx", "jsx", "php", "swift", "m", "mm", "scala", "sh", "bash", "zsh", "fish", "ps1", "psm1",
-            "bat", "cmd", "sql", "html", "htm", "css", "scss", "sass", "less", "json", "xml", "yaml", "yml", "toml",
-            "ini", "cfg", "conf", "lua", "pl", "r", "dart", "vue", "svelte", "gradle", "ipynb",
+            "rs", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "java", "kt", "kts", "c", "h", "cpp",
+            "cc", "cxx", "hpp", "hh", "cs", "go", "rb", "php", "swift", "m", "mm", "scala", "sh",
+            "bash", "zsh", "fish", "ps1", "psm1", "bat", "cmd", "sql", "html", "htm", "css", "scss",
+            "sass", "less", "json", "yaml", "yml", "toml", "xml", "ini", "cfg", "conf", "gradle", "lua",
+            "pl", "r", "dart", "vue", "svelte", "ipynb",
         ),
     ),
-    ARCHIVE("archive", setOf("zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz", "lzma", "cab", "iso", "dmg")),
+    ARCHIVE(
+        "archive",
+        setOf(
+            "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "lz", "lzma",
+            "cab", "iso", "dmg",
+        ),
+    ),
     ;
 
     companion object {
