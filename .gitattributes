@@ -9,3 +9,6 @@
 *.pdf binary
 CHANGELOG.md merge=union
 *.jar binary
+# Signed update test vectors: the signature covers the exact bytes
+*.sig binary
+client/android/app/src/test/resources/update/*.json -text
