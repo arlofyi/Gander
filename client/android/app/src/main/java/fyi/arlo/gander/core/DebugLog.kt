@@ -14,7 +14,7 @@ object DebugLog {
     private const val TAG = "Gander"
 
     fun failure(where: String, t: Throwable) {
-        if (!BuildConfig.DEBUG) return
+        // DIAG-TEMP if (!BuildConfig.DEBUG) return
         runCatching { Log.w(TAG, "$where failed: ${describe(t)}", t) }
     }
 
