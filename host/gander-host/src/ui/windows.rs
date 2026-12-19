@@ -448,7 +448,7 @@ pub fn status_line(data: &UiData) -> (Dot, String) {
         }
         // Both are definite blocks, not maybes: the error tone, like Home's heading.
         Some(Blocker::NoNetwork) => (Dot::Bad, "Not reachable yet".to_owned()),
-        Some(Blocker::Firewall) => (Dot::Bad, "Devices can't connect".to_owned()),
+        Some(Blocker::Firewall) => (Dot::Bad, pages::home::blocked_title(data).to_owned()),
         None => match data.network.adapter {
             gander_core::protocol::host::TrustAdapterKind::Tailscale => {
                 (Dot::Ok, "Listening on Tailscale".to_owned())
@@ -713,16 +713,16 @@ mod tests {
         assert!(h.state().out.open_add_device);
     }
 
-    /// The sample host with the problem its connectivity check finds cleared.
+    /// The sample host: healthy (nothing in the way of a device).
     fn healthy() -> Arc<DemoController> {
-        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
-        ctrl.edit_network(|n| {
-            n.self_check = crate::ui::controller::SelfCheckView {
-                done: true,
-                ..Default::default()
-            }
-        });
-        ctrl
+        Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()))
+    }
+
+    /// The sample host with a firewall rule and Shields Up in the way, and nobody online.
+    fn blocked() -> Arc<DemoController> {
+        Arc::new(DemoController::sample_blocked_at(
+            crate::ui::shot::fixed_now(),
+        ))
     }
 
     #[test]
@@ -736,7 +736,7 @@ mod tests {
     #[test]
     fn the_sidebar_follows_the_worst_state_like_home_does() {
         // Home says "Devices can't connect" while a firewall rule stops devices: so does the sidebar.
-        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let ctrl = blocked();
         let h = window(Arc::clone(&ctrl), Page::Settings);
         h.get_by_label("Devices can't connect");
         assert!(
@@ -764,7 +764,7 @@ mod tests {
     fn one_problem_has_one_severity_and_one_name_everywhere() {
         // A firewall rule or Shields Up is a definite block: the error tone and the same words in
         // the sidebar, on Home and in the flyout (see `overlays`), not an amber "may not".
-        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let ctrl = blocked();
         let data = UiData::fetch(&*ctrl);
         assert_eq!(
             status_line(&data),

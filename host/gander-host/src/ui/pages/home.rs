@@ -154,6 +154,18 @@ pub enum Blocker {
     Firewall,
 }
 
+/// What a firewall rule or Shields Up means for devices, in a few words. "Devices can't connect"
+/// is only true while nobody is connected; with a device connected right now it cannot be (the
+/// rule may not cover how that one arrives), so it says "Some devices may be blocked". Both are
+/// the error tone, and the card with the cause and Network's fix are the same.
+pub fn blocked_title(data: &UiData) -> &'static str {
+    if data.status.connected.is_empty() {
+        "Devices can't connect"
+    } else {
+        "Some devices may be blocked"
+    }
+}
+
 /// The first thing that stops devices connecting, or `None` when nothing does.
 pub fn blocker(data: &UiData) -> Option<Blocker> {
     if data.status.paused_for.is_some() {
@@ -232,7 +244,7 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         // The card under this carries the cause and the way to Network. A firewall rule or
         // Shields Up is a definite block, not a maybe: the error tone, here and in the sidebar,
         // the flyout and Network.
-        Some(Blocker::Firewall) => (Dot::Bad, "Devices can't connect", String::new()),
+        Some(Blocker::Firewall) => (Dot::Bad, blocked_title(cx.data), String::new()),
         // "Ready" is earned: a private network, a shared folder and a paired device. Starting at
         // sign-in is a comfort, listed below, that does not stop anything working.
         None if !can_be_used(cx.data) => (
@@ -1095,17 +1107,16 @@ mod tests {
         Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()))
     }
 
-    /// The sample host with the firewall problem its self-check finds cleared: nothing blocks a
-    /// connection.
+    /// The sample host with a firewall rule and Shields Up in the way, and nobody online.
+    fn blocked() -> Arc<DemoController> {
+        Arc::new(DemoController::sample_blocked_at(
+            crate::ui::shot::fixed_now(),
+        ))
+    }
+
+    /// The sample host: nothing blocks a connection.
     fn healthy() -> Arc<DemoController> {
-        let ctrl = sample();
-        ctrl.edit_network(|n| {
-            n.self_check = crate::ui::controller::SelfCheckView {
-                done: true,
-                ..Default::default()
-            }
-        });
-        ctrl
+        sample()
     }
 
     /// The top of the widget labelled `label`.
@@ -1183,8 +1194,8 @@ mod tests {
 
     #[test]
     fn set_up_is_not_claimed_while_something_blocks_a_connection() {
-        // The sample's self-check found a firewall rule.
-        let h = harness(sample());
+        // A firewall rule is in the way.
+        let h = harness(blocked());
         assert!(h.query_by_label("You're set up").is_none());
         // Nor while the listener is paused.
         let ctrl = healthy();
@@ -1228,8 +1239,8 @@ mod tests {
 
     #[test]
     fn no_private_network_hides_the_firewall_card_even_when_the_check_found_a_rule() {
-        // The sample's self-check found a firewall rule; without a network that is moot.
-        let ctrl = sample();
+        // A firewall rule was found; without a network that is moot.
+        let ctrl = blocked();
         ctrl.edit_network(|n| n.interface = None);
         let h = harness(ctrl);
         h.get_by_label("Not reachable yet");
@@ -1241,9 +1252,33 @@ mod tests {
     }
 
     #[test]
+    fn with_a_device_connected_the_block_is_a_maybe_in_the_same_tone() {
+        // "Devices can't connect" is provably wrong while one is connected.
+        let ctrl = blocked();
+        let mut status = ctrl.status();
+        status
+            .connected
+            .push(crate::ui::controller::ConnectedDevice {
+                id: gander_core::protocol::DeviceId::from(crate::ui::demo::PIXEL),
+                name: "Pixel 9".into(),
+            });
+        ctrl.set_status(status);
+        let h = harness(ctrl);
+        h.get_by_label("Some devices may be blocked");
+        assert!(h.query_by_label("Devices can't connect").is_none());
+        // The cause and the way to the fix stay.
+        h.get_by_label("Something on this computer is blocking Gander");
+        h.get_by_label("See details");
+        // And with nobody connected it is the plain statement.
+        let h = harness(blocked());
+        h.get_by_label("Devices can't connect");
+        assert!(h.query_by_label("Some devices may be blocked").is_none());
+    }
+
+    #[test]
     fn a_firewall_problem_is_the_heading_and_its_card_is_the_first_thing_under_it() {
-        // The sample's self-check found a firewall rule that stops devices connecting.
-        let mut h = harness(sample());
+        // A firewall rule stops devices connecting, and nobody is connected.
+        let mut h = harness(blocked());
         h.get_by_label("Devices can't connect");
         assert!(
             h.query_by_label("Gander is ready").is_none(),

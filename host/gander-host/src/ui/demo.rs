@@ -143,12 +143,26 @@ pub fn sample_pending(id: &str, name: &str, flow: Flow, identity: bool) -> Pendi
     }
 }
 
-/// A sample root as this platform writes it: the Windows path, or on other systems a Unix path
-/// with the same folders (`D:\\Projects` becomes `/data/d/Projects`), so the sample passes the
-/// config validation (absolute roots) everywhere.
-fn demo_root(windows: &str) -> PathBuf {
+/// How the sample's folders are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Roots {
+    /// As this platform writes them (a Unix path on Linux, so the sample passes the config
+    /// validation, which needs absolute roots, everywhere).
+    Native,
+    /// As a Windows host writes them (`D:/Projects`), for the screenshots of the Windows-looking
+    /// demo host (`STUDIO-PC`). Display only: on Linux these paths are not absolute.
+    Windows,
+}
+
+/// A sample root: the Windows path, or on other systems a Unix path with the same folders
+/// (`D:\\Projects` becomes `/data/d/Projects`) unless `style` says to keep the Windows look.
+fn demo_root(style: Roots, windows: &str) -> PathBuf {
     if cfg!(windows) {
         return PathBuf::from(windows);
+    }
+    if style == Roots::Windows {
+        // Forward slashes: the page shows them anyway, and they split into folders on every OS.
+        return PathBuf::from(windows.replace('\\', "/"));
     }
     let (drive, rest) = windows.split_once(":\\").unwrap_or(("c", windows));
     let mut p = PathBuf::from("/data").join(drive.to_lowercase());
@@ -157,6 +171,7 @@ fn demo_root(windows: &str) -> PathBuf {
 }
 
 fn share(
+    roots: Roots,
     id: &str,
     name: &str,
     root: &str,
@@ -166,7 +181,7 @@ fn share(
     ShareConfig {
         id: ShareId::from(id),
         name: name.into(),
-        root: demo_root(root),
+        root: demo_root(roots, root),
         show_hidden: false,
         show_path: false,
         hidden_patterns: hidden.iter().map(|s| (*s).to_owned()).collect(),
@@ -273,8 +288,8 @@ impl DemoController {
         }
     }
 
-    /// A lived-in host: three shares, three devices (one connected, one revoked), activity, a
-    /// Block rule and Shields Up on the Network window.
+    /// A lived-in, healthy host: three shares, three devices (one connected, one revoked),
+    /// activity, and a private network with nothing in the way.
     pub fn sample() -> Self {
         Self::sample_at(OffsetDateTime::now_utc())
     }
@@ -282,11 +297,34 @@ impl DemoController {
     /// [`DemoController::sample`] with every timestamp relative to `now`, so a screenshot can be
     /// made reproducible.
     pub fn sample_at(now: OffsetDateTime) -> Self {
+        Self::build(now, Roots::Native, false)
+    }
+
+    /// The same host with something blocking devices: a Block rule for Gander and Tailscale
+    /// Shields Up on the Network window. Nobody is connected (a connected device would contradict
+    /// the block), so no device is online and the network lists no peer.
+    pub fn sample_blocked() -> Self {
+        Self::sample_blocked_at(OffsetDateTime::now_utc())
+    }
+
+    /// [`DemoController::sample_blocked`] with every timestamp relative to `now`.
+    pub fn sample_blocked_at(now: OffsetDateTime) -> Self {
+        Self::build(now, Roots::Native, true)
+    }
+
+    /// The sample for the screenshots (`--ui-smoke`): folders written as a Windows host writes
+    /// them, because the host it shows (`STUDIO-PC`) is one.
+    pub fn for_screenshots(now: OffsetDateTime, blocked: bool) -> Self {
+        Self::build(now, Roots::Windows, blocked)
+    }
+
+    fn build(now: OffsetDateTime, roots: Roots, blocked: bool) -> Self {
         let demo = Self::empty();
         {
             let mut s = demo.lock();
             s.shares = vec![
                 share(
+                    roots,
                     "shr_01JC000000000000000000PROJ",
                     "Projects",
                     "D:\\Projects",
@@ -300,6 +338,7 @@ impl DemoController {
                     &["**/.git", "**/node_modules"],
                 ),
                 share(
+                    roots,
                     "shr_01JC00000000000000000DOCS",
                     "Documents",
                     "C:\\Users\\alice\\Documents",
@@ -315,6 +354,7 @@ impl DemoController {
                     &[],
                 ),
                 share(
+                    roots,
                     "shr_01JC000000000000000000PICS",
                     "Photos",
                     "D:\\Photos",
@@ -331,15 +371,28 @@ impl DemoController {
                 false,
             );
             old.revoked_at = Some(now - time::Duration::days(2));
+            // A blocked host has nobody connected: a device that is online contradicts a block.
+            let online = !blocked;
             s.devices = vec![
-                row(now, PIXEL, "Pixel 9", "Pixel 9", Some(0), true),
+                row(
+                    now,
+                    PIXEL,
+                    "Pixel 9",
+                    "Pixel 9",
+                    Some(if online { 0 } else { 42 }),
+                    online,
+                ),
                 row(now, TABLET, "Galaxy Tab S9", "SM-X710", Some(185), false),
                 old,
             ];
-            s.status.connected = vec![ConnectedDevice {
-                id: DeviceId::from(PIXEL),
-                name: "Pixel 9".into(),
-            }];
+            s.status.connected = if online {
+                vec![ConnectedDevice {
+                    id: DeviceId::from(PIXEL),
+                    name: "Pixel 9".into(),
+                }]
+            } else {
+                Vec::new()
+            };
             let ev = |mins: i64, e: AuditEvent| {
                 let mut e = e;
                 e.ts = now - time::Duration::minutes(mins);
@@ -391,26 +444,39 @@ impl DemoController {
                         .detail("node", "tab-s9-2"),
                 ),
             ];
-            s.network.peers = vec![PeerPath {
-                device_name: "Pixel 9".into(),
-                address: "100.101.102.104".parse().unwrap(),
-                path: Some(RelayState::Derp),
-            }];
-            s.network.self_check = SelfCheckView {
-                running: false,
-                done: true,
-                blocking_rules: vec![FirewallRule {
-                    id: "TCP Query User{3F1A}C:\\program files\\gander\\gander-host.exe".into(),
-                    name: "gander-host.exe".into(),
-                    block: true,
-                    active: true,
-                    inbound: true,
-                    app: Some("C:\\Program Files\\Gander\\gander-host.exe".into()),
-                    profiles: vec!["Public".into()],
-                    protocol: Some(6),
-                }],
-                shields_up: Some(true),
-                errors: Vec::new(),
+            s.network.peers = if online {
+                vec![PeerPath {
+                    device_name: "Pixel 9".into(),
+                    address: "100.101.102.104".parse().unwrap(),
+                    path: Some(RelayState::Derp),
+                }]
+            } else {
+                Vec::new()
+            };
+            s.network.self_check = if blocked {
+                SelfCheckView {
+                    running: false,
+                    done: true,
+                    blocking_rules: vec![FirewallRule {
+                        id: "TCP Query User{3F1A}C:\\program files\\gander\\gander-host.exe".into(),
+                        name: "gander-host.exe".into(),
+                        block: true,
+                        active: true,
+                        inbound: true,
+                        app: Some("C:\\Program Files\\Gander\\gander-host.exe".into()),
+                        profiles: vec!["Public".into()],
+                        protocol: Some(6),
+                    }],
+                    shields_up: Some(true),
+                    errors: Vec::new(),
+                }
+            } else {
+                SelfCheckView {
+                    running: false,
+                    done: true,
+                    shields_up: Some(false),
+                    ..SelfCheckView::default()
+                }
             };
             s.settings.cache_used = Some(412 * 1024 * 1024);
             // On, with nothing to add: the sample is a host whose sign-in task is registered.
@@ -759,7 +825,39 @@ mod tests {
         assert!(c.devices().iter().any(|d| d.revoked_at.is_some()));
         assert_eq!(c.status().connected.len(), 1);
         assert!(!c.activity(100).is_empty());
+        // The default sample is healthy: nothing in the way, a relayed phone at most.
+        assert!(!c.network().self_check.has_problems());
+    }
+
+    #[test]
+    fn the_blocked_sample_has_a_block_and_nobody_online() {
+        let c = DemoController::sample_blocked();
         assert!(c.network().self_check.has_problems());
+        assert!(
+            c.status().connected.is_empty(),
+            "a block and a device online contradict"
+        );
+        assert!(c.network().peers.is_empty());
+        assert!(c.devices().iter().all(|d| !d.connected));
+        // Same shares and devices as the healthy sample, so the pages compare like for like.
+        assert_eq!(c.shares().len(), 3);
+        assert_eq!(c.devices().len(), 3);
+    }
+
+    #[test]
+    fn the_screenshot_sample_writes_folders_as_a_windows_host_does() {
+        let c = DemoController::for_screenshots(OffsetDateTime::now_utc(), false);
+        let roots: Vec<String> = c
+            .shares()
+            .iter()
+            .map(|s| s.root.display().to_string().replace('\\', "/"))
+            .collect();
+        assert_eq!(
+            roots,
+            ["D:/Projects", "C:/Users/alice/Documents", "D:/Photos"]
+        );
+        // As a Windows path, a folder under a drive is not "the whole drive".
+        assert!(c.shares()[0].root.components().count() > 1);
     }
 
     #[test]

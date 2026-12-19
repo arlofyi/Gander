@@ -49,8 +49,15 @@ pub enum Shot {
     HomeLive,
     /// Home on a host with nothing set up yet (the setup checklist).
     HomeFirstRun,
-    /// Home while no private network is found (the long status in the sidebar).
+    /// Home while no private network is found (the long status in the sidebar). Nobody is online.
     HomeOffline,
+    /// Home while a firewall rule and Tailscale Shields Up stop devices connecting. Nobody is
+    /// online, so "Devices can't connect" is the truth.
+    HomeBlocked,
+    /// The Network page with the same problems.
+    NetworkBlocked,
+    /// The tray flyout with the same problems.
+    FlyoutBlocked,
     /// The Devices page with nothing paired (the empty state).
     DevicesEmpty,
     /// The Add a device window with the QR code.
@@ -73,11 +80,12 @@ pub enum Shot {
 
 impl Shot {
     /// Every screenshot, in the order they are written.
-    pub const ALL: [Shot; 20] = [
+    pub const ALL: [Shot; 23] = [
         Shot::Page(Page::Home),
         Shot::HomeLive,
         Shot::HomeFirstRun,
         Shot::HomeOffline,
+        Shot::HomeBlocked,
         Shot::Page(Page::Shares),
         Shot::ShareDialog,
         Shot::Page(Page::Devices),
@@ -88,8 +96,10 @@ impl Shot {
         Shot::AddDeviceApproved,
         Shot::Page(Page::Activity),
         Shot::Page(Page::Network),
+        Shot::NetworkBlocked,
         Shot::Page(Page::Settings),
         Shot::Flyout,
+        Shot::FlyoutBlocked,
         Shot::FlyoutLive,
         Shot::Pill,
         Shot::Toasts,
@@ -103,6 +113,9 @@ impl Shot {
             Shot::HomeLive => "home-live",
             Shot::HomeFirstRun => "home-first-run",
             Shot::HomeOffline => "home-offline",
+            Shot::HomeBlocked => "home-blocked",
+            Shot::NetworkBlocked => "network-blocked",
+            Shot::FlyoutBlocked => "tray-flyout-blocked",
             Shot::DevicesEmpty => "devices-empty",
             Shot::Page(Page::Shares) => "shares",
             Shot::Page(Page::Devices) => "devices",
@@ -131,14 +144,17 @@ impl Shot {
             | Shot::HomeLive
             | Shot::HomeFirstRun
             | Shot::HomeOffline
+            | Shot::HomeBlocked
+            | Shot::NetworkBlocked
             | Shot::DevicesEmpty
             | Shot::Kill => (1040, 700),
             Shot::AddDeviceQr => (720, 640),
             Shot::AddDevicePending => (720, 520),
             Shot::AddDeviceApproved => (720, 430),
             // The overlays are as big as their content, gutters included.
-            Shot::Flyout | Shot::FlyoutLive => {
-                let ctrl = DemoController::sample_at(fixed_now());
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked => {
+                let ctrl =
+                    DemoController::for_screenshots(fixed_now(), self == Shot::FlyoutBlocked);
                 size_of(windows::flyout_size(&ctrl.status()))
             }
             Shot::Pill => size_of(headless(|ctx| windows::pill_size(ctx, &demo_stream()))),
@@ -153,7 +169,7 @@ impl Shot {
     pub fn transparent(self) -> bool {
         matches!(
             self,
-            Shot::Flyout | Shot::FlyoutLive | Shot::Pill | Shot::Toasts
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked | Shot::Pill | Shot::Toasts
         )
     }
 }
@@ -224,10 +240,15 @@ fn toasts() -> ToastQueue {
 
 /// Renders one screenshot, light or `dark`.
 pub fn render(shot: Shot, dark: bool) -> Image {
+    // A host that something blocks has nobody online; the other samples are healthy.
+    let blocked = matches!(
+        shot,
+        Shot::HomeBlocked | Shot::NetworkBlocked | Shot::FlyoutBlocked | Shot::HomeOffline
+    );
     let ctrl = Arc::new(if matches!(shot, Shot::HomeFirstRun | Shot::DevicesEmpty) {
         DemoController::empty()
     } else {
-        DemoController::sample_at(fixed_now())
+        DemoController::for_screenshots(fixed_now(), blocked)
     });
     let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
     let mut elapsed = None;
@@ -295,9 +316,12 @@ pub fn render(shot: Shot, dark: bool) -> Image {
         states.home.setup_dismissed = true;
     }
     if shot == Shot::Kill {
+        // Eight seconds before the clock of the screenshots, which is when the ten-minute pause
+        // (592 s left) began: the kill time, the countdown and the event times agree.
+        let at = fixed_now() - time::Duration::seconds(8);
         states.kill = Some(KillReport {
-            at: "14:07".into(),
-            connections: 2,
+            at: format!("{:02}:{:02}", at.hour(), at.minute()),
+            connections: 1,
             stream: true,
         });
     }
@@ -324,13 +348,13 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::Page(p) => {
                 windows::main_window(ctx, p, &mut states, &mut cx);
             }
+            Shot::NetworkBlocked => {
+                windows::main_window(ctx, Page::Network, &mut states, &mut cx);
+            }
             Shot::ShareDialog => {
                 if states.shares.dialog.is_none() {
-                    let root = if cfg!(windows) {
-                        PathBuf::from("D:\\Projects\\Clients\\Kestrel house")
-                    } else {
-                        PathBuf::from("/srv/projects/clients/kestrel house")
-                    };
+                    // Written as the Windows host of the screenshots writes it.
+                    let root = PathBuf::from("D:/Projects/Clients/Kestrel house");
                     super::pages::shares::open_dialog(&mut states.shares, &cx, root);
                 }
                 windows::main_window(ctx, Page::Shares, &mut states, &mut cx);
@@ -338,7 +362,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::DevicesLive => {
                 windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
             }
-            Shot::HomeLive | Shot::HomeFirstRun | Shot::HomeOffline => {
+            Shot::HomeLive | Shot::HomeFirstRun | Shot::HomeOffline | Shot::HomeBlocked => {
                 windows::main_window(ctx, Page::Home, &mut states, &mut cx);
             }
             Shot::DevicesEmpty => {
@@ -354,7 +378,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
                     .add_device
                     .backdate_request(super::pages::add_device::ALLOW_DELAY);
             }
-            Shot::Flyout | Shot::FlyoutLive => {
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked => {
                 windows::tray_flyout(ctx, &data, super::tray::PAUSE_MINUTES, 1.0);
             }
             Shot::Pill => {

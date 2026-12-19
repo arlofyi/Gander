@@ -316,9 +316,34 @@ fn fact(ui: &mut egui::Ui, icon: Icon, text: &str, color: egui::Color32) -> egui
     .response
 }
 
-/// The technical facts of a device, in one quiet wrapped line: who it is on the private network,
-/// the address it last came from (mono), its model and the app version. Everything a person needs
-/// to tell two devices apart or to debug one, and nothing the card's headline repeats.
+/// The full technical record of a device, for the hover over its details line: the Tailscale
+/// account and device, the model code, the address, the app version. The line itself carries only
+/// what tells two devices apart; whose account it is and what model it is wait here.
+pub fn technical_record(d: &DeviceRow) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    match &d.identity {
+        Some((login, node)) => {
+            out.push(("Tailscale account", login.clone()));
+            out.push(("Tailscale device", node.clone()));
+        }
+        None => out.push(("Tailscale", "not a Tailscale device".to_owned())),
+    }
+    if !d.model.is_empty() {
+        out.push(("Model", d.model.clone()));
+    }
+    if let Some(addr) = d.last_address {
+        out.push(("Last address", addr.to_string()));
+    }
+    if !d.app_version.is_empty() {
+        out.push(("Gander app", d.app_version.clone()));
+    }
+    out
+}
+
+/// The technical facts of a device, in one quiet wrapped line: its Tailscale device name, the
+/// address it last came from (mono) and the app version. No login name and no model code: those
+/// are in the hover ([`technical_record`]), because they are the first things a person reading
+/// the page over a shoulder would see and the last things they need.
 fn details_line(ui: &mut egui::Ui, p: &theme::Palette, d: &DeviceRow) {
     let ctx = ui.ctx().clone();
     let plain = egui::TextFormat {
@@ -338,22 +363,26 @@ fn details_line(ui: &mut egui::Ui, p: &theme::Palette, d: &DeviceRow) {
         }
         job.append(text, 0.0, format.clone());
     };
-    let identity = d
-        .identity
-        .as_ref()
-        .map(|(login, node)| (login.as_str(), node.as_str()));
-    part(&mut job, &format::identity_line(identity), &plain);
+    match &d.identity {
+        Some((_, node)) => part(&mut job, &format!("Tailscale: {node}"), &plain),
+        None => part(&mut job, "Not a Tailscale device", &plain),
+    }
     if let Some(addr) = d.last_address {
         part(&mut job, &addr.to_string(), &mono);
-    }
-    if !d.model.is_empty() && d.model != d.name {
-        part(&mut job, &d.model, &plain);
     }
     if !d.app_version.is_empty() {
         part(&mut job, &format!("Gander {}", d.app_version), &plain);
     }
     ui.add_space(2.0);
-    ui.add(egui::Label::new(job).wrap());
+    ui.add(egui::Label::new(job).wrap()).on_hover_ui(|ui| {
+        for (name, value) in technical_record(d) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(theme::label(ui, name).color(p.text_3));
+                ui.label(theme::mono_at(value, theme::CAPTION, p.text_1));
+            });
+        }
+    });
 }
 
 /// A revoked device: muted icon, name and when it was revoked, 48 high.
@@ -453,10 +482,8 @@ mod tests {
         assert!(h.query_by_label("Galaxy Tab S9").is_some());
         assert!(h.query_by_label("Old Galaxy").is_some());
         assert!(h.query_by_label("Connected \u{b7} browsing").is_some());
-        assert!(
-            h.query_by_label_contains("alice@example.com's pixel-9")
-                .is_some()
-        );
+        // The details line names the Tailscale device, not the account behind it.
+        assert!(h.query_by_label_contains("Tailscale: pixel-9").is_some());
         // Revoke is not on the cards: each live device has a More menu, and it holds Revoke.
         assert!(h.query_by_label("Revoke Pixel 9").is_none());
         assert!(h.query_by_label("More actions for Pixel 9").is_some());
@@ -501,9 +528,27 @@ mod tests {
             h.query_by_label_contains("2026-1").is_none(),
             "no ISO dates"
         );
-        // The model code and the app version are in the details line.
-        assert!(h.query_by_label_contains("SM-X710").is_some());
+        // The app version is in the details line; the login name and the model code are not on
+        // the page at all (they are in the hover record).
         assert!(h.query_all_by_label_contains("Gander 0.1.0").count() >= 1);
+        assert!(h.query_by_label_contains("SM-X710").is_none());
+        assert!(h.query_by_label_contains("@").is_none());
+        let ctrl = DemoController::sample();
+        let tablet = ctrl
+            .devices()
+            .into_iter()
+            .find(|d| d.id == DeviceId::from(TABLET))
+            .unwrap();
+        let record = technical_record(&tablet);
+        let get = |k: &str| {
+            record
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(get("Tailscale account"), Some("alice@example.com"));
+        assert_eq!(get("Model"), Some("SM-X710"));
+        assert_eq!(get("Last address"), Some("100.101.102.105"));
     }
 
     #[test]

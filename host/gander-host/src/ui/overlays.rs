@@ -289,7 +289,7 @@ fn toast_card(ui: &mut Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)>) {
                 ui.add_space(2.0);
                 ui.add(egui::Label::new(body_job(t, p.text_2)));
             }
-            if let Some(job) = detail_job(t, p.text_3) {
+            if let Some(job) = detail_job(t, p.text_2) {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(job));
             }
@@ -563,7 +563,7 @@ fn flyout_content(
         let (dot, text) = match (dot, pages::home::blocker(data)) {
             (Dot::Live, _) => (dot, text),
             (_, Some(pages::home::Blocker::Firewall)) => {
-                (Dot::Bad, "Devices can't connect".to_owned())
+                (Dot::Bad, pages::home::blocked_title(data).to_owned())
             }
             (Dot::Ok, None) => (dot, format!("Ready \u{b7} {}", lower_first(&text))),
             _ => (dot, text),
@@ -1108,6 +1108,13 @@ mod tests {
         Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()))
     }
 
+    /// A firewall rule and Shields Up in the way, and nobody online.
+    fn blocked() -> Arc<DemoController> {
+        Arc::new(DemoController::sample_blocked_at(
+            crate::ui::shot::fixed_now(),
+        ))
+    }
+
     #[test]
     fn the_flyout_opens_home_and_reaches_every_action() {
         let mut h = flyout_harness(sample());
@@ -1137,25 +1144,31 @@ mod tests {
 
     #[test]
     fn the_flyout_is_not_ready_while_a_firewall_rule_blocks_devices() {
-        // The sample's self-check found a firewall rule.
-        let h = flyout_harness(sample());
+        // A firewall rule is in the way and nobody is connected.
+        let h = flyout_harness(blocked());
         h.get_by_label("Devices can't connect");
         assert!(h.query_by_label_contains("Ready").is_none());
-        let ctrl = sample();
-        ctrl.edit_network(|n| {
-            n.self_check = crate::ui::controller::SelfCheckView {
-                done: true,
-                ..Default::default()
-            }
-        });
+        // With a device connected the same block is a maybe, in the same words as the sidebar.
+        let ctrl = blocked();
+        let mut status = ctrl.status();
+        status
+            .connected
+            .push(crate::ui::controller::ConnectedDevice {
+                id: gander_core::protocol::DeviceId::from(crate::ui::demo::PIXEL),
+                name: "Pixel 9".into(),
+            });
+        ctrl.set_status(status);
         let h = flyout_harness(ctrl);
+        h.get_by_label("Some devices may be blocked");
+        // Nothing in the way: ready.
+        let h = flyout_harness(sample());
         h.get_by_label_contains("Ready \u{b7} listening on Tailscale");
     }
 
     #[test]
     fn the_flyout_says_who_is_looking_whatever_else_is_wrong() {
-        // The sample has a firewall problem; a stream on top of it must still be named first.
-        let ctrl = sample();
+        // A firewall problem; a stream on top of it must still be named first.
+        let ctrl = blocked();
         ctrl.set_stream(Some(stream()));
         let h = flyout_harness(Arc::clone(&ctrl));
         h.get_by_label("Being viewed by Pixel 9");
@@ -1164,7 +1177,7 @@ mod tests {
         ctrl.edit_network(|n| n.interface = None);
         let h = flyout_harness(Arc::clone(&ctrl));
         h.get_by_label("Being viewed by Pixel 9");
-        let streaming_and_paused = sample();
+        let streaming_and_paused = blocked();
         streaming_and_paused.set_stream(Some(stream()));
         streaming_and_paused.pause_listener(Duration::from_secs(60));
         let h = flyout_harness(streaming_and_paused);

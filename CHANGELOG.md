@@ -110,6 +110,23 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 3): the demo data tells one story per picture. The default sample
+  (`DemoController::sample`) is healthy ("Listening on Tailscale", "Gander is ready"); the picture
+  of a blocked host is its own sample (`sample_blocked`: a Block rule and Shields Up, and nobody
+  online, since a device online contradicts a block), shown by the new screenshots `home-blocked`,
+  `network-blocked` and `tray-flyout-blocked`; `home-offline` also has nobody online. The
+  screenshots write the share folders as the Windows host they show does (`D:/Projects`,
+  `C:/Users/alice/Documents`; the page shows forward slashes on every system), and the kill-switch
+  picture is at 14:29, eight seconds before the clock of the screenshots, so it, the ten-minute
+  countdown and the event times agree.
+- host-ui (review round 3): "Devices can't connect" is said only while nobody is connected. With a
+  device connected right now a firewall rule or Shields Up reads "Some devices may be blocked"
+  (sidebar, Home heading, flyout) and Network says "may not be able to reach" instead of "no phone
+  can reach"; the tone, the cause card and the fix are the same.
+- host-ui (review round 3): the Devices details line no longer shows the Tailscale login or the
+  model code: it reads "Tailscale: pixel-9", the address and "Gander 0.1.0", and the account, the device,
+  the model and the address are in the hover over it. Both Stream prompts show the "Program:
+  POWERPNT.EXE" line (the second one did not), in the same colour as the text above it.
 - host-ui (review round 2): the tray flyout names who is looking ("Being viewed by Pixel 9")
   whenever a stream is live, whatever else is wrong (a firewall problem, no network, paused); it
   used to show the firewall problem instead. A definite block has one severity and one name

@@ -278,8 +278,8 @@ impl Watcher {
 
 /// The toast for a Stream prompt. The text says what will happen and to whom, never what the
 /// buttons are (they say that themselves). The approval prompt names the app and who signed it in
-/// a sentence, and under it, visible, in mono, the program's exact file name: an approval is for
-/// that executable, so the owner must be able to see what runs.
+/// a sentence; both prompts show, under it, visible, in mono, the program's exact file name: an
+/// approval is for that executable, so the owner must be able to see what runs.
 pub fn prompt_toast(p: &StreamPromptView) -> NewToast {
     use crate::lifecycle::PromptKind;
     let approval = p.kind == PromptKind::Approval;
@@ -304,7 +304,8 @@ pub fn prompt_toast(p: &StreamPromptView) -> NewToast {
                 "It opens in {}. {} will be able to move the mouse and type.",
                 p.app_name, p.device_name
             ),
-            None,
+            // The same line as the approval prompt: what runs is always shown.
+            Some(format!("Program: {}", p.handler)),
         )
     };
     NewToast {
@@ -494,7 +495,7 @@ mod tests {
         assert_eq!(t.detail.as_deref(), Some("Program: POWERPNT.EXE"));
         let a = prompt_toast(&view(8, PromptKind::Attended));
         assert!(a.body.contains("move the mouse"));
-        assert!(a.detail.is_none());
+        assert_eq!(a.detail.as_deref(), Some("Program: POWERPNT.EXE"));
         // The text does not tell the owner which button to press.
         for toast in [&t, &a] {
             assert!(!toast.body.contains("Allow") && !toast.body.contains("Deny"));

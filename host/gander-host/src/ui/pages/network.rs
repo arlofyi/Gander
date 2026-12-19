@@ -332,13 +332,20 @@ fn checks(cx: &Cx<'_>) -> Vec<Check> {
     if !check.done {
         return out;
     }
+    // With a device connected right now "no phone can reach this computer" cannot be said.
+    let somebody = !cx.data.status.connected.is_empty();
     match check.shields_up {
         Some(true) => out.push(
             Check::new(
                 Bar::Danger,
                 "Tailscale Shields Up is on",
-                "Tailscale is blocking every incoming connection, so no phone can reach this \
-                 computer over your private network.",
+                if somebody {
+                    "Tailscale is set to block incoming connections, so phones may not be able to \
+                     reach this computer over your private network."
+                } else {
+                    "Tailscale is blocking every incoming connection, so no phone can reach this \
+                     computer over your private network."
+                },
             )
             .fix("Turn on \"Allow incoming connections\" in the Tailscale menu."),
         ),
@@ -366,7 +373,12 @@ fn checks(cx: &Cx<'_>) -> Vec<Check> {
                 format!("A Windows Firewall rule blocks Gander: {}", rule.name),
                 format!(
                     "Inbound Block rule for {proto} on {profiles}. A Block rule overrides every \
-                     Allow rule, so devices cannot connect."
+                     Allow rule, so {}.",
+                    if somebody {
+                        "some devices may be blocked"
+                    } else {
+                        "devices cannot connect"
+                    }
                 ),
             )
             .fix("Remove it in Windows Defender Firewall with Advanced Security (Inbound Rules)."),
@@ -447,7 +459,7 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
 
     use super::*;
-    use crate::ui::controller::{FolderPicker, SelfCheckView};
+    use crate::ui::controller::{FolderPicker, HostController as _, SelfCheckView};
     use crate::ui::demo::DemoController;
     use crate::ui::model::UiData;
     use crate::ui::pages::Outbox;
@@ -472,9 +484,60 @@ mod tests {
         h
     }
 
+    /// A firewall rule and Shields Up in the way, with a phone that is connected through a relay
+    /// anyway (so all three kinds of problem are on the page).
+    fn blocked_with_a_relayed_phone() -> Arc<DemoController> {
+        let ctrl = Arc::new(DemoController::sample_blocked());
+        let mut status = ctrl.status();
+        status
+            .connected
+            .push(crate::ui::controller::ConnectedDevice {
+                id: gander_core::protocol::DeviceId::from(crate::ui::demo::PIXEL),
+                name: "Pixel 9".into(),
+            });
+        ctrl.set_status(status);
+        ctrl.edit_network(|n| {
+            n.peers = vec![crate::ui::controller::PeerPath {
+                device_name: "Pixel 9".into(),
+                address: "100.101.102.104".parse().unwrap(),
+                path: Some(gander_core::protocol::host::RelayState::Derp),
+            }];
+        });
+        ctrl
+    }
+
+    #[test]
+    fn a_block_is_not_overstated_while_a_device_is_connected() {
+        // Nobody connected: the plain statement.
+        let h = {
+            let mut h = harness(Arc::new(DemoController::sample_blocked()));
+            h.run();
+            h
+        };
+        assert!(h.query_by_label_contains("so no phone can reach").is_some());
+        assert!(
+            h.query_by_label_contains("so devices cannot connect")
+                .is_some()
+        );
+        // A phone is connected right now: it may be blocked, it is not "no phone can reach".
+        let mut h = harness(blocked_with_a_relayed_phone());
+        h.run();
+        assert!(h.query_by_label_contains("so no phone can reach").is_none());
+        assert!(
+            h.query_by_label_contains("phones may not be able to reach")
+                .is_some()
+        );
+        assert!(
+            h.query_by_label_contains("some devices may be blocked")
+                .is_some()
+        );
+        // Same tone and the same fixes either way.
+        assert_eq!(h.query_all_by_label("Fix").count(), 3);
+    }
+
     #[test]
     fn problems_are_called_out_with_what_to_do() {
-        let mut h = harness(Arc::new(DemoController::sample()));
+        let mut h = harness(blocked_with_a_relayed_phone());
         h.run();
         assert!(h.query_by_label("Tailscale Shields Up is on").is_some());
         assert!(
@@ -561,7 +624,7 @@ mod tests {
 
     #[test]
     fn every_problem_carries_its_fix_beside_it() {
-        let mut h = harness(Arc::new(DemoController::sample()));
+        let mut h = harness(blocked_with_a_relayed_phone());
         h.run();
         // Shields Up, the firewall rule and the relayed phone: three problems, three fixes.
         assert_eq!(h.query_all_by_label("Fix").count(), 3);
