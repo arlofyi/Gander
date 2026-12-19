@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### CI
+
+- Release signing keys move to a `release` environment that only `v*` tag runs can use, and the
+  release workflow refuses a tag whose commit is not on `main`. How to cut a release:
+  `docs/release/releasing.md`.
+
 ### Docs
 
 - ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in
