@@ -1,6 +1,16 @@
 package fyi.arlo.gander.ui.browser
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +50,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
@@ -53,6 +64,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -65,8 +78,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,8 +93,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,8 +121,16 @@ import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.ChoiceChip
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderChip
+import fyi.arlo.gander.ui.components.DelayedSkeleton
 import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderProgress
+import fyi.arlo.gander.ui.components.SkeletonRow
+import fyi.arlo.gander.ui.components.itemMotion
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
+import fyi.arlo.gander.ui.navigation.GanderNavMotion
+import fyi.arlo.gander.ui.theme.GanderDurations
+import fyi.arlo.gander.ui.theme.GanderShape
+import fyi.arlo.gander.ui.theme.isReducedMotion
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.SectionHeader
 import fyi.arlo.gander.ui.components.Segmented
@@ -241,6 +265,7 @@ fun BrowserScreen(
 }
 
 /** Stateless browser (mockups 12 to 16); the Compose UI tests render it with a fixed [BrowserUiState]. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserContent(
     state: BrowserUiState,
@@ -249,11 +274,23 @@ fun BrowserContent(
     highlightedPath: String? = null,
 ) {
     var sortSheet by remember { mutableStateOf(false) }
+    // The folder's title collapses into the bar while the list scrolls. Selecting and searching
+    // replace the bar, so only the plain bar is wired to the scroll.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val plainBar = !state.selecting && !state.search.active
+    val barModifier = if (plainBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.then(barModifier),
         containerColor = GanderTheme.colors.bg,
-        topBar = { BrowserTopBar(state, actions) },
-        bottomBar = { if (state.selecting && actions.onFetchSelected != null) SelectionBar(state, actions) },
+        topBar = { BrowserTopBar(state, actions, scrollBehavior) },
+        bottomBar = {
+            val motion = GanderTheme.motion
+            AnimatedVisibility(
+                visible = state.selecting && actions.onFetchSelected != null,
+                enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
+                exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+            ) { SelectionBar(state, actions) }
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -272,23 +309,25 @@ fun BrowserContent(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                when {
-                    state.fatal != null -> ErrorPanel(
-                        error = state.fatal,
-                        onRetry = if (state.fatal.kind == UiErrorKind.REVOKED ||
-                            state.fatal.kind == UiErrorKind.WRONG_COMPUTER ||
-                            state.fatal.kind == UiErrorKind.NOT_PAIRED
-                        ) {
-                            null
-                        } else {
-                            actions.onRefresh
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    !state.ready -> SkeletonRows()
-                    state.search.active -> SearchBody(state, actions, highlightedPath)
-                    state.tab == BrowserTab.RECENT -> RecentBody(state, actions, highlightedPath)
-                    else -> FilesBody(state, actions, highlightedPath)
+                FolderTransition(state) { shown ->
+                    when {
+                        shown.fatal != null -> ErrorPanel(
+                            error = shown.fatal,
+                            onRetry = if (shown.fatal.kind == UiErrorKind.REVOKED ||
+                                shown.fatal.kind == UiErrorKind.WRONG_COMPUTER ||
+                                shown.fatal.kind == UiErrorKind.NOT_PAIRED
+                            ) {
+                                null
+                            } else {
+                                actions.onRefresh
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        !shown.ready -> LoadingRows()
+                        shown.search.active -> SearchBody(shown, actions, highlightedPath)
+                        shown.tab == BrowserTab.RECENT -> RecentBody(shown, actions, highlightedPath)
+                        else -> FilesBody(shown, actions, highlightedPath)
+                    }
                 }
             }
         }
@@ -296,10 +335,48 @@ fun BrowserContent(
     if (sortSheet) SortSheet(state, actions, onDismiss = { sortSheet = false })
 }
 
+/** How many folders deep [path] is: the root is 0. */
+internal fun folderDepth(path: String): Int = if (path.isEmpty()) 0 else path.count { it == '/' } + 1
+
+/**
+ * Draws [content] for the open folder and moves between folders the way navigation moves between
+ * screens: opening a folder slides the new list in from the right and the old one out to the left,
+ * going up does the reverse (a shared axis, 30 dp, 300 ms), and with reduced motion it is a
+ * 100 ms cross-fade. The list that is leaving keeps showing the folder it belonged to, not the
+ * one that replaced it, so it holds its own last state while it fades.
+ */
+@Composable
+private fun FolderTransition(state: BrowserUiState, content: @Composable (BrowserUiState) -> Unit) {
+    val reduced = isReducedMotion()
+    val slidePx = with(LocalDensity.current) { GanderNavMotion.SlideDistance.roundToPx() }
+    val frames = remember { HashMap<String, BrowserUiState>() }
+    frames[state.path] = state
+    if (frames.size > 4) frames.keys.retainAll(setOf(state.path))
+    AnimatedContent(
+        targetState = state.path,
+        transitionSpec = {
+            if (reduced) {
+                fadeIn(tween(GanderDurations.Micro)) togetherWith fadeOut(tween(GanderDurations.Micro))
+            } else {
+                val deeper = folderDepth(targetState) >= folderDepth(initialState)
+                val enter = fadeIn(tween(GanderNavMotion.FadeInMillis, GanderNavMotion.FadeOutMillis, GanderNavMotion.Decelerate)) +
+                    slideInHorizontally(tween(GanderDurations.Screen, easing = GanderNavMotion.Decelerate)) { if (deeper) slidePx else -slidePx }
+                val exit = fadeOut(tween(GanderNavMotion.FadeOutMillis)) +
+                    slideOutHorizontally(tween(GanderDurations.Screen, easing = GanderNavMotion.Decelerate)) { if (deeper) -slidePx else slidePx }
+                enter togetherWith exit
+            }
+        },
+        label = "folder",
+    ) { path ->
+        content(if (path == state.path) state else frames[path] ?: state)
+    }
+}
+
 // Top bar -------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BrowserTopBar(state: BrowserUiState, actions: BrowserActions) {
+private fun BrowserTopBar(state: BrowserUiState, actions: BrowserActions, scrollBehavior: TopAppBarScrollBehavior) {
     val c = GanderTheme.colors
     when {
         state.selecting -> {
@@ -340,34 +417,45 @@ private fun BrowserTopBar(state: BrowserUiState, actions: BrowserActions) {
             SearchField(state, actions, Modifier.weight(1f))
         }
 
-        else -> GanderTopBar(
-            title = state.crumbs.lastOrNull()?.label ?: state.shareName,
-            subtitle = if (state.hostName.isEmpty()) {
-                null
-            } else if (state.path.isEmpty()) {
-                state.hostName
-            } else {
-                stringResource(R.string.browser_where, state.hostName, state.shareName)
+        else -> MediumTopAppBar(
+            title = {
+                Text(
+                    text = state.crumbs.lastOrNull()?.label ?: state.shareName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             },
-            navigationIcon = GanderIcons.Back,
-            navigationDescription = stringResource(R.string.action_back),
-            onNavigate = actions.onNavigateUp,
-            modifier = Modifier.statusBarsPadding(),
-        ) {
-            if (state.ready && state.fatal == null) {
-                GanderIconButton(GanderIcons.Search, stringResource(R.string.browser_search), actions.onOpenSearch)
-                if (state.tab == BrowserTab.FILES) {
-                    val toGrid = state.viewMode == ViewMode.LIST
-                    GanderIconButton(
-                        icon = if (toGrid) GanderIcons.Grid else GanderIcons.List,
-                        contentDescription = stringResource(if (toGrid) R.string.browser_view_grid else R.string.browser_view_list),
-                        onClick = { actions.onViewMode(if (toGrid) ViewMode.GRID else ViewMode.LIST) },
-                    )
-                    val zip = actions.onDownloadZip
-                    if (zip != null && state.canZip) FolderMenu(onDownloadZip = zip)
+            navigationIcon = {
+                GanderIconButton(
+                    icon = GanderIcons.Back,
+                    contentDescription = stringResource(R.string.action_back),
+                    onClick = actions.onNavigateUp,
+                    tint = c.text,
+                )
+            },
+            actions = {
+                if (state.ready && state.fatal == null) {
+                    GanderIconButton(GanderIcons.Search, stringResource(R.string.browser_search), actions.onOpenSearch)
+                    if (state.tab == BrowserTab.FILES) {
+                        val toGrid = state.viewMode == ViewMode.LIST
+                        GanderIconButton(
+                            icon = if (toGrid) GanderIcons.Grid else GanderIcons.List,
+                            contentDescription = stringResource(if (toGrid) R.string.browser_view_grid else R.string.browser_view_list),
+                            onClick = { actions.onViewMode(if (toGrid) ViewMode.GRID else ViewMode.LIST) },
+                        )
+                        val zip = actions.onDownloadZip
+                        if (zip != null && state.canZip) FolderMenu(onDownloadZip = zip)
+                    }
                 }
-            }
-        }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = c.bg,
+                scrolledContainerColor = c.surface2,
+                titleContentColor = c.text,
+                actionIconContentColor = c.text2,
+            ),
+            scrollBehavior = scrollBehavior,
+        )
     }
 }
 
@@ -462,25 +550,44 @@ private fun BrowserTabs(state: BrowserUiState, actions: BrowserActions) {
     }
 }
 
+/**
+ * Where you are, as a path: the computer, then the share and each folder. The computer is a plain
+ * label (the share list is one Back away); every folder but the last one takes you there.
+ */
 @Composable
 private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions) {
     val crumbs = state.crumbs
     val listState = rememberLazyListState()
     val c = GanderTheme.colors
-    LaunchedEffect(crumbs.size) { listState.scrollToItem(crumbs.lastIndex) }
+    val hasHost = state.hostName.isNotEmpty()
+    LaunchedEffect(crumbs.size) { listState.scrollToItem(if (hasHost) crumbs.size else crumbs.lastIndex) }
     LazyRow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(BrowserTags.BREADCRUMB),
-        contentPadding = PaddingValues(start = 10.dp, end = 16.dp, bottom = 2.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (hasHost) {
+            item(key = "host") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(GanderIcons.Desktop, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = state.hostName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.text3,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        }
         itemsIndexed(crumbs, key = { _, crumb -> crumb.path }) { index, crumb ->
             val last = index == crumbs.lastIndex
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (index > 0) {
-                    Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3, modifier = Modifier.size(14.dp))
+                if (index > 0 || hasHost) {
+                    Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
                 }
                 TextButton(
                     onClick = { actions.onCrumbClick(crumb.path) },
@@ -489,9 +596,9 @@ private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions) {
                 ) {
                     Text(
                         text = crumb.label,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        fontWeight = if (last) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (last) c.text else c.text3,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (last) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (last) c.text else c.text2,
                         maxLines = 1,
                     )
                 }
@@ -536,7 +643,7 @@ private fun SortChips(state: BrowserUiState, onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -581,7 +688,7 @@ private fun SortSheet(state: BrowserUiState, actions: BrowserActions, onDismiss:
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.browser_sort_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
             SectionHeader(stringResource(R.string.browser_sort_by), padding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp))
@@ -601,7 +708,7 @@ private fun SortSheet(state: BrowserUiState, actions: BrowserActions, onDismiss:
                         onClick = null,
                         colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.outline),
                     )
-                    Text(stringResource(sortLabel(field)), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp))
+                    Text(stringResource(sortLabel(field)), style = MaterialTheme.typography.bodyLarge)
                 }
             }
             val asc = state.sort.order == SortOrder.ASC
@@ -630,7 +737,7 @@ private fun SortSheet(state: BrowserUiState, actions: BrowserActions, onDismiss:
             }
             Text(
                 stringResource(R.string.browser_sort_note),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = c.text3,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
             )
@@ -654,7 +761,7 @@ private fun SelectionBar(state: BrowserUiState, actions: BrowserActions) {
         ) {
             Text(
                 stringResource(if (state.canFetch) R.string.selection_folders_note else R.string.selection_fetch_denied),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = if (state.canFetch) c.text2 else c.bad,
                 modifier = Modifier.weight(1f),
             )
@@ -672,26 +779,18 @@ private fun SelectionBar(state: BrowserUiState, actions: BrowserActions) {
 
 // Bodies --------------------------------------------------------------------------------------------
 
-/** Loading: skeleton rows rather than a spinner (mockup 12, loading state). */
+/**
+ * Loading (mockup 12, loading state): skeleton rows that match the real rows, and nothing at all
+ * for the first 300 ms, so a quick answer never flashes a placeholder. This is the screen's only
+ * loading signal.
+ */
 @Composable
-private fun SkeletonRows() {
-    val c = GanderTheme.colors
-    Column(Modifier.fillMaxSize()) {
-        GanderProgress(fraction = null, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        repeat(6) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(42.dp).background(c.surface2, MaterialTheme.shapes.small))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(width = 180.dp, height = 12.dp).background(c.surface2, MaterialTheme.shapes.extraSmall))
-                    Box(Modifier.size(width = 110.dp, height = 10.dp).background(c.surface2, MaterialTheme.shapes.extraSmall))
-                }
+private fun LoadingRows() {
+    DelayedSkeleton(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            val titles = listOf(168.dp, 132.dp, 200.dp, 148.dp, 184.dp, 120.dp, 160.dp, 140.dp)
+            repeat(titles.size) { index ->
+                SkeletonRow(titleWidth = titles[index], detailWidth = if (index % 3 == 0) 96.dp else 120.dp)
             }
         }
     }
@@ -752,7 +851,6 @@ private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlighte
                 retry = actions.onRefresh,
             )
         }
-        if (listing.refreshing) GanderProgress(fraction = null)
         Box(modifier = Modifier.weight(1f)) {
             when {
                 notice is FolderNotice.NeverSaved -> ErrorPanel(
@@ -764,7 +862,7 @@ private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlighte
                 )
                 listing.error != null && !listing.loaded ->
                     ErrorPanel(listing.error, onRetry = actions.onRefresh, modifier = Modifier.fillMaxSize())
-                !listing.loaded -> SkeletonRows()
+                !listing.loaded -> LoadingRows()
                 listing.entries.isEmpty() -> EmptyMessage(
                     stringResource(
                         if (state.kinds == KindsFilter.ALL) R.string.browser_empty_folder else R.string.browser_empty_filtered,
@@ -808,11 +906,11 @@ private fun ListingFooter(state: BrowserUiState, actions: BrowserActions) {
         if (listing.cacheIncomplete && listing.cachedAtMillis != null) {
             Text(
                 stringResource(R.string.browser_cache_incomplete),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = GanderTheme.colors.text3,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
     }
@@ -822,7 +920,6 @@ private fun ListingFooter(state: BrowserUiState, actions: BrowserActions) {
 private fun RecentBody(state: BrowserUiState, actions: BrowserActions, highlightedPath: String?) {
     val recent = state.recent
     Column(modifier = Modifier.fillMaxSize()) {
-        if (recent.loading) GanderProgress(fraction = null)
         if (recent.partial) {
             InlineNote(stringResource(R.string.browser_recent_partial), modifier = Modifier.testTag(BrowserTags.PARTIAL))
         }
@@ -830,7 +927,7 @@ private fun RecentBody(state: BrowserUiState, actions: BrowserActions, highlight
             when {
                 recent.error != null && !recent.loaded ->
                     ErrorPanel(recent.error, onRetry = actions.onRefresh, modifier = Modifier.fillMaxSize())
-                !recent.loaded -> SkeletonRows()
+                !recent.loaded -> LoadingRows()
                 recent.entries.isEmpty() ->
                     EmptyMessage(stringResource(R.string.browser_recent_empty), onRefresh = actions.onRefresh)
                 else -> EntryCollection(
@@ -936,9 +1033,12 @@ private fun SearchFooter(error: UiError?, actions: BrowserActions) {
     }
 }
 
+/** One sentence on a resting tile; pulling down asks the computer again (the empty path is refreshable too). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EmptyMessage(text: String, onRefresh: (() -> Unit)?) {
+    val haptics = rememberGanderHaptics()
+    val c = GanderTheme.colors
     val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -948,20 +1048,35 @@ private fun EmptyMessage(text: String, onRefresh: (() -> Unit)?) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(GanderIcons.Folder, contentDescription = null, tint = GanderTheme.colors.text3, modifier = Modifier.size(40.dp))
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(GanderShape.TileLarge)
+                    .background(c.surface2),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(GanderIcons.Folder, contentDescription = null, tint = c.text3, modifier = Modifier.size(32.dp))
+            }
             Text(
                 text,
                 style = MaterialTheme.typography.bodyLarge,
-                color = GanderTheme.colors.text2,
+                color = c.text2,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 16.dp),
             )
         }
     }
     if (onRefresh == null) {
         content()
     } else {
-        PullToRefreshBox(isRefreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) { content() }
+        PullToRefreshBox(
+            isRefreshing = false,
+            onRefresh = {
+                haptics.tick()
+                onRefresh()
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { content() }
     }
 }
 
@@ -979,6 +1094,7 @@ private fun EntryCollection(
     footer: @Composable () -> Unit,
 ) {
     var pulled by remember { mutableStateOf(false) }
+    val haptics = rememberGanderHaptics()
     val busy = state.listing.refreshing || state.recent.loading || state.search.searching
     LaunchedEffect(busy) { if (!busy) pulled = false }
 
@@ -1001,6 +1117,7 @@ private fun EntryCollection(
         isRefreshing = pulled && busy,
         onRefresh = {
             pulled = true
+            haptics.tick()
             actions.onRefresh()
         },
         modifier = Modifier.fillMaxSize(),
@@ -1024,14 +1141,15 @@ private fun EntryCollection(
                     .fillMaxSize()
                     .testTag(BrowserTags.GRID),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(displays, key = { it.path }) { display ->
                     EntryGridCell(
                         display = display,
                         onClick = { actions.onEntryClick(display.entry) },
                         onLongClick = { actions.onEntryLongClick(display.entry) },
+                        modifier = itemMotion(),
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { footer() }
@@ -1059,6 +1177,7 @@ private fun EntryCollection(
                         display = display,
                         onClick = { actions.onEntryClick(display.entry) },
                         onLongClick = { actions.onEntryLongClick(display.entry) },
+                        modifier = itemMotion(),
                     )
                 }
                 item { footer() }

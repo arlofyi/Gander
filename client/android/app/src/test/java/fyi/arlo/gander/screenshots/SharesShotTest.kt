@@ -9,7 +9,7 @@ import fyi.arlo.gander.ui.browser.SharesUiState
 import org.junit.Test
 
 class SharesShotTest : ScreenshotTest() {
-    private fun show(state: String, ui: SharesUiState) = shoot("shares", state) {
+    private fun show(state: String, ui: SharesUiState, settleMillis: Long = 0) = shoot("shares", state, settleMillis = settleMillis) {
         SharesContent(ui, onBack = {}, onOpenShare = {}, onRefresh = {})
     }
 
@@ -22,7 +22,7 @@ class SharesShotTest : ScreenshotTest() {
         )
         show("list", SharesUiState(hostName = "studio-pc", loading = false, shares = shares))
         show("cached", SharesUiState(hostName = "studio-pc", loading = false, shares = shares, cachedAtMillis = System.currentTimeMillis() - 2 * 3_600_000L))
-        show("loading", SharesUiState(hostName = "studio-pc", loading = true))
+        show("loading", SharesUiState(hostName = "studio-pc", loading = true), settleMillis = 400)
         show("empty", SharesUiState(hostName = "studio-pc", loading = false))
         show("offline", SharesUiState(hostName = "studio-pc", loading = false, error = UiError(UiErrorKind.OFFLINE)))
     }

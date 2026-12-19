@@ -1,6 +1,10 @@
 package fyi.arlo.gander.screenshots
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import fyi.arlo.gander.core.data.UiError
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import fyi.arlo.gander.core.data.UiErrorKind
 import fyi.arlo.gander.core.data.browse.ViewMode
 import fyi.arlo.gander.core.net.protocol.EntryFlag
@@ -12,6 +16,7 @@ import fyi.arlo.gander.ui.browser.BrowserActions
 import fyi.arlo.gander.ui.browser.BrowserContent
 import fyi.arlo.gander.ui.browser.BrowserUiState
 import fyi.arlo.gander.ui.browser.ListingState
+import fyi.arlo.gander.ui.browser.LocalThumbnailScope
 import org.junit.Test
 
 class BrowserShotTest : ScreenshotTest() {
@@ -19,8 +24,8 @@ class BrowserShotTest : ScreenshotTest() {
         dir("Clients"),
         dir("Invoices"),
         dir("Archive 2025", flags = listOf(EntryFlag.CLOUD_ONLY)),
-        file("Q3 review deck.pptx", size = 48_213_001, preview = PreviewKind.OFFICE),
-        file("Site plan.pdf", size = 2_412_033, preview = PreviewKind.PDF),
+        file("Q3 review deck.pptx", size = 48_213_001, preview = PreviewKind.OFFICE).copy(thumb = true),
+        file("Site plan.pdf", size = 2_412_033, preview = PreviewKind.PDF).copy(thumb = true),
         file("Launch photo.jpg", size = 4_812_300, preview = PreviewKind.IMAGE),
         file("notes.md", size = 2_048, preview = PreviewKind.TEXT),
         file("budget-2026.xlsx", size = 188_201, flags = listOf(EntryFlag.READONLY)),
@@ -35,8 +40,12 @@ class BrowserShotTest : ScreenshotTest() {
         listing = ListingState(entries = entries, loaded = true),
     )
 
-    private fun show(state: String, ui: BrowserUiState) = shoot("browser", state) {
-        BrowserContent(ui, BrowserActions(onFetchSelected = {}))
+    /** Rows and tiles show thumbnails drawn by [fakeThumbnailScope], as they do once the computer has rendered them. */
+    private fun show(state: String, ui: BrowserUiState, settleMillis: Long = 0) = shoot("browser", state, settleMillis = settleMillis) {
+        val scope = fakeThumbnailScope(LocalContext.current)
+        CompositionLocalProvider(LocalThumbnailScope provides scope) {
+            BrowserContent(ui, BrowserActions(onFetchSelected = {}))
+        }
     }
 
     @Test
@@ -45,7 +54,7 @@ class BrowserShotTest : ScreenshotTest() {
         show("grid", base.copy(viewMode = ViewMode.GRID))
         show("folder", base.copy(path = "Clients/Acme", listing = ListingState(entries = entries.drop(3).take(4), loaded = true)))
         show("selecting", base.copy(selection = setOf("Q3 review deck.pptx", "Site plan.pdf")))
-        show("loading", base.copy(listing = ListingState(refreshing = true)))
+        show("loading", base.copy(listing = ListingState(refreshing = true)), settleMillis = 400)
         show("empty", base.copy(path = "Clients/Acme", listing = ListingState(loaded = true)))
         show(
             "offline",

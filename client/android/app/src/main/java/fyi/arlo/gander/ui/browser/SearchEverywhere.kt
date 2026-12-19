@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.browse.SearchFilters
 import fyi.arlo.gander.core.net.protocol.Entry
@@ -210,7 +209,7 @@ private fun GroupFooter(group: ShareResults, actions: EverywhereActions) {
         if (group.partial) {
             Text(
                 stringResource(R.string.search_group_partial),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = GanderTheme.colors.text3,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )

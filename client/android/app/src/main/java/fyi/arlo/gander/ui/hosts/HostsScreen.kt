@@ -1,18 +1,24 @@
 package fyi.arlo.gander.ui.hosts
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -20,12 +26,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,13 +43,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,18 +65,21 @@ import fyi.arlo.gander.core.net.protocol.RelayPath
 import fyi.arlo.gander.ui.common.relativeTimeText
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.ButtonKind
+import fyi.arlo.gander.ui.components.CardSurface
 import fyi.arlo.gander.ui.components.ChipStyle
+import fyi.arlo.gander.ui.components.DelayedSkeleton
 import fyi.arlo.gander.ui.components.EmptyState
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderIconButton
-import fyi.arlo.gander.ui.components.GanderTopBar
-import fyi.arlo.gander.ui.components.LargeTitle
-import fyi.arlo.gander.ui.components.RowDivider
+import fyi.arlo.gander.ui.components.itemMotion
+import fyi.arlo.gander.ui.components.Shimmer
 import fyi.arlo.gander.ui.components.StatusKind
 import fyi.arlo.gander.ui.components.StatusLine
-import fyi.arlo.gander.ui.components.TypeTile
 import fyi.arlo.gander.ui.theme.GanderIcons
+import fyi.arlo.gander.ui.shell.LocalWindowWidthClass
+import fyi.arlo.gander.ui.theme.GanderShape
+import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 import fyi.arlo.gander.ui.theme.LensMark
 
@@ -138,24 +151,37 @@ fun HostsContent(
     onOpenDetails: (hostId: String) -> Unit = {},
 ) {
     val c = GanderTheme.colors
+    val gutter = if (LocalWindowWidthClass.current == WindowWidthSizeClass.Compact) GanderSpacing.Gutter else GanderSpacing.GutterTablet
+    // The large title collapses into the bar as the cards scroll, and comes back at the top.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = c.bg,
         topBar = {
-            GanderTopBar(title = "", modifier = Modifier.statusBarsPadding()) {
-                GanderIconButton(
-                    GanderIcons.Storage,
-                    stringResource(R.string.hosts_storage),
-                    onOpenStorage,
-                    modifier = Modifier.testTag(HostsTags.STORAGE),
-                )
-                GanderIconButton(
-                    GanderIcons.Settings,
-                    stringResource(R.string.hosts_settings),
-                    onOpenSettings,
-                    modifier = Modifier.testTag(HostsTags.SETTINGS),
-                )
-            }
+            LargeTopAppBar(
+                title = { Text(stringResource(R.string.hosts_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    GanderIconButton(
+                        GanderIcons.Storage,
+                        stringResource(R.string.hosts_storage),
+                        onOpenStorage,
+                        modifier = Modifier.testTag(HostsTags.STORAGE),
+                    )
+                    GanderIconButton(
+                        GanderIcons.Settings,
+                        stringResource(R.string.hosts_settings),
+                        onOpenSettings,
+                        modifier = Modifier.testTag(HostsTags.SETTINGS),
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = c.bg,
+                    scrolledContainerColor = c.surface2,
+                    titleContentColor = c.text,
+                    actionIconContentColor = c.text2,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
         },
         floatingActionButton = {
             if (state.cards.isNotEmpty()) {
@@ -178,19 +204,21 @@ fun HostsContent(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (state.cards.isEmpty()) {
-                if (state.loaded) EmptyHosts(state, onAddHost)
-            } else {
-                LazyColumn(
+            when {
+                !state.loaded -> DelayedSkeleton { HostsSkeleton() }
+                state.cards.isEmpty() -> EmptyHosts(state, onAddHost)
+                // One column on a phone, two or more where there is room: the cards keep a readable width.
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 360.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item {
-                        LargeTitle(stringResource(R.string.hosts_title))
-                        PrivateNetworkHint(state.privateNetworkUp, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
+                    item(key = "network", span = { GridItemSpan(maxLineSpan) }) {
+                        PrivateNetworkHint(state.privateNetworkUp, Modifier.padding(start = 4.dp, bottom = 4.dp))
                     }
-                    itemsIndexed(state.cards, key = { _, card -> card.host.id }) { index, card ->
-                        if (index > 0) RowDivider()
+                    items(state.cards, key = { card -> card.host.id }) { card ->
                         HostCardView(
                             card = card,
                             onOpen = { onOpenHost(card.host.id) },
@@ -198,6 +226,7 @@ fun HostsContent(
                             onForget = { onForget(card.host.id) },
                             onDetails = { onOpenDetails(card.host.id) },
                             onPairAgain = onAddHost,
+                            modifier = itemMotion(),
                         )
                     }
                 }
@@ -206,22 +235,31 @@ fun HostsContent(
     }
 }
 
-/** First run (mockup 02): the Lens mark, what Gander needs, and Add a computer. */
+/** First run (mockup 02): the Lens mark, what Gander needs, and Add a computer, centred under the title. */
 @Composable
 private fun EmptyHosts(state: HostsUiState, onAddHost: () -> Unit) {
+    val c = GanderTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        LargeTitle(stringResource(R.string.hosts_title))
-        PrivateNetworkHint(state.privateNetworkUp, Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.weight(1f))
         EmptyState(
             title = stringResource(R.string.hosts_empty_title),
             body = stringResource(R.string.hosts_empty_body),
             note = stringResource(R.string.hosts_empty_note),
-            visual = { LensMark(size = 120.dp) },
-            modifier = Modifier.padding(top = 24.dp),
+            // A resting tile for the mark, so the screen has one clear thing to look at.
+            visual = {
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(c.surface2),
+                    contentAlignment = Alignment.Center,
+                ) { LensMark(size = 56.dp, ink = c.text2) }
+            },
         ) {
             GanderButton(
                 text = stringResource(R.string.hosts_add),
@@ -229,6 +267,35 @@ private fun EmptyHosts(state: HostsUiState, onAddHost: () -> Unit) {
                 icon = GanderIcons.Add,
                 modifier = Modifier.testTag(HostsTags.ADD),
             )
+            PrivateNetworkHint(state.privateNetworkUp, Modifier.padding(top = 12.dp))
+        }
+        Spacer(Modifier.weight(1.4f))
+    }
+}
+
+/** What loading looks like: two cards of the real size, shown only if the list takes longer than 300 ms. */
+@Composable
+private fun HostsSkeleton() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(2) {
+            CardSurface(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Shimmer(Modifier.size(48.dp), GanderShape.Tile)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Shimmer(Modifier.width(160.dp).height(14.dp))
+                        Shimmer(Modifier.width(100.dp).height(10.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -238,14 +305,15 @@ private fun PrivateNetworkHint(up: Boolean, modifier: Modifier = Modifier) {
     StatusLine(
         kind = if (up) StatusKind.ONLINE else StatusKind.WARN,
         text = stringResource(if (up) R.string.hosts_private_network_up else R.string.hosts_private_network_down),
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+        style = MaterialTheme.typography.labelLarge,
         modifier = modifier,
     )
 }
 
 /**
- * One paired computer as a full-bleed block (not a card): device tile, name with the relay chip,
- * status dot and word, the OS, "Paired as", the relay sentence or the problem, and the menu.
+ * One paired computer as a card (radius 16, `surface-1`, elevation e1): device tile, name with the
+ * relay chip, presence (dot and word, then the OS), "Paired as", the relay sentence or the
+ * problem, and the menu. The whole card opens the computer.
  */
 @Composable
 fun HostCardView(
@@ -266,91 +334,84 @@ fun HostCardView(
     val reachable = card.status is HostStatus.Online
     val relayed = (card.status as? HostStatus.Online)?.isRelayed == true
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .testTag(HostsTags.card(host.id))
-            .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        TypeTile(
-            icon = GanderIcons.Desktop,
-            size = 48.dp,
-            container = if (reachable) c.surface3 else c.surface2,
-            tint = if (reachable) c.text else c.text2,
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    host.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (relayed) {
-                    GanderChip(
-                        text = stringResource(R.string.host_relay_chip),
-                        icon = GanderIcons.Relay,
-                        style = ChipStyle.WARN,
-                        small = true,
+    CardSurface(onClick = onOpen, modifier = modifier.fillMaxWidth().testTag(HostsTags.card(host.id))) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            HostTile(reachable)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        host.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (relayed) {
+                        GanderChip(
+                            text = stringResource(R.string.host_relay_chip),
+                            icon = GanderIcons.Relay,
+                            style = ChipStyle.WARN,
+                            small = true,
+                        )
+                    }
+                }
+                PresenceLine(host, card.status)
+                host.pairedAs?.let {
+                    Text(
+                        text = stringResource(R.string.host_paired_as, it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.text3,
                     )
                 }
-            }
-            StatusLine(host, card.status)
-            host.pairedAs?.let {
-                Text(
-                    text = stringResource(R.string.host_paired_as, it),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                    color = c.text3,
-                )
-            }
-            RelayLine(card.status)
-            if (card.status.isRemovedOnHost) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    GanderButton(
-                        text = stringResource(R.string.host_removed_pair_again),
-                        onClick = onPairAgain,
-                        small = true,
-                        modifier = Modifier.testTag(HostsTags.pairAgain(host.id)),
-                    )
-                    GanderButton(
-                        text = stringResource(R.string.host_menu_forget),
-                        onClick = { forgetting = true },
-                        kind = ButtonKind.TEXT,
-                        small = true,
-                        modifier = Modifier.testTag(HostsTags.forgetNow(host.id)),
-                    )
+                RelayLine(card.status)
+                if (card.status.isRemovedOnHost) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        GanderButton(
+                            text = stringResource(R.string.host_removed_pair_again),
+                            onClick = onPairAgain,
+                            small = true,
+                            modifier = Modifier.testTag(HostsTags.pairAgain(host.id)),
+                        )
+                        GanderButton(
+                            text = stringResource(R.string.host_menu_forget),
+                            onClick = { forgetting = true },
+                            kind = ButtonKind.TEXT,
+                            small = true,
+                            modifier = Modifier.testTag(HostsTags.forgetNow(host.id)),
+                        )
+                    }
                 }
             }
-        }
-        Box {
-            GanderIconButton(GanderIcons.More, stringResource(R.string.action_more), { menuOpen = true })
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = c.surface2) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.host_menu_details)) },
-                    modifier = Modifier.testTag(HostsTags.details(host.id)),
-                    onClick = {
-                        menuOpen = false
-                        onDetails()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.host_menu_rename)) },
-                    onClick = {
-                        menuOpen = false
-                        renaming = true
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.host_menu_forget), color = c.bad) },
-                    onClick = {
-                        menuOpen = false
-                        forgetting = true
-                    },
-                )
+            Box {
+                GanderIconButton(GanderIcons.More, stringResource(R.string.action_more), { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = c.surface2) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.host_menu_details)) },
+                        modifier = Modifier.testTag(HostsTags.details(host.id)),
+                        onClick = {
+                            menuOpen = false
+                            onDetails()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.host_menu_rename)) },
+                        onClick = {
+                            menuOpen = false
+                            renaming = true
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.host_menu_forget), color = c.bad) },
+                        onClick = {
+                            menuOpen = false
+                            forgetting = true
+                        },
+                    )
+                }
             }
         }
     }
@@ -387,6 +448,26 @@ fun HostCardView(
     }
 }
 
+/** The 48 dp device tile (radius 12): `surface-3` while the computer answers, `surface-2` when it does not. */
+@Composable
+private fun HostTile(reachable: Boolean) {
+    val c = GanderTheme.colors
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(GanderShape.Tile)
+            .background(if (reachable) c.surface3 else c.surface2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            GanderIcons.Desktop,
+            contentDescription = null,
+            tint = if (reachable) c.text else c.text2,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
 @Composable
 private fun osLabel(os: HostOs): String = stringResource(
     when (os) {
@@ -402,17 +483,17 @@ private fun osLabel(os: HostOs): String = stringResource(
  * "offline" gets its own sentence. Never colour alone: each state has its own dot shape and word.
  */
 @Composable
-private fun StatusLine(host: PairedHost, status: HostStatus) {
+private fun PresenceLine(host: PairedHost, status: HostStatus) {
     val c = GanderTheme.colors
     val lastSeen = host.lastSeenAtMillis
-    val meta = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+    val meta = MaterialTheme.typography.labelLarge
     @Composable
     fun line(kind: StatusKind, word: String, extra: String?, tag: String? = null) {
         Row(
             // Its own node, so a tag on the line is found even though the block is one tap target.
             modifier = Modifier.semantics(mergeDescendants = true) {}.then(if (tag != null) Modifier.testTag(tag) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatusLine(kind = kind, text = word, style = meta)
             if (extra != null) Text(extra, style = meta, color = c.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -430,7 +511,7 @@ private fun StatusLine(host: PairedHost, status: HostStatus) {
             line(StatusKind.BAD, stringResource(R.string.host_status_removed), null, HostsTags.removed(host.id))
             Text(
                 text = stringResource(R.string.host_removed_body),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = c.text2,
             )
         }
@@ -452,19 +533,20 @@ private fun StatusLine(host: PairedHost, status: HostStatus) {
 private fun ProblemText(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+        style = MaterialTheme.typography.bodySmall,
         color = GanderTheme.colors.bad,
     )
 }
 
-/** Always followed by one plain sentence (design document section 8, relay chip). */
+/** The relay chip is always followed by one plain sentence (design document section 8), kept to a caption. */
 @Composable
 private fun RelayLine(status: HostStatus) {
     if (status !is HostStatus.Online || !status.isRelayed) return
     Text(
         text = stringResource(if (status.relay == RelayPath.PEER_RELAY) R.string.host_relay_peer else R.string.host_relay_derp),
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-        color = GanderTheme.colors.text3,
+        style = MaterialTheme.typography.bodySmall,
+        color = GanderTheme.colors.text2,
+        modifier = Modifier.padding(top = 2.dp),
     )
 }
 

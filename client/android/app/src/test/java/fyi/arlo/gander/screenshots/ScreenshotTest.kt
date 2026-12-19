@@ -65,6 +65,8 @@ abstract class ScreenshotTest {
         screen: String,
         state: String,
         variants: List<Variant> = Variant.entries,
+        /** Virtual time to let pass before the capture: a delayed skeleton appears after 300 ms. */
+        settleMillis: Long = 0,
         content: @Composable (Variant) -> Unit,
     ) {
         for (variant in variants) {
@@ -77,6 +79,10 @@ abstract class ScreenshotTest {
                 }
             }
             composeRule.waitForIdle()
+            if (settleMillis > 0) {
+                composeRule.mainClock.advanceTimeBy(settleMillis)
+                composeRule.waitForIdle()
+            }
             composeRule.onRoot().captureRoboImage(File("src/test/screenshots/$screen/$state-${variant.label}.png").path)
         }
     }

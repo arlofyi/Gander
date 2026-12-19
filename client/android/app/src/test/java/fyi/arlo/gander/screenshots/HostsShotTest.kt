@@ -11,7 +11,7 @@ import fyi.arlo.gander.ui.hosts.HostsUiState
 import org.junit.Test
 
 class HostsShotTest : ScreenshotTest() {
-    private fun show(state: String, ui: HostsUiState) = shoot("hosts", state) {
+    private fun show(state: String, ui: HostsUiState, settleMillis: Long = 0) = shoot("hosts", state, settleMillis = settleMillis) {
         HostsContent(
             state = ui,
             onOpenHost = {},
@@ -43,5 +43,6 @@ class HostsShotTest : ScreenshotTest() {
         )
         show("checking", HostsUiState(loaded = true, cards = listOf(HostCard(studio, HostStatus.Checking))))
         show("empty", HostsUiState(loaded = true, privateNetworkUp = false))
+        show("loading", HostsUiState(loaded = false), settleMillis = 400)
     }
 }

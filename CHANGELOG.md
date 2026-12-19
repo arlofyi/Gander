@@ -254,6 +254,16 @@
   fades, mirrored on Back, 300 ms), switching between Computers, Downloads and Settings is a
   fade through, a viewer cross-fades; with "Remove animations" every change is a 100 ms fade. Predictive back
   is on (`enableOnBackInvokedCallback`), and the bottom bar slides in and out with the screen's chrome.
+- A5 computers and files: the computers screen has a large title that collapses into the bar,
+  host cards (radius 16, resting elevation) with presence, the relay chip and a one-line relay
+  note, a designed empty state and a delayed skeleton; the shared folders of a computer are cards
+  too. The browser's title collapses as the list scrolls and a breadcrumb starts at the computer;
+  rows are 64 dp with a 40 dp tile (radius 12) whose thumbnail is clipped to the same shape and
+  figures in tabular type; opening a folder slides the list in from the right and going up slides
+  it from the left (a fade with "Remove animations"); rows and tiles animate in and out and
+  selection tints to `surface-3`. Loading is one delayed skeleton (no progress bar beside it), the
+  empty folder can be pulled to refresh, and a long press and a pull give a haptic tick. No inline
+  font sizes remain in these screens.
 
 ## 0.1.1 - 2026-11-03
 
