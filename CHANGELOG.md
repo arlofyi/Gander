@@ -110,6 +110,23 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): Home fits at 1040 x 700, so the update question is no longer cut off at
+  the bottom. A firewall problem is one heading and the card under it (the heading no longer
+  repeats the card's sentence); event rows are the spec's 32 px; the overview tiles are 104 px
+  high and wrap their caption to two lines instead of cutting "Galaxy Tab S9 is on a new network
+  n..."; "1 min ago" is set smaller than the counts so the counts lead. The update question has
+  its own words ("Check daily" / "Not now", and a one-line explanation), so first run no longer
+  shows two "Turn on" buttons. Pages are padded 32 at the sides and above (was 24 above).
+- host-ui (review round 1): the empty-state mark is the Lens drawn as a thin one-colour line mark
+  in `text_3` (`glyphs::lens_muted`), not the dark app-icon tile faded to grey, which was a heavy
+  block on a card.
+- host-ui (review round 1): the pairing QR code is drawn in whole physical pixels per module
+  (`qr_pixel_scale`, texture of one texel per module, image placed on the pixel grid), chosen in
+  pixels and not points, so the modules are even at 125 % and 150 % scaling. The manual details
+  next to it are rows of Address, Name and Port (mono values) instead of a pile of values with a
+  lower-case "port".
+- docs: the bundled-fonts README said the licences ship under `licenses/` in the Linux archive;
+  they are plain files at the top level of `gander-<version>/`.
 - host-ui (review round 1): the pairing and dialog copy says one thing once. A request asks "Only
   allow it if the code on your phone matches." (the button says Allow, so the text no longer says
   "approve") and tells the owner to click Deny once, not twice. After Allow the window names the

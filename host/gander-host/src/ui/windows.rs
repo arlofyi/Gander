@@ -95,6 +95,8 @@ const SIDEBAR_WIDTH: f32 = 232.0;
 /// Height of a navigation row and the gap between rows.
 const NAV_ROW: f32 = 32.0;
 const NAV_GAP: f32 = 2.0;
+/// Page padding at the sides and above the content (spec 3.5: desktop page padding 32).
+const PAGE_PAD: f32 = 32.0;
 /// The content never grows wider than this: on a maximised window it sits in the middle.
 const CONTENT_MAX_WIDTH: f32 = 960.0;
 
@@ -142,8 +144,8 @@ pub fn main_window(
     out
 }
 
-/// The content page: `bg`, a 1 px `line` against the sidebar (`sidebar_edge`), padded 32 at the sides and 24 above,
-/// at most [`CONTENT_MAX_WIDTH`] wide and centred.
+/// The content page: `bg`, a 1 px `line` against the sidebar (`sidebar_edge`), padded 32 at the
+/// sides and above (spec 3.5) and 24 below, at most [`CONTENT_MAX_WIDTH`] wide and centred.
 fn page_layer(ctx: &egui::Context, sidebar_edge: bool, add: impl FnOnce(&mut egui::Ui)) {
     let p = pal_ctx(ctx);
     egui::CentralPanel::default()
@@ -157,11 +159,11 @@ fn page_layer(ctx: &egui::Context, sidebar_edge: bool, add: impl FnOnce(&mut egu
                     Stroke::new(1.0_f32, p.line),
                 );
             }
-            let width = (rect.width() - 64.0).min(CONTENT_MAX_WIDTH);
+            let width = (rect.width() - 2.0 * PAGE_PAD).min(CONTENT_MAX_WIDTH);
             let left = rect.center().x - width / 2.0;
             let inner = egui::Rect::from_min_max(
-                egui::pos2(left, rect.top() + 24.0),
-                egui::pos2(left + width, rect.bottom() - 16.0),
+                egui::pos2(left, rect.top() + PAGE_PAD),
+                egui::pos2(left + width, rect.bottom() - 24.0),
             );
             let mut child = ui.new_child(
                 egui::UiBuilder::new()

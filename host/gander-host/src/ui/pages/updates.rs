@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Updates (ADR-0010): the row on Home and the "Updates" section of Settings.
 //!
-//! - The Home row (slim and quiet, at the bottom of the page) asks once whether Gander may check GitHub ("Turn on" / "Not now"); later it
+//! - The Home row (slim and quiet, at the bottom of the page) asks once whether Gander may check GitHub ("Check daily" / "Not now"); later it
 //!   announces a found version with its notes and Install / Later, and shows the install's
 //!   progress (downloading, waiting for a stream or transfer to end, restarting).
 //! - Settings has the switch, Check now and the last check's result. Only a failed Check now is
@@ -19,8 +19,7 @@ use crate::update::{CheckOutcome, InstallPhase, UpdateView};
 pub const CONSENT_TITLE: &str = "Check GitHub for Gander updates once a day?";
 
 /// Under it.
-pub const CONSENT_BODY: &str = "Nothing is installed without asking. Gander only asks GitHub \
-    for the latest release; it sends no identifier.";
+pub const CONSENT_BODY: &str = "Nothing is installed without asking, and no identifier is sent.";
 
 /// What a development build says.
 pub const MANAGED_BY_BUILD: &str = "Updates are managed by your build.";
@@ -143,9 +142,9 @@ pub fn home_row(ui: &mut egui::Ui, cx: &mut Cx<'_>) -> bool {
             CONSENT_TITLE,
             CONSENT_BODY,
             |ui| {
-                // Home already has its one primary action (Add a device): these are quiet.
+                // Quiet buttons, and not a second "Turn on": the setup checklist has one.
                 if ui
-                    .add(Btn::new("Turn on").kind(Kind::Tonal).compact())
+                    .add(Btn::new("Check daily").kind(Kind::Tonal).compact())
                     .clicked()
                 {
                     let _ = cx.ctrl.set_update_checks(true);
@@ -344,7 +343,7 @@ mod tests {
         let mut h = harness(Arc::clone(&ctrl), false);
         h.run();
         assert!(h.query_by_label(CONSENT_TITLE).is_some());
-        h.get_by_label("Turn on").click();
+        h.get_by_label("Check daily").click();
         h.run();
         assert_eq!(ctrl.calls(), vec![Call::SetUpdateChecks(true)]);
         assert!(h.query_by_label(CONSENT_TITLE).is_none(), "asked once");

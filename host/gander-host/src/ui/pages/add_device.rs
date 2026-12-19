@@ -28,9 +28,6 @@ use crate::ui::qr::QrMatrix;
 use crate::ui::theme::{self, pal};
 use crate::ui::widgets::{self, Bar, Btn, Kind};
 
-/// Pixels per QR module.
-const QR_SCALE: usize = 6;
-
 /// How long Allow stays disabled after a request appears.
 pub const ALLOW_DELAY: Duration = Duration::from_secs(2);
 
@@ -154,9 +151,20 @@ const PAIRING_CODE_SIZE: f32 = 36.0;
 /// Width of the left column of the pairing window (the QR card).
 const LEFT_COLUMN: f32 = 232.0;
 
-/// The QR image is drawn this wide at most: a whole number of points per module, so the modules
-/// stay crisp (the texture carries its own quiet zone).
+/// The QR image is drawn this wide at most, in points (the texture carries its own quiet zone).
 const QR_SIDE: f32 = 208.0;
+
+/// How the code is drawn at `pixels_per_point`: the whole number of physical **pixels** each module
+/// gets, and the side of the image in points. The count is chosen in pixels, not points, because
+/// at 125 % or 150 % a whole number of points is a fraction of a pixel and the modules come out
+/// uneven (some a pixel wider than their neighbours), which a phone camera reads worse.
+pub fn qr_pixel_scale(modules: usize, max_side_points: f32, pixels_per_point: f32) -> (u32, f32) {
+    let ppp = pixels_per_point.max(0.5);
+    let px = (max_side_points * ppp / modules.max(1) as f32)
+        .floor()
+        .max(1.0);
+    (px as u32, modules as f32 * px / ppp)
+}
 
 fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let p = pal(ui);
@@ -183,9 +191,10 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             != Some((snap.generation, &payload.addresses))
     {
         if let Some(matrix) = QrMatrix::for_payload(payload) {
+            // One texel per module: the module size is chosen at draw time, in pixels.
             st.texture = Some(ui.ctx().load_texture(
                 "pairing-qr",
-                matrix.to_image(QR_SCALE),
+                matrix.to_image(1),
                 egui::TextureOptions::NEAREST,
             ));
             st.generation = Some((snap.generation, payload.addresses.clone()));
@@ -209,9 +218,30 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                         .shadow(theme::shadow_e1(p))
                         .inner_margin(Margin::same(6))
                         .show(ui, |ui| {
-                            let modules = tex.size()[0] as f32 / QR_SCALE as f32;
-                            let side = modules * (QR_SIDE / modules).floor().max(1.0);
-                            ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(side)));
+                            let ppp = ui.ctx().pixels_per_point();
+                            let (_, side) = qr_pixel_scale(tex.size()[0], QR_SIDE, ppp);
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::splat(side), egui::Sense::hover());
+                            response.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Image,
+                                    true,
+                                    "Pairing code to scan",
+                                )
+                            });
+                            // On the pixel grid, so every module is the same whole number of
+                            // pixels: the corner is rounded to a pixel, the size already is one.
+                            let snap = |v: f32| (v * ppp).round() / ppp;
+                            let at = egui::pos2(snap(rect.min.x), snap(rect.min.y));
+                            ui.painter().image(
+                                tex.id(),
+                                egui::Rect::from_min_size(at, Vec2::splat(side)),
+                                egui::Rect::from_min_max(
+                                    egui::pos2(0.0, 0.0),
+                                    egui::pos2(1.0, 1.0),
+                                ),
+                                egui::Color32::WHITE,
+                            );
                         });
                 }
                 ui.add_space(8.0);
@@ -242,28 +272,28 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 widgets::card(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     ui.label(
-                        theme::label(
-                            ui,
-                            "No camera? Type one of these addresses in the app instead",
-                        )
-                        .color(p.text_2),
+                        theme::label(ui, "No camera? Type this in the app instead").color(p.text_2),
                     );
-                    ui.add_space(2.0);
-                    for a in &qr.addresses {
-                        ui.label(theme::mono_at(a.to_string(), theme::TITLE, p.text_1));
-                    }
-                    if let Some(m) = &qr.magic_dns {
-                        ui.label(theme::mono_at(m, theme::BODY, p.text_1));
-                    }
-                    ui.add_space(2.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.label(theme::label(ui, "port").color(p.text_3));
-                        ui.label(theme::mono_at(qr.port.to_string(), theme::BODY, p.text_1));
-                    });
-                    ui.label(
-                        theme::label(ui, format!("Computer: {}", qr.host_name)).color(p.text_3),
-                    );
+                    ui.add_space(4.0);
+                    // What to type, one fact a row: the word, then the value in mono.
+                    egui::Grid::new("manual-pairing")
+                        .num_columns(2)
+                        .spacing([16.0, 4.0])
+                        .show(ui, |ui| {
+                            for a in &qr.addresses {
+                                ui.label(theme::label(ui, "Address").color(p.text_3));
+                                ui.label(theme::mono_at(a.to_string(), theme::TITLE, p.text_1));
+                                ui.end_row();
+                            }
+                            if let Some(m) = &qr.magic_dns {
+                                ui.label(theme::label(ui, "Name").color(p.text_3));
+                                ui.label(theme::mono_at(m, theme::BODY, p.text_1));
+                                ui.end_row();
+                            }
+                            ui.label(theme::label(ui, "Port").color(p.text_3));
+                            ui.label(theme::mono_at(qr.port.to_string(), theme::BODY, p.text_1));
+                            ui.end_row();
+                        });
                 });
             }
         });
@@ -657,6 +687,26 @@ mod tests {
         assert!(h.query_by_label("Only add a device you own.").is_some());
         // The secret is never drawn as text.
         assert!(h.query_by_label_contains("demo-secret").is_none());
+    }
+
+    #[test]
+    fn the_code_is_drawn_in_whole_pixels_per_module_at_any_scale() {
+        // A version 5 code with its quiet zone: 37 + 8 modules.
+        for modules in [29 + 8, 37 + 8, 57 + 8] {
+            for ppp in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+                let (px, side) = qr_pixel_scale(modules, QR_SIDE, ppp);
+                assert!(px >= 1);
+                // The side is a whole number of pixels, each module a whole number of them.
+                let pixels = side * ppp;
+                assert!(
+                    (pixels - (modules as u32 * px) as f32).abs() < 1e-3,
+                    "{modules} modules at {ppp}: {pixels} px for {px} px a module"
+                );
+                assert!(side <= QR_SIDE + 1e-3, "never wider than the slot");
+                // And not much smaller: within one module of the slot.
+                assert!(side > QR_SIDE - (modules as f32 / ppp), "{side}");
+            }
+        }
     }
 
     #[test]

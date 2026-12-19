@@ -223,12 +223,7 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
                 .to_owned(),
         ),
         // The card under this carries the cause and the way to Network.
-        Some(Blocker::Firewall) => (
-            Dot::Warn,
-            "Needs attention",
-            "Gander is listening, but your devices may not be able to reach it. Fix this first."
-                .to_owned(),
-        ),
+        Some(Blocker::Firewall) => (Dot::Warn, "Needs attention", String::new()),
         // "Ready" is earned: a private network, a shared folder and a paired device. Starting at
         // sign-in is a comfort, listed below, that does not stop anything working.
         None if !can_be_used(cx.data) => (
@@ -254,11 +249,13 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             });
         }
     });
-    ui.add_space(2.0);
-    ui.scope(|ui| {
-        ui.set_max_width(ui.available_width().min(580.0));
-        ui.add(egui::Label::new(theme::body(ui, sub).color(p.text_2)).wrap());
-    });
+    if !sub.is_empty() {
+        ui.add_space(2.0);
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width().min(580.0));
+            ui.add(egui::Label::new(theme::body(ui, sub).color(p.text_2)).wrap());
+        });
+    }
     ui.add_space(16.0);
 }
 
@@ -605,6 +602,7 @@ fn overview(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             unit: String::new(),
             sub: shares_sub,
             page: Page::Shares,
+            phrase: false,
         },
         Tile {
             id: "devices",
@@ -614,6 +612,7 @@ fn overview(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             unit: format!("of {} online", active.len()),
             sub: devices_sub,
             page: Page::Devices,
+            phrase: false,
         },
         Tile {
             id: "activity",
@@ -623,6 +622,7 @@ fn overview(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             unit: String::new(),
             sub: last_sub,
             page: Page::Activity,
+            phrase: true,
         },
     ];
     ui.horizontal(|ui| {
@@ -643,12 +643,17 @@ struct Tile {
     unit: String,
     sub: String,
     page: Page,
+    /// The value is a phrase, not a count ("1 min ago"): set smaller so the counts lead.
+    phrase: bool,
 }
 
-/// One overview tile: a label, a big value, a unit, a caption, and a chevron that says it opens
-/// something. The whole tile is the button.
+/// Height of an overview tile: the label, the value, and a caption of up to two lines.
+const TILE_HEIGHT: f32 = 104.0;
+
+/// One overview tile: a label, a big value, a unit, a caption (two lines at most, never cut in the
+/// middle of a word), and a chevron that says it opens something. The whole tile is the button.
 fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 100.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, TILE_HEIGHT), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t.open));
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if !ui.is_rect_visible(rect) {
@@ -690,7 +695,7 @@ fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response 
         theme::mix(p.text_3, p.text_1, hover),
     );
     // The value, with its unit after it on the same baseline.
-    let big = if t.value.chars().count() > 9 {
+    let big = if t.phrase || t.value.chars().count() > 9 {
         theme::TITLE
     } else {
         theme::DISPLAY
@@ -700,7 +705,7 @@ fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response 
         egui::FontId::new(big, theme::semibold(ctx)),
         p.text_1,
     );
-    let value_pos = pos2(left, rect.top() + 56.0 - value.size().y / 2.0);
+    let value_pos = pos2(left, rect.top() + 50.0 - value.size().y / 2.0);
     let value_w = value.size().x;
     painter.galley(value_pos, value, p.text_1);
     if !t.unit.is_empty() {
@@ -711,24 +716,23 @@ fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response 
         );
         let pos = pos2(
             left + value_w + 6.0,
-            rect.top() + 56.0 + 8.0 - unit.size().y,
+            rect.top() + 50.0 + 8.0 - unit.size().y,
         );
         painter.galley(pos, unit, p.text_2);
     }
-    // The caption, cut to the tile.
-    let sub = fit_end(
-        ctx,
-        &t.sub,
-        &egui::FontId::new(theme::CAPTION, theme::medium(ctx)),
-        right - left,
-    );
-    painter.text(
-        pos2(left, rect.bottom() - 16.0),
-        egui::Align2::LEFT_CENTER,
-        sub,
+    // The caption: up to two lines, then an ellipsis.
+    let mut job = egui::text::LayoutJob::simple(
+        t.sub.clone(),
         egui::FontId::new(theme::CAPTION, theme::medium(ctx)),
         p.text_3,
+        right - left,
     );
+    job.wrap.max_rows = 2;
+    job.wrap.break_anywhere = false;
+    job.wrap.overflow_character = Some('\u{2026}');
+    let caption = ctx.fonts_mut(|f| f.layout_job(job));
+    ui.painter()
+        .galley(pos2(left, rect.top() + 72.0), caption, p.text_3);
     response
 }
 
@@ -901,7 +905,8 @@ pub(crate) fn event_row(
     rule_below: bool,
     tint: Option<egui::Color32>,
 ) -> egui::Response {
-    const HEIGHT: f32 = 36.0;
+    // The spec's desktop list row.
+    const HEIGHT: f32 = 32.0;
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
     if let Some(fill) = tint {
@@ -974,30 +979,6 @@ pub(crate) fn event_row(
         );
     }
     response
-}
-
-/// `text` cut to fit `max_width` in `font`, with an ellipsis at the end: a sentence loses its
-/// tail, unlike a path (see [`widgets::fit_middle`]), which keeps both ends.
-fn fit_end(ctx: &egui::Context, text: &str, font: &egui::FontId, max_width: f32) -> String {
-    let width_of =
-        |s: &str| ctx.fonts_mut(|f| s.chars().map(|c| f.glyph_width(font, c)).sum::<f32>());
-    if width_of(text) <= max_width {
-        return text.to_owned();
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let (mut lo, mut hi) = (0usize, chars.len());
-    // The most characters that still fit with the ellipsis behind them.
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        let candidate: String = chars[..mid].iter().collect::<String>() + "\u{2026}";
-        if width_of(&candidate) <= max_width {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    let head: String = chars[..lo].iter().collect();
-    format!("{}\u{2026}", head.trim_end())
 }
 
 /// `14:29`: hours and minutes in the owner's time zone.

@@ -458,14 +458,51 @@ pub fn icon(ui: &mut egui::Ui, icon: Icon, size: f32, color: Color32) -> Respons
     response
 }
 
-/// The Lens app icon at `size` points, faded to a quiet mark for empty states.
+/// The Lens as a light, one-colour line mark for empty states: the ring, the handle, the
+/// goose's neck and head, drawn as strokes in `text_3` (never the dark app-icon tile, which is
+/// heavy on a card, and never orange: orange is for someone looking). `size` points square.
 pub fn lens_muted(ui: &mut egui::Ui, size: f32) -> Response {
-    let tex = lens_texture(ui);
-    ui.add(
-        egui::Image::new(&tex)
-            .fit_to_exact_size(Vec2::splat(size))
-            .tint(Color32::from_white_alpha(120)),
-    )
+    let p = super::theme::pal(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_lens_mark(ui.painter(), rect, p.text_3, p.surface_1);
+    }
+    response
+}
+
+/// The strokes of [`lens_muted`] in `rect` (a square), in `color`, with the goose's eye cut out in
+/// `eye` (the colour of the surface behind). Coordinates are the brand SVG's 100-unit grid with
+/// the strokes at 60 % of its weight, so the mark reads as an outline.
+fn paint_lens_mark(painter: &Painter, rect: Rect, color: Color32, eye: Color32) {
+    let k = rect.width() / 100.0;
+    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * k;
+    // The ring and the handle.
+    painter.circle_stroke(at(44.0, 44.0), 31.0 * k, Stroke::new(5.0 * k, color));
+    painter.line_segment(
+        [at(66.0, 66.0), at(84.0, 84.0)],
+        Stroke::new(6.5 * k, color),
+    );
+    painter.circle_filled(at(84.0, 84.0), 3.8 * k, color);
+    // The neck, a soft S inside the ring.
+    painter.add(CubicBezierShape::from_points_stroke(
+        [
+            at(37.5, 73.5),
+            at(31.0, 60.0),
+            at(44.0, 55.0),
+            at(46.5, 38.0),
+        ],
+        false,
+        Color32::TRANSPARENT,
+        Stroke::new(5.5 * k, color),
+    ));
+    // The head, its eye, and the beak.
+    painter.circle_filled(at(47.0, 33.5), 9.5 * k, color);
+    painter.circle_filled(at(51.2, 30.7), 2.2 * k, eye);
+    painter.add(egui::Shape::convex_polygon(
+        vec![at(54.0, 28.5), at(73.5, 34.5), at(54.0, 39.5)],
+        color,
+        Stroke::NONE,
+    ));
 }
 
 fn lens_texture(ui: &egui::Ui) -> egui::TextureHandle {

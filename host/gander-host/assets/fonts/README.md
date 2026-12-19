@@ -2,8 +2,9 @@
 
 The host's windows draw with Inter (text) and JetBrains Mono (paths, sizes, codes). Both are
 licensed under the SIL Open Font License 1.1; the licence texts sit next to the fonts and are
-repeated in `THIRD-PARTY-NOTICES.txt` (`cargo xtask notices`) and in the Linux release archive
-(`licenses/`). The files are embedded with `include_bytes!` in `src/ui/theme.rs`; nothing is read
+repeated in `THIRD-PARTY-NOTICES.txt` (`cargo xtask notices`) and in the Linux release archive,
+where they are plain files at the top level of `gander-<version>/` (`Inter-LICENSE.txt` and
+`JetBrainsMono-OFL.txt`): the self-update refuses sub-folders. The files are embedded with `include_bytes!` in `src/ui/theme.rs`; nothing is read
 from the system at run time.
 
 | File | Family and weight | Source | Version | SHA-256 |
