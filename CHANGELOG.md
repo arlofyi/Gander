@@ -7,6 +7,13 @@
 - Release signing keys move to a `release` environment that only `v*` tag runs can use, and the
   release workflow refuses a tag whose commit is not on `main`. How to cut a release:
   `docs/release/releasing.md`.
+### Fixed
+
+- Android: folders with more than a few dozen entries showed "Gander can't reach <computer>" although
+  the host had answered. The response body was read on the main thread after `Call.await()`
+  resumed there; when the body was not yet buffered, Android threw `NetworkOnMainThreadException`,
+  which the client mapped to a connectivity error. API calls, previews and thumbnails now read
+  their bodies on `Dispatchers.IO`.
 
 ### Docs
 

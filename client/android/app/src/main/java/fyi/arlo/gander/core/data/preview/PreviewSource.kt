@@ -6,8 +6,10 @@ import fyi.arlo.gander.core.net.GanderHttpClients
 import fyi.arlo.gander.core.net.await
 import fyi.arlo.gander.core.net.protocol.PreviewInfo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -145,9 +147,10 @@ const val TEXT_NEXT_HEADER = "X-Gander-Text-Next"
 internal class FetchedBody(val bytes: ByteString, val mimeType: String?, val headers: Headers)
 
 /** GET [request] and buffer at most [limit] bytes; protocol errors become [GanderError]s. */
-internal suspend fun OkHttpClient.fetchBody(request: Request, limit: Long): FetchedBody {
+/** Runs on IO: the body is read after `await()`, which resumes on the caller's dispatcher. */
+internal suspend fun OkHttpClient.fetchBody(request: Request, limit: Long): FetchedBody = withContext(Dispatchers.IO) {
     try {
-        return newCall(request).await().use { response ->
+        newCall(request).await().use { response ->
             if (!response.isSuccessful) {
                 val body = response.peekBody(MAX_ERROR_BYTES).string()
                 throw GanderError.fromResponse(response.code, body, response.header("Retry-After"))
