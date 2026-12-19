@@ -1106,6 +1106,222 @@ pub fn fit_middle(ctx: &egui::Context, text: &str, font: &FontId, max_width: f32
     middle_ellipsis(text, lo)
 }
 
+// ---- page kit additions (H5) ----
+
+/// A quiet destructive command: danger-coloured text on no fill with a `danger_c` wash on hover,
+/// 28 px high. For Revoke and Stop sharing, where a red outline on every row would shout; the
+/// confirmation that follows carries the red button. `name` is the accessible name ("Revoke
+/// Pixel 9").
+pub fn danger_link(ui: &mut Ui, text: &str, name: &str) -> Response {
+    let p = pal(ui);
+    let galley = WidgetText::from(theme::label(ui, text)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Button,
+    );
+    let size = Vec2::new(galley.size().x + 24.0, BTN_HEIGHT_COMPACT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
+    let response = if enabled {
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    if ui.is_rect_visible(rect) {
+        let hover = motion::flag(
+            ui.ctx(),
+            response.id.with("hover"),
+            enabled && response.hovered(),
+            MICRO,
+        );
+        let press = motion::flag(
+            ui.ctx(),
+            response.id.with("press"),
+            enabled && response.is_pointer_button_down_on(),
+            MICRO,
+        );
+        let fill = theme::mix(
+            theme::mix(Color32::TRANSPARENT, p.danger_c, hover),
+            theme::mix(p.danger_c, p.danger, 0.15),
+            press,
+        );
+        let radius = CornerRadius::same(CONTROL_RADIUS);
+        let alpha = if enabled { 1.0 } else { 0.45 };
+        let painter = ui.painter();
+        painter.rect_filled(rect, radius, fill.gamma_multiply(alpha));
+        painter.galley(
+            rect.center() - galley.size() / 2.0,
+            galley,
+            p.danger.gamma_multiply(alpha),
+        );
+        focus_ring(ui, &response, rect, radius);
+    }
+    response
+}
+
+/// A row of a grid ([`Col`] widths, text left or centred): like [`table_row`] but `row_fill` tints
+/// the whole row (a problem in the activity log) and `rule` says whether a hairline goes under it
+/// (leave it off for the last row of a card). Rows touch: set `item_spacing.y` to 0 around them.
+pub fn grid_row(
+    ui: &mut Ui,
+    cols: &[Col],
+    height: f32,
+    row_fill: Option<Color32>,
+    rule: bool,
+    tint: impl Fn(usize) -> Option<Color32>,
+    mut cell: impl FnMut(usize, &mut Ui),
+) {
+    let p = pal(ui);
+    let top = ui.cursor().top();
+    let left = ui.cursor().left();
+    let full = ui.available_width();
+    if let Some(fill) = row_fill {
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(egui::pos2(left, top), Vec2::new(full, height)),
+            0,
+            fill,
+        );
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let mut used = 0.0;
+        for (i, c) in cols.iter().enumerate() {
+            let w = if i + 1 == cols.len() {
+                (full - used).max(20.0)
+            } else {
+                c.width
+            };
+            used += w;
+            let layout = if c.centred {
+                Layout::centered_and_justified(egui::Direction::LeftToRight)
+            } else {
+                Layout::left_to_right(Align::Center)
+            };
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(w, height), Sense::hover());
+            if let Some(fill) = tint(i) {
+                ui.painter().rect_filled(rect, 0, fill);
+            }
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect.shrink2(Vec2::new(8.0, 0.0)))
+                    .layout(layout),
+            );
+            child.set_clip_rect(rect.intersect(ui.clip_rect()));
+            cell(i, &mut child);
+        }
+    });
+    if rule {
+        ui.painter().hline(
+            left..=left + full,
+            top + height,
+            Stroke::new(1.0_f32, p.line),
+        );
+    }
+}
+
+/// [`text_field`] at its full 32 px with the text centred (egui sizes a text box to its text, 28
+/// px here, which sits badly beside a 32 px button or segmented control).
+pub fn field<'t>(text: &'t mut dyn egui::TextBuffer) -> egui::TextEdit<'t> {
+    text_field(text)
+        .min_size(Vec2::new(0.0, BTN_HEIGHT))
+        .vertical_align(Align::Center)
+}
+
+/// What a [`group_row`] says under its title.
+#[derive(Debug, Clone, Copy)]
+pub enum Desc<'a> {
+    /// Nothing.
+    None,
+    /// A sentence.
+    Text(&'a str),
+    /// A value in the mono caption (patterns, folder names).
+    Mono(&'a str),
+    /// A status line: a dot and its words.
+    Status(Dot, &'a str),
+}
+
+/// A card for [`group_row`]s: no vertical padding of its own (the rows have it), 16 at the sides.
+pub fn group_card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    card_with(ui, Margin::symmetric(16, 0), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui)
+    })
+}
+
+/// One row of a grouped card: the title (body strong) with an optional description, a control on
+/// the right, a hairline above every row but the first. 48 high, 52 with a description.
+pub fn group_row(
+    ui: &mut Ui,
+    first: bool,
+    title: &str,
+    desc: Desc<'_>,
+    control: impl FnOnce(&mut Ui),
+) {
+    let p = pal(ui);
+    let one_line = matches!(desc, Desc::None);
+    group_row_with(
+        ui,
+        first,
+        one_line,
+        |ui| {
+            ui.label(theme::body_strong(ui, title).color(p.text_1));
+            match desc {
+                Desc::None => {}
+                Desc::Status(dot, text) => {
+                    status(ui, dot, text, theme::LABEL);
+                }
+                Desc::Text(t) => {
+                    ui.label(theme::label(ui, t).color(p.text_2));
+                }
+                Desc::Mono(t) => {
+                    ui.add(
+                        egui::Label::new(theme::mono_at(t, theme::CAPTION, p.text_3)).truncate(),
+                    );
+                }
+            }
+        },
+        control,
+    );
+}
+
+/// [`group_row`] with any content on the left. `one_line`: it is a single 20 px line, which is
+/// centred in the row's 32 px (rows with more than one line grow instead).
+pub fn group_row_with(
+    ui: &mut Ui,
+    first: bool,
+    one_line: bool,
+    left: impl FnOnce(&mut Ui),
+    control: impl FnOnce(&mut Ui),
+) {
+    let p = pal(ui);
+    if !first {
+        let r = ui.available_rect_before_wrap();
+        ui.painter()
+            .hline(r.x_range(), r.top(), Stroke::new(1.0_f32, p.line));
+    }
+    egui::Frame::new()
+        .inner_margin(Margin::symmetric(0, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(32.0);
+            trailing(
+                ui,
+                true,
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_min_height(32.0);
+                    if one_line {
+                        ui.add_space(6.0);
+                    }
+                    left(ui);
+                },
+                control,
+            );
+        });
+}
+
 #[cfg(test)]
 mod tests {
     use egui::accesskit::{Role, Toggled};
