@@ -473,10 +473,24 @@ pub fn set_choice(ctx: &egui::Context, choice: ThemeChoice) {
     ctx.set_theme(choice.preference());
 }
 
+/// The shadow of a resting card, spec 3.4 level e1. Dark themes show depth by tone only, so none.
+pub fn shadow_e1(p: &Palette) -> egui::Shadow {
+    if p.dark {
+        egui::Shadow::NONE
+    } else {
+        egui::Shadow {
+            offset: [0, 1],
+            blur: 2,
+            spread: 0,
+            color: rgba(0x142026, 15),
+        }
+    }
+}
+
 /// The shadow of a raised surface (menus, dropdowns, toasts), spec 3.4 level e2. egui draws one
 /// shadow and cannot shrink it with a negative spread, so the second layer of the spec is folded
 /// into one slightly softer layer.
-fn shadow_e2(p: &Palette) -> egui::Shadow {
+pub fn shadow_e2(p: &Palette) -> egui::Shadow {
     egui::Shadow {
         offset: [0, 4],
         blur: 12,
@@ -490,7 +504,7 @@ fn shadow_e2(p: &Palette) -> egui::Shadow {
 }
 
 /// The shadow of an overlay (flyout, dialogs), spec 3.4 level e3.
-fn shadow_e3(p: &Palette) -> egui::Shadow {
+pub fn shadow_e3(p: &Palette) -> egui::Shadow {
     egui::Shadow {
         offset: [0, 12],
         blur: 32,

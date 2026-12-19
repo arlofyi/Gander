@@ -9,6 +9,15 @@
   JetBrains Mono are bundled (`host/gander-host/assets/fonts/`) instead of Segoe UI and Cascadia
   Mono read from the system, with a new type scale and 12/10/8 radii. New `[ui] reduce_motion`
   setting (default `false`).
+- host-ui: a widget kit and motion layer for the new look. Buttons (primary, secondary, tonal, ghost,
+  danger, danger outline, on-live) are 32 px high (28 compact) with a 2 px teal focus ring and a
+  pointer cursor; the toggle (36 x 20, sliding knob), checkbox, a custom dropdown, the segmented
+  control, infobars (info, warning, danger, live), cards, 52 px setting rows, empty states, tabular
+  figures and middle-ellipsis paths are in `ui/widgets.rs`. Hover, press and the toggle tween over
+  100 ms through `ui/motion.rs`; nothing repaints while idle, and the live dot is the only
+  repeating motion (2.4 s). Motion is off when `[ui] reduce_motion` is set or the system asks for
+  reduced animation (GNOME `enable-animations`, Windows `SPI_GETCLIENTAREAANIMATION`). Ten new
+  icons, and the toast, flyout and pill code moved to `ui/overlays.rs`.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

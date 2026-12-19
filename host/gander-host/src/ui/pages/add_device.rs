@@ -91,7 +91,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.clear_qr();
     }
     if let Some(e) = &st.error {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "That did not work", e);
+        widgets::infobar(ui, Bar::Danger, Icon::Error, "That did not work", e);
     }
 
     if let Some(pending) = &snap.pending {

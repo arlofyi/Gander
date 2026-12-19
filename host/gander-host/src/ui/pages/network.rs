@@ -41,7 +41,7 @@ pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             if let Some(problem) = &cx.data.settings.previews_problem {
                 widgets::infobar(
                     ui,
-                    Bar::Bad,
+                    Bar::Danger,
                     Icon::Error,
                     "Previews and thumbnails are off",
                     problem,
@@ -161,9 +161,11 @@ fn check_row(ui: &mut egui::Ui, bar: Bar, title: &str, detail: &str) {
     let p = pal(ui);
     let (icon, color) = match bar {
         Bar::Ok => (Icon::OkCircle, p.success),
-        Bar::Bad => (Icon::Error, p.danger),
+        Bar::Danger => (Icon::Error, p.danger),
         Bar::Warn => (Icon::Warn, p.warning),
         Bar::Neutral => (Icon::Info, p.text_2),
+        Bar::Info => (Icon::Info, p.accent),
+        Bar::Live => (Icon::Preview, p.live_text),
     };
     egui::Frame::new()
         .fill(p.surface_1)
@@ -198,7 +200,7 @@ fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
     if net.interface.is_none() {
         check_row(
             ui,
-            Bar::Bad,
+            Bar::Danger,
             "No private network found",
             "Only this computer can connect. Start Tailscale (or your VPN) and Gander picks the \
              address up within a few seconds.",
@@ -214,7 +216,7 @@ fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
     match check.shields_up {
         Some(true) => check_row(
             ui,
-            Bar::Bad,
+            Bar::Danger,
             "Tailscale Shields Up is on",
             "Tailscale is blocking every incoming connection, so no phone can reach this computer \
              over your tailnet. Turn on \"Allow incoming connections\" in the Tailscale menu.",
@@ -240,7 +242,7 @@ fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
         };
         check_row(
             ui,
-            Bar::Bad,
+            Bar::Danger,
             &format!("A Windows Firewall rule blocks Gander: {}", rule.name),
             &format!(
                 "Inbound Block rule for {proto} on {profiles}. A Block rule overrides every Allow \

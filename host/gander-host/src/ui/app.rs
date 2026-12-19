@@ -53,6 +53,7 @@ use egui::{ViewportBuilder, ViewportCommand, ViewportId};
 
 use super::controller::{FolderPicker, HostController};
 use super::model::{Page, UiData};
+use super::motion;
 use super::pages::{self, Cx, Outbox};
 use super::smoke::{SmokeDriver, Step};
 use super::theme;
@@ -904,6 +905,12 @@ impl<'a> Session<'a> {
     /// wake it.
     pub fn new(cc: &eframe::CreationContext<'_>, app: &'a mut GanderApp) -> Self {
         theme::install(&cc.egui_ctx);
+        // Animation follows the owner's `[ui] reduce_motion` and the operating system's own
+        // "reduce animations" setting; off, everything snaps to its final state.
+        motion::set_enabled(
+            &cc.egui_ctx,
+            motion::resolve_enabled(app.ctrl.ui_reduce_motion()),
+        );
         app.theme = app.data.settings.theme;
         theme::set_choice(&cc.egui_ctx, app.theme);
         *app.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(cc.egui_ctx.clone());

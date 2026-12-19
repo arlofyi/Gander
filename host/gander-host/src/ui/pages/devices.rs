@@ -45,7 +45,13 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         },
     );
     if let Some(e) = &st.error {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "Could not revoke the device", e);
+        widgets::infobar(
+            ui,
+            Bar::Danger,
+            Icon::Error,
+            "Could not revoke the device",
+            e,
+        );
     }
 
     let mut active: Vec<&DeviceRow> = cx
@@ -237,7 +243,7 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
             ui.add_space(8.0);
             widgets::infobar_with(
                 ui,
-                Bar::Bad,
+                Bar::Danger,
                 Icon::Warn,
                 &format!("Revoke {}?", d.name),
                 "It is disconnected at once and its token stops working. To use it again it has \

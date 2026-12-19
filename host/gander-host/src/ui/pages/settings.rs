@@ -48,7 +48,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     if let Some(problem) = &s.previews_problem {
         widgets::infobar(
             ui,
-            Bar::Bad,
+            Bar::Danger,
             Icon::Error,
             "Previews and thumbnails are off",
             problem,
@@ -57,7 +57,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     if let Some((tone, text)) = &st.notice {
         let (bar, icon) = match tone {
             Tone::Ok => (Bar::Ok, Icon::OkCircle),
-            Tone::Bad => (Bar::Bad, Icon::Error),
+            Tone::Bad => (Bar::Danger, Icon::Error),
             Tone::Warn => (Bar::Warn, Icon::Warn),
             Tone::Info => (Bar::Neutral, Icon::Info),
         };

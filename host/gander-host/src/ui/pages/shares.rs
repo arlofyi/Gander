@@ -155,7 +155,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
 
 fn save_bar(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     if let Some(e) = st.error.clone() {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "Not saved", &e);
+        widgets::infobar(ui, Bar::Danger, Icon::Error, "Not saved", &e);
     }
     if st.editor.is_dirty() {
         widgets::infobar_with(
@@ -254,6 +254,7 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
             ui.painter().rect_filled(bar, 2, p.primary);
         }
         let resp = ui.interact(rect, ui.id().with(("share-item", i)), Sense::click());
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         resp.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::WidgetType::SelectableLabel,
@@ -345,7 +346,7 @@ fn detail(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             if st.confirm_remove == Some(i) {
                 widgets::infobar_with(
                     ui,
-                    Bar::Bad,
+                    Bar::Danger,
                     Icon::Warn,
                     "Stop sharing this folder?",
                     "Devices lose access when you save.",
@@ -422,7 +423,7 @@ fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
             if ui
                 .add(
                     Btn::new(label)
-                        .kind(Kind::Subtle)
+                        .kind(Kind::Ghost)
                         .height(26.0)
                         .name("Edit hidden patterns"),
                 )
@@ -517,7 +518,7 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
                 if ui
                     .add(
                         Btn::new(label)
-                            .kind(Kind::Subtle)
+                            .kind(Kind::Ghost)
                             .height(26.0)
                             .name("Edit folders not searched inside"),
                     )
@@ -560,7 +561,7 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
             if ui
                 .add(
                     Btn::new("Use the default list")
-                        .kind(Kind::Subtle)
+                        .kind(Kind::Ghost)
                         .height(26.0),
                 )
                 .clicked()

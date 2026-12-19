@@ -13,7 +13,8 @@
 //! | [`demo`] | [`DemoController`]: in-memory sample data and call recording, for `--ui-smoke` and tests |
 //! | [`app`] | the application: tray, polling, window lifecycle, toasts, eframe sessions |
 //! | [`idle`] | the tray-only message loop between sessions |
-//! | [`windows`], [`pages`] | the drawing code of each window |
+//! | [`windows`], [`overlays`], [`pages`] | the drawing code of each window, and of the toasts, flyout and pill |
+//! | [`theme`], [`widgets`], [`glyphs`], [`motion`] | Slate & Signal: tokens and fonts, the components, the line icons, the durations and tweens |
 //! | [`tray`], [`tray_state`], [`icons`] | the tray icon, its menu, its four states and the lens pixels |
 //! | [`toast`] | what the owner is told about pairing requests and sessions |
 //! | [`share_editor`] | the Shares window's draft logic (deny by default, validation) |
@@ -55,6 +56,8 @@ pub mod icons;
 pub mod idle;
 pub mod live;
 pub mod model;
+pub mod motion;
+pub mod overlays;
 pub mod pages;
 pub mod picker;
 pub mod qr;

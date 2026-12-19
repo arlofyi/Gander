@@ -128,7 +128,7 @@ pub fn banner(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         body.push_str(MANAGED_BY_BUILD);
     }
     let bar = if matches!(v.phase, InstallPhase::Failed(_)) {
-        Bar::Bad
+        Bar::Danger
     } else {
         Bar::Ok
     };
@@ -187,7 +187,7 @@ pub fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         },
     );
     if let Some(e) = &v.manual_error {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "The check failed", e);
+        widgets::infobar(ui, Bar::Danger, Icon::Error, "The check failed", e);
     }
     if let Some(a) = &v.available {
         let mut body = a.notes.clone();
