@@ -13,7 +13,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,28 +115,29 @@ import fyi.arlo.gander.ui.common.ErrorPanel
 import fyi.arlo.gander.ui.common.relativeTimeText
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.Banner
+import fyi.arlo.gander.ui.components.BannerAction
 import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.ChoiceChip
+import fyi.arlo.gander.ui.components.DelayedSkeleton
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderChip
-import fyi.arlo.gander.ui.components.DelayedSkeleton
 import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderProgress
+import fyi.arlo.gander.ui.components.GanderTopBar
+import fyi.arlo.gander.ui.components.SectionHeader
+import fyi.arlo.gander.ui.components.SegmentOption
+import fyi.arlo.gander.ui.components.Segmented
 import fyi.arlo.gander.ui.components.SkeletonRow
 import fyi.arlo.gander.ui.components.itemMotion
 import fyi.arlo.gander.ui.components.rememberGanderHaptics
 import fyi.arlo.gander.ui.navigation.GanderNavMotion
 import fyi.arlo.gander.ui.theme.GanderDurations
-import fyi.arlo.gander.ui.theme.GanderShape
-import fyi.arlo.gander.ui.theme.isReducedMotion
-import fyi.arlo.gander.ui.components.GanderTopBar
-import fyi.arlo.gander.ui.components.SectionHeader
-import fyi.arlo.gander.ui.components.Segmented
-import fyi.arlo.gander.ui.components.SegmentOption
 import fyi.arlo.gander.ui.theme.GanderIcons
+import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
+import fyi.arlo.gander.ui.theme.isReducedMotion
 
 /** Test tags for the browser (instrumented tests, WP-29). */
 object BrowserTags {
@@ -642,19 +642,20 @@ private fun kindsLabel(kinds: KindsFilter): Int = when (kinds) {
 }
 
 /** "Name, A to Z" and the kinds filter, both opening the sort and filter sheet (mockup 14). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SortChips(state: BrowserUiState, onOpen: () -> Unit) {
     val sortText = stringResource(R.string.browser_sort_chip, stringResource(sortLabel(state.sort.field)), sortOrderLabel(state.sort))
     val sortDescription = stringResource(R.string.browser_sort)
     val filterText = stringResource(kindsLabel(state.kinds))
     val filterDescription = stringResource(R.string.browser_filter)
-    Row(
+    // A row that wraps, not one that scrolls: the "Cached" chip used to run off the right edge of a phone.
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.Center,
     ) {
         GanderChip(
             text = sortText,
@@ -813,11 +814,7 @@ private fun InlineNote(text: String, modifier: Modifier = Modifier, isError: Boo
         modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
-        if (retry != null) {
-            TextButton(onClick = retry, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                Text(stringResource(R.string.action_retry), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        if (retry != null) BannerAction(stringResource(R.string.action_retry), retry)
     }
 }
 
@@ -841,14 +838,8 @@ private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlighte
                 Text(stringResource(R.string.browser_offline_title, hostLabel), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.browser_offline_fix), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = actions.onRefresh, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                        Text(stringResource(R.string.action_retry), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
-                    }
-                    actions.onConnectionHelp?.let { help ->
-                        TextButton(onClick = help) {
-                            Text(stringResource(R.string.connection_help), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    BannerAction(stringResource(R.string.action_retry), actions.onRefresh)
+                    actions.onConnectionHelp?.let { help -> BannerAction(stringResource(R.string.connection_help), help) }
                 }
             }
         }

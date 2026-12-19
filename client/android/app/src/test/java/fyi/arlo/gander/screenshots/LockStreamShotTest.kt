@@ -62,6 +62,7 @@ class StreamShotTest : ScreenshotTest() {
             onFetchSaved = {},
             autoHideChrome = false,
             elapsedSeconds = 252,
+            pickSecondsLeft = 22,
         )
     }
 

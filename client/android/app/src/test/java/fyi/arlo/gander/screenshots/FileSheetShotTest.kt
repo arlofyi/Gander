@@ -10,12 +10,15 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.core.data.actions.HostStateInfo
 import fyi.arlo.gander.core.data.actions.NetworkState
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.core.net.protocol.Permission
+import fyi.arlo.gander.ui.browser.LocalThumbnailScope
 import fyi.arlo.gander.ui.filesheet.FileDetailContent
 import fyi.arlo.gander.ui.filesheet.FileSheetContent
 import fyi.arlo.gander.ui.filesheet.FileSheetUiState
@@ -38,17 +41,21 @@ class FileSheetShotTest : ScreenshotTest() {
     ) = ShotSamples.sheetState(entry, network, permissions, hostState)
 
     private fun sheet(name: String, ui: FileSheetUiState) = shoot("filesheet", name) {
-        // The sheet sits at the bottom of the screen on a scrim, like the ModalBottomSheet it is shown in.
-        Box(Modifier.fillMaxSize().background(GanderTheme.colors.scrim), contentAlignment = Alignment.BottomCenter) {
-            Surface(
-                color = GanderTheme.colors.surface,
-                shape = GanderShape.Sheet,
-                modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-            ) {
-                Column {
-                    // The 48 dp drag handle of the real ModalBottomSheet.
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
-                    FileSheetContent(ui, actions)
+        // The sheet sits at the bottom of the screen on a scrim, like the ModalBottomSheet it is shown in
+        // (which brings its own thumbnail scope; here it is the same fake one the browser shots use).
+        val thumbnails = fakeThumbnailScope(LocalContext.current)
+        CompositionLocalProvider(LocalThumbnailScope provides thumbnails) {
+            Box(Modifier.fillMaxSize().background(GanderTheme.colors.scrim), contentAlignment = Alignment.BottomCenter) {
+                Surface(
+                    color = GanderTheme.colors.surface,
+                    shape = GanderShape.Sheet,
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+                ) {
+                    Column {
+                        // The 48 dp drag handle of the real ModalBottomSheet.
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+                        FileSheetContent(ui, actions)
+                    }
                 }
             }
         }
@@ -66,6 +73,10 @@ class FileSheetShotTest : ScreenshotTest() {
 
     @Test
     fun fileDetail() {
-        shoot("filedetail", "pdf") { FileDetailContent(state(pdf), actions) }
+        shoot("filedetail", "pdf") {
+            CompositionLocalProvider(LocalThumbnailScope provides fakeThumbnailScope(LocalContext.current)) {
+                FileDetailContent(state(pdf), actions)
+            }
+        }
     }
 }

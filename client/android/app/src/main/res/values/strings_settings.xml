@@ -25,7 +25,7 @@
     <string name="settings_cellular_never">Never ask</string>
     <string name="settings_cellular_from">Files of %1$s or more</string>
     <string name="settings_cellular_dialog_body">On a metered connection such as mobile data, Gander asks before it fetches a file. Choose from what size it should ask.</string>
-    <string name="settings_verify_title">Check downloads</string>
+    <string name="settings_verify_title">Verify downloaded files</string>
     <string name="settings_verify_never">Never</string>
     <string name="settings_verify_large">Files of %1$s or more</string>
     <string name="settings_verify_always">Every file</string>

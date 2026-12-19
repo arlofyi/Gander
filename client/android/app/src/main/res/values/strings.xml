@@ -44,8 +44,8 @@
     <string name="host_never_seen">Not reached yet</string>
     <string name="host_paired_as">Paired as %1$s</string>
     <string name="host_relay_chip">Relayed</string>
-    <string name="host_relay_derp">Relayed through Tailscale. Browsing works, streaming may be slow.</string>
-    <string name="host_relay_peer">Relayed through another device on your network.</string>
+    <string name="host_relay_derp">Passing through a Tailscale server. Browsing works, streaming may be slow.</string>
+    <string name="host_relay_peer">Passing through another device on your network.</string>
     <string name="host_os_windows">Windows</string>
     <string name="host_os_macos">macOS</string>
     <string name="host_os_linux">Linux</string>

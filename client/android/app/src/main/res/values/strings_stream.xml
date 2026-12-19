@@ -20,11 +20,15 @@
     <string name="stream_banner_approving">Waiting for approval on %1$s&#8230;</string>
     <string name="stream_banner_launching">Opening %1$s on %2$s&#8230;</string>
     <string name="stream_banner_launching_app">Opening the app on %1$s&#8230;</string>
-    <string name="stream_banner_pick">%1$s found more than one window. Tap the one to stream, within %2$s.</string>
-    <string name="stream_banner_pick_none">%1$s has no window to choose from yet. The stream ends in %2$s if none appears.</string>
+    <string name="stream_banner_pick">%1$s found more than one window. Tap the one to stream.</string>
+    <string name="stream_banner_pick_none">%1$s has no window to choose from yet. The stream ends if none appears.</string>
     <plurals name="stream_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="stream_pick_left">
+        <item quantity="one">%d second left to choose</item>
+        <item quantity="other">%d seconds left to choose</item>
     </plurals>
     <string name="stream_pick_gone">That window is no longer open. Choose another.</string>
     <string name="stream_banner_connecting">Connecting to %1$s&#8230;</string>

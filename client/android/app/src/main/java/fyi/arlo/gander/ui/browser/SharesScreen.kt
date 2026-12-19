@@ -51,22 +51,23 @@ import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.net.protocol.Permission
 import fyi.arlo.gander.core.net.protocol.ShareInfo
-import fyi.arlo.gander.ui.common.CachedChip
 import fyi.arlo.gander.ui.common.ErrorPanel
+import fyi.arlo.gander.ui.common.relativeTimeText
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.Banner
-import fyi.arlo.gander.ui.components.CardSurface
-import fyi.arlo.gander.ui.components.DelayedSkeleton
-import fyi.arlo.gander.ui.components.Shimmer
-import fyi.arlo.gander.ui.components.itemMotion
+import fyi.arlo.gander.ui.components.BannerAction
 import fyi.arlo.gander.ui.components.BannerTone
+import fyi.arlo.gander.ui.components.CardSurface
 import fyi.arlo.gander.ui.components.ChipStyle
+import fyi.arlo.gander.ui.components.DelayedSkeleton
 import fyi.arlo.gander.ui.components.EmptyState
 import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.SectionHeader
+import fyi.arlo.gander.ui.components.Shimmer
 import fyi.arlo.gander.ui.components.TypeTile
+import fyi.arlo.gander.ui.components.itemMotion
 import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
@@ -214,13 +215,13 @@ fun SharesContent(
                             Banner(
                                 tone = BannerTone.WARN,
                                 icon = GanderIcons.Cloud,
+                                // "Cached 2 hr. ago" is the banner's title, not a chip inside it: a chip
+                                // in a banner is a second box with a second set of edges to clip.
+                                title = stringResource(R.string.cached_chip, relativeTimeText(cachedAt)),
                                 modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp),
                             ) {
-                                CachedChip(cachedAt, Modifier.padding(bottom = 4.dp))
                                 Text(stringResource(R.string.cached_hint), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = onRefresh, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                                    Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
-                                }
+                                BannerAction(stringResource(R.string.action_retry), onRefresh)
                             }
                         }
                     }

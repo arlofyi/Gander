@@ -6,13 +6,19 @@ import fyi.arlo.gander.testing.SampleData
 import fyi.arlo.gander.ui.pairing.AddHostActions
 import fyi.arlo.gander.ui.pairing.AddHostContent
 import fyi.arlo.gander.ui.pairing.AddHostUiState
+import org.junit.Before
 import org.junit.Test
+import org.robolectric.shadows.ShadowBuild
 
 class PairingShotTest : ScreenshotTest() {
     private val actions = AddHostActions(
         onScan = {}, onManual = {}, onQrScanned = {}, onAddressChanged = {}, onManualSubmit = {},
         onRetry = {}, onCancel = {}, onBack = {}, onOpenHost = {}, onClose = {},
     )
+
+    // The pairing summary names this device from Build.MODEL, which Robolectric sets to "robolectric".
+    @Before
+    fun deviceModel() = ShadowBuild.setModel("Pixel 9")
 
     private fun show(state: String, ui: AddHostUiState) = shoot("addhost", state) { AddHostContent(ui, actions) }
 

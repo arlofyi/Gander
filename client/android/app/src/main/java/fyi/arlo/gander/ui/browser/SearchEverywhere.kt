@@ -42,6 +42,7 @@ import fyi.arlo.gander.core.data.browse.SearchFilters
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.Banner
+import fyi.arlo.gander.ui.components.BannerAction
 import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderProgress
@@ -159,9 +160,7 @@ fun EverywhereBody(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         Text(failure.error.text(), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = actions.onRetry, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
-                        }
+                        BannerAction(stringResource(R.string.action_retry), actions.onRetry)
                     }
                 }
                 if (state.noMatches) {
@@ -200,9 +199,7 @@ private fun GroupFooter(group: ShareResults, actions: EverywhereActions) {
         group.error?.let { error ->
             Banner(tone = BannerTone.BAD, modifier = Modifier.padding(vertical = 4.dp)) {
                 Text(error.text(), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = actions.onRetry, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                    Text(stringResource(R.string.action_retry), fontWeight = FontWeight.SemiBold)
-                }
+                BannerAction(stringResource(R.string.action_retry), actions.onRetry)
             }
         }
         if (group.filteredOnPhone) FilteredOnPhoneNote(Modifier.padding(horizontal = 0.dp))

@@ -47,11 +47,22 @@ internal object ShotSamples {
 
     val host = SampleData.host()
 
+    // The same size and thumbnail as the row of the same name in [entries]: a file is one thing in the list and in its sheet.
     val deck = file("Q3 review deck.pptx", size = 48_213_001, preview = PreviewKind.OFFICE)
-        .copy(stream = StreamDecision.ALLOWED, mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        .copy(
+            thumb = true,
+            stream = StreamDecision.ALLOWED,
+            mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
 
-    val pdf = file("Site plan.pdf", size = 2 * 1024 * 1024, preview = PreviewKind.PDF)
-        .copy(stream = StreamDecision.ALLOWED, mime = "application/pdf", meta = EntryMeta(pdf = PdfMeta(pages = 42)), flags = listOf(EntryFlag.READONLY))
+    val pdf = file("Site plan.pdf", size = 2_412_033, preview = PreviewKind.PDF)
+        .copy(
+            thumb = true,
+            stream = StreamDecision.ALLOWED,
+            mime = "application/pdf",
+            meta = EntryMeta(pdf = PdfMeta(pages = 42)),
+            flags = listOf(EntryFlag.READONLY),
+        )
 
     val blend = file("Kestrel house.blend", size = 212L * 1024 * 1024).copy(stream = StreamDecision.ALLOWED)
 

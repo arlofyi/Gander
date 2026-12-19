@@ -192,8 +192,9 @@ fun AddHostContent(
     }
     val title = when (state) {
         is AddHostUiState.Manual -> stringResource(R.string.pairing_manual_bar)
+        // The bar names the task; "Waiting for approval on <computer>" is said once, in the body.
         is AddHostUiState.Waiting -> stringResource(
-            if (state.method == PairingMethod.MANUAL) R.string.pairing_compare_bar else R.string.pairing_waiting_bar,
+            if (state.method == PairingMethod.MANUAL) R.string.pairing_compare_bar else R.string.pairing_title,
         )
         is AddHostUiState.Failed, is AddHostUiState.Done -> ""
         else -> stringResource(R.string.pairing_title)

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.R
+import kotlinx.coroutines.delay
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +106,7 @@ object StreamTags {
     const val CHROME_HANDLE = "stream-chrome-handle"
     const val BANNER = "stream-banner"
     const val PICK_GONE = "stream-pick-gone"
+    const val PICK_COUNTDOWN = "stream-pick-countdown"
     const val BRING_TO_FRONT = "stream-bring-to-front"
     const val FRONT_RESULT = "stream-front-result"
     const val MODE_TOGGLE = "stream-mode-toggle"
@@ -381,7 +385,6 @@ fun StreamBanner.text(host: String, app: String?): String = when (this) {
     is StreamBanner.PickWindow -> stringResource(
         if (candidates.isEmpty()) R.string.stream_banner_pick_none else R.string.stream_banner_pick,
         host,
-        pickTimeout(),
     )
     StreamBanner.SettingUp -> stringResource(R.string.stream_banner_connecting, host)
     is StreamBanner.Paused -> when (reason) {
@@ -395,7 +398,7 @@ fun StreamBanner.text(host: String, app: String?): String = when (this) {
     StreamBanner.Reconnecting -> stringResource(R.string.stream_banner_reconnecting, host)
 }
 
-/** "30 seconds": how long the host waits for a pick. */
+/** "30 seconds": how long the host waits for a pick (said in the message of a stream that ended without one). */
 @Composable
 private fun pickTimeout(): String =
     pluralStringResource(R.plurals.stream_seconds, StreamStateMachine.PICK_TIMEOUT_SECONDS, StreamStateMachine.PICK_TIMEOUT_SECONDS)
@@ -421,6 +424,8 @@ fun StateBanner(
     onPick: (Int) -> Unit = {},
     front: FrontStatus = FrontStatus.IDLE,
     onBringToFront: () -> Unit = {},
+    /** A fixed countdown for the window picker (screenshots); null counts down from when the picker appeared. */
+    pickSecondsLeft: Int? = null,
 ) {
     val fillWidth = if (banner is StreamBanner.PickWindow) Modifier.fillMaxWidth() else Modifier
     val tone = when (banner) {
@@ -442,7 +447,10 @@ fun StateBanner(
         Banner(tone = tone, icon = icon) {
             Text(banner.text(host, app), style = MaterialTheme.typography.bodyMedium)
             if (banner.isBusy()) GanderProgress(fraction = null, modifier = Modifier.padding(top = 8.dp))
-            if (banner is StreamBanner.PickWindow) PickWindowList(banner, onPick)
+            if (banner is StreamBanner.PickWindow) {
+                PickCountdown(banner, pickSecondsLeft)
+                PickWindowList(banner, onPick)
+            }
             if (banner == StreamBanner.Paused(StreamReason.FOCUS_LOST)) BringToFront(host, front, onBringToFront)
         }
     }
@@ -473,6 +481,39 @@ private fun BringToFront(host: String, front: FrontStatus, onBringToFront: () ->
     )
 }
 
+/**
+ * How long the host still waits for a pick: the seconds in tabular figures and a bar that drains, so
+ * "within 30 seconds" is something you can watch rather than a number you must remember. The host ends
+ * the session at zero. A new list of windows, or a window that vanished, starts the wait over.
+ */
+@Composable
+private fun PickCountdown(pick: StreamBanner.PickWindow, fixed: Int?) {
+    val total = StreamStateMachine.PICK_TIMEOUT_SECONDS
+    val left = rememberPickSecondsLeft(restartKey = pick.candidates to pick.windowGone, fixed = fixed, total = total)
+    Column(modifier = Modifier.padding(top = 8.dp).testTag(StreamTags.PICK_COUNTDOWN), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            pluralStringResource(R.plurals.stream_pick_left, left, left),
+            style = GanderTheme.type.captionNumeric,
+            color = GanderTheme.colors.text2,
+        )
+        GanderProgress(fraction = left / total.toFloat())
+    }
+}
+
+/** Whole seconds left of [total], ticking once a second from the moment [restartKey] last changed. */
+@Composable
+private fun rememberPickSecondsLeft(restartKey: Any, fixed: Int?, total: Int): Int {
+    if (fixed != null) return fixed.coerceIn(0, total)
+    val start = remember(restartKey) { SystemClock.elapsedRealtime() }
+    val now by produceState(initialValue = start, start) {
+        while (true) {
+            delay(1_000)
+            value = SystemClock.elapsedRealtime()
+        }
+    }
+    return (total - (now - start) / 1_000).toInt().coerceIn(0, total)
+}
+
 /** The candidate windows of a pick as tappable rows; the one just sent shows progress, and a window that vanished says so. */
 @Composable
 private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit) {
@@ -492,15 +533,17 @@ private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit)
     ) {
         pick.candidates.forEachIndexed { index, title ->
             val chosen = pick.chosen == index
+            // A row that looks like a button: its own surface on the banner's, a hairline, the window's
+            // glyph and a chevron (a spinner once it is sent and the host is checking it).
             Surface(
                 onClick = { onPick(index) },
                 shape = GanderShape.Panel,
-                color = c.surface2,
-                border = if (chosen) BorderStroke(2.dp, c.primary) else null,
-                modifier = Modifier.fillMaxWidth().testTag(StreamTags.pick(index)),
+                color = c.surface,
+                border = if (chosen) BorderStroke(2.dp, c.primary) else BorderStroke(1.dp, c.line),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(StreamTags.pick(index)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -512,6 +555,15 @@ private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit)
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (chosen) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = c.accent,
+                        )
+                    } else {
+                        Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3)
+                    }
                 }
             }
         }

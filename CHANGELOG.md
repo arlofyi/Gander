@@ -342,6 +342,16 @@
   finished token replacement. "Open-source licences" is now "Font licences" (that is all the screen
   lists); a generated list of every bundled library is a follow-up. Its introduction starts on the
   cards' edge.
+- Review round 1, banners and wording: a banner's rule is a short rounded bar set in from the edge
+  (a full-height line was cut into a curve by the card's corners), the action under a banner's
+  sentence ("Retry") starts on the sentence's left edge, and the shared-folders banner says "Cached
+  2 hr. ago" as its title instead of holding a chip. The chips under the browser's tabs wrap instead
+  of scrolling, so "Cached 2 hr. ago" is no longer cut off at the edge of a phone. Pairing's bar no
+  longer repeats "Waiting for approval" (the body says it once, with the computer's name); a relayed
+  computer says "Passing through a Tailscale server" under its "Relayed" chip; "Check downloads" is
+  "Verify downloaded files"; the window picker shows its 30 seconds as a draining bar with the seconds
+  left, and its rows are bordered buttons with a chevron. The screenshot fixtures show one file the
+  same in the list and in its sheet or pane (size and thumbnail) and a device called "Pixel 9".
 
 ## 0.1.1 - 2026-11-03
 

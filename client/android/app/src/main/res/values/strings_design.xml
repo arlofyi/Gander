@@ -75,7 +75,6 @@
     <string name="pairing_scan_bar">Scan the code</string>
     <string name="pairing_manual_bar">Enter the address</string>
     <string name="pairing_compare_bar">Compare the code</string>
-    <string name="pairing_waiting_bar">Waiting for approval</string>
     <string name="pairing_scan_choice_hint">Fastest. The code also proves which computer you are talking to.</string>
     <string name="pairing_manual_choice_hint">For a device without a usable camera. You then compare a six-digit code.</string>
     <string name="pairing_screenshots_blocked">Screenshots are blocked on this screen</string>

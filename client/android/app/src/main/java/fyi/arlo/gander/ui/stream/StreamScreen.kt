@@ -219,6 +219,8 @@ fun StreamScreenContent(
     autoHideChrome: Boolean = true,
     /** A fixed elapsed time for the toolbar (screenshots); null counts from when the stream went live. */
     elapsedSeconds: Long? = null,
+    /** A fixed countdown for the window picker (screenshots); null counts down from when the picker appeared. */
+    pickSecondsLeft: Int? = null,
 ) {
     val phase = state.session.phase
     val density = LocalDensity.current
@@ -320,6 +322,7 @@ fun StreamScreenContent(
                         onPick = controls::pickWindow,
                         front = state.session.front,
                         onBringToFront = controls::bringToFront,
+                        pickSecondsLeft = pickSecondsLeft,
                     )
                 }
             }

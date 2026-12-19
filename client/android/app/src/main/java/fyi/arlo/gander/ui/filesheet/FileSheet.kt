@@ -72,6 +72,7 @@ import fyi.arlo.gander.ui.browser.formatModified
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.ActionNote
 import fyi.arlo.gander.ui.components.Banner
+import fyi.arlo.gander.ui.components.BannerAction
 import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.GanderChip
@@ -273,6 +274,7 @@ private fun PaneTitle(state: FileSheetUiState, modifier: Modifier = Modifier) {
         Text(
             text = state.entry.name,
             style = MaterialTheme.typography.titleLarge,
+            color = GanderTheme.colors.text,
             maxLines = 2,
             overflow = TextOverflow.MiddleEllipsis,
         )
@@ -318,6 +320,7 @@ private fun Header(state: FileSheetUiState, modifier: Modifier = Modifier) {
             Text(
                 state.entry.name,
                 style = MaterialTheme.typography.titleLarge,
+                color = c.text,
                 maxLines = 2,
                 overflow = TextOverflow.MiddleEllipsis,
             )
@@ -425,9 +428,7 @@ private fun DetailsBanner(state: FileSheetUiState, actions: FileSheetActions, mo
             )
             Text(stringResource(R.string.sheet_details_failed), style = MaterialTheme.typography.bodySmall)
             if (details.error.kind.canRetry()) {
-                TextButton(onClick = actions.onRetry, modifier = Modifier.testTag(FileSheetTags.RETRY)) {
-                    Text(stringResource(R.string.action_retry), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
-                }
+                BannerAction(stringResource(R.string.action_retry), actions.onRetry, Modifier.testTag(FileSheetTags.RETRY))
             }
         }
     }
