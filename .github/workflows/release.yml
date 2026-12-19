@@ -10,7 +10,8 @@ name: release
 #   gander-manifest.json.sig                 openssl dgst -sha256 -sign      (publish job)
 #   SHA256SUMS                               sha256sum                       (publish job)
 #
-# Secrets (repository settings; human-gated): GANDER_UPDATE_SIGNING_KEY (the manifest key, PKCS#8
+# Secrets live in the `release` environment (deployments limited to v* tags), never in repository
+# settings, so no branch or pull request run can read them: GANDER_UPDATE_SIGNING_KEY (the manifest key, PKCS#8
 # or EC PEM; its public half is release/update-key.pub.pem), GANDER_KEYSTORE_B64 (the Android
 # release keystore, base64), GANDER_KEYSTORE_PASSWORD, GANDER_KEY_ALIAS, GANDER_KEY_PASSWORD.
 # Private keys only ever exist in the runner's temporary folder and are deleted at the end of
@@ -46,6 +47,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Tag is on main
+        run: |
+          # Only reviewed code ships: the tagged commit must already be on main.
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit is not on main; merge it through a pull request first"
+            exit 1
+          fi
 
       - name: Version
         id: v
@@ -158,6 +168,7 @@ jobs:
     name: Android APK (ubuntu-latest)
     needs: version
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 60
     outputs:
       signer: ${{ steps.signer.outputs.sha256 }}
@@ -232,6 +243,7 @@ jobs:
     name: manifest, signature and release
     needs: [version, linux, windows, android]
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 20
     permissions:
       contents: write
