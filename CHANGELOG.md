@@ -14,6 +14,8 @@
   `.hidden` with the hidden attribute on Windows (Windows hides by attribute, not by a leading
   dot); the worker's wall-clock test raises the memory cap so the 1 GB picture cannot hit it
   first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
+- The test window's pipe-DACL check accepts SDDL's `LA` alias: the Windows runner runs as the
+  built-in Administrator (RID 500), which SDDL does not write as a full SID.
 - client-android and docs run on every pull request (no path filter), so they can be required
   checks on `main`.
 
