@@ -166,14 +166,24 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     dialog(ui, st, cx);
 }
 
-/// "Share a folder", the page's primary action.
+/// "Share a folder", the page's primary action: until there is something to save, then Save is
+/// (a screen has one filled button) and this steps back to a secondary one.
 fn share_button(ui: &mut egui::Ui, st: &mut State, cx: &Cx<'_>) {
     let picking = st.pick.is_some();
     let b = Btn::new("Share a folder")
-        .kind(Kind::Primary)
+        .kind(share_button_kind(st.editor.is_dirty()))
         .icon(Icon::Plus);
     if ui.add_enabled(!picking, b).clicked() {
         start_pick(ui.ctx(), cx, st, PickTarget::New);
+    }
+}
+
+/// The look of "Share a folder": filled unless Save has the page's one filled button.
+fn share_button_kind(unsaved_changes: bool) -> Kind {
+    if unsaved_changes {
+        Kind::Secondary
+    } else {
+        Kind::Primary
     }
 }
 
@@ -1067,6 +1077,13 @@ mod tests {
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
     use super::*;
+
+    #[test]
+    fn a_page_has_one_filled_button_share_steps_back_for_save() {
+        assert_eq!(share_button_kind(false), Kind::Primary);
+        assert_eq!(share_button_kind(true), Kind::Secondary);
+    }
+
     use crate::ui::controller::{FolderPicker, HostController as _};
     use crate::ui::demo::{Call, DemoController, PIXEL};
     use crate::ui::model::UiData;

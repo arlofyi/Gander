@@ -372,9 +372,6 @@ fn revoked_row(ui: &mut egui::Ui, cx: &Cx<'_>, d: &DeviceRow, first: bool) {
             format::ago(cx.data.now, at, cx.data.offset)
         ));
     }
-    if let Some(a) = d.last_address {
-        desc.push_str(&format!(" from {a}"));
-    }
     if !first {
         let r = ui.available_rect_before_wrap();
         ui.painter()
@@ -560,6 +557,9 @@ mod tests {
         let mut h = harness(ctrl);
         h.run();
         assert!(h.query_by_label("Revoked devices").is_some());
+        // A revoked device is a name and when, not a network address.
+        assert!(h.query_by_label_contains("Revoked 2 days ago").is_some());
+        assert!(h.query_by_label_contains("from 100.").is_none());
         open_more(&mut h, "Pixel 9");
         h.get_by_label("Revoke Pixel 9").click();
         h.run();

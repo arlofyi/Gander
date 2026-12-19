@@ -110,6 +110,9 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): a screen has one filled button. On Shares, "Share a folder" steps back
+  to a secondary button while there are unsaved changes and Save is the filled one. A revoked
+  device is a name and when it was revoked, without a network address.
 - host-ui (review round 1): window chrome. The Gander and Add a device windows keep the custom
   title bar on every system (owner's choice) and draw a 1 px `line` border round the window
   (`chrome::window_border`; not when maximised), so a window on a window of the same tone has an
