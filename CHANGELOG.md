@@ -30,6 +30,19 @@
   The empty part of the bar drags the window and a double click maximises; a 5 px band round the
   window (10 px at the corners) starts a native resize. Not verified here: Windows rendering,
   Snap layouts and maximise against the taskbar.
+- host-ui: a new **Home** page, the first in the sidebar and the one the window opens on
+  (`ui/pages/home.rs`): a status heading ("Gander is ready", "Not reachable yet" with the reason,
+  "Paused") or, while a device streams, the live card (who is viewing which file, the app, the
+  elapsed time, Stop stream); a setup checklist (private network, a shared folder, a paired device,
+  start at sign-in, one action each, "You're set up" with Dismiss once done; first-run hosts see
+  only this); overview tiles (shares, devices online, last activity) that open their pages; and the
+  five latest events. The update question and "Update available" moved from the top of every page
+  to a row on Home. The sidebar is 232 px: a status block (dot, line, address in mono), 32 px rows
+  with a selection bar that slides between them and counts in tabular figures, then Add a device
+  and Disconnect everyone. The live band is now `live-container` with the breathing live dot, text
+  in ink and Stop as the on-live button instead of a full-orange strip (Home shows the live card
+  instead of the band). The kill-switch and paused notice is a warning bar. Content is centred at
+  most 960 px wide.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

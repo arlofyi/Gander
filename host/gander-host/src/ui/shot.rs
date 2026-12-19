@@ -43,6 +43,10 @@ pub enum Shot {
     ShareDialog,
     /// The Devices page while a device streams (live band).
     DevicesLive,
+    /// Home while a device streams (the live hero).
+    HomeLive,
+    /// Home on a host with nothing set up yet (the setup checklist).
+    HomeFirstRun,
     /// The Add a device window with the QR code.
     AddDeviceQr,
     /// The Add a device window with a request waiting for Allow or Deny.
@@ -59,7 +63,10 @@ pub enum Shot {
 
 impl Shot {
     /// Every screenshot, in the order they are written.
-    pub const ALL: [Shot; 13] = [
+    pub const ALL: [Shot; 16] = [
+        Shot::Page(Page::Home),
+        Shot::HomeLive,
+        Shot::HomeFirstRun,
         Shot::Page(Page::Shares),
         Shot::ShareDialog,
         Shot::Page(Page::Devices),
@@ -78,6 +85,9 @@ impl Shot {
     /// File stem (light theme; the dark one adds `-dark`).
     pub fn name(self) -> &'static str {
         match self {
+            Shot::Page(Page::Home) => "home",
+            Shot::HomeLive => "home-live",
+            Shot::HomeFirstRun => "home-first-run",
             Shot::Page(Page::Shares) => "shares",
             Shot::Page(Page::Devices) => "devices",
             Shot::Page(Page::Activity) => "activity",
@@ -97,7 +107,12 @@ impl Shot {
     /// Image size in pixels.
     pub fn size(self) -> (u32, u32) {
         match self {
-            Shot::Page(_) | Shot::ShareDialog | Shot::DevicesLive | Shot::Kill => (1040, 700),
+            Shot::Page(_)
+            | Shot::ShareDialog
+            | Shot::DevicesLive
+            | Shot::HomeLive
+            | Shot::HomeFirstRun
+            | Shot::Kill => (1040, 700),
             Shot::AddDeviceQr => (720, 600),
             Shot::AddDevicePending => (720, 520),
             Shot::Flyout => (windows::FLYOUT_WIDTH as u32, 350),
@@ -168,7 +183,11 @@ fn toasts() -> ToastQueue {
 
 /// Renders one screenshot, light or `dark`.
 pub fn render(shot: Shot, dark: bool) -> Image {
-    let ctrl = Arc::new(DemoController::sample_at(fixed_now()));
+    let ctrl = Arc::new(if shot == Shot::HomeFirstRun {
+        DemoController::empty()
+    } else {
+        DemoController::sample_at(fixed_now())
+    });
     let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
     let mut elapsed = None;
     match shot {
@@ -184,7 +203,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
                 true,
             ));
         }
-        Shot::DevicesLive | Shot::Pill => {
+        Shot::DevicesLive | Shot::HomeLive | Shot::Pill => {
             ctrl.set_stream(Some(demo_stream()));
             elapsed = Some(Duration::from_secs(if shot == Shot::Pill {
                 41
@@ -197,11 +216,28 @@ pub fn render(shot: Shot, dark: bool) -> Image {
         }
         _ => {}
     }
+    if shot == Shot::HomeLive {
+        // The session is the story: the update question was answered and the network is healthy.
+        ctrl.set_updates(crate::update::UpdateView {
+            supported: true,
+            consent: Some(true),
+            ..crate::update::UpdateView::unsupported()
+        });
+        ctrl.edit_network(|n| {
+            n.self_check = super::controller::SelfCheckView {
+                done: true,
+                ..Default::default()
+            }
+        });
+    }
     let mut data = UiData::fetch(&*ctrl);
     data.now = fixed_now();
     data.offset = time::UtcOffset::UTC;
     data.stream_elapsed = elapsed;
     let mut states = PageStates::default();
+    if shot == Shot::HomeLive {
+        states.home.setup_dismissed = true;
+    }
     if shot == Shot::Kill {
         states.kill = Some(KillReport {
             at: "14:07".into(),
@@ -236,8 +272,11 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::DevicesLive => {
                 windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
             }
+            Shot::HomeLive | Shot::HomeFirstRun => {
+                windows::main_window(ctx, Page::Home, &mut states, &mut cx);
+            }
             Shot::Kill => {
-                windows::main_window(ctx, Page::Shares, &mut states, &mut cx);
+                windows::main_window(ctx, Page::Home, &mut states, &mut cx);
             }
             Shot::AddDeviceQr | Shot::AddDevicePending => {
                 windows::add_device_window(ctx, &mut states, &mut cx);

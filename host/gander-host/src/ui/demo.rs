@@ -74,6 +74,8 @@ pub enum Call {
     InstallUpdate,
     /// `dismiss_update`.
     DismissUpdate,
+    /// `stop_stream`.
+    StopStream,
 }
 
 #[derive(Debug)]
@@ -467,6 +469,11 @@ impl DemoController {
         s.qr = None;
     }
 
+    /// Replaces the audit tail (tests).
+    pub fn edit_activity(&self, f: impl FnOnce() -> Vec<AuditEvent>) {
+        self.lock().audit = f();
+    }
+
     /// Mutates the network view (tests).
     pub fn edit_network(&self, f: impl FnOnce(&mut NetworkView)) {
         f(&mut self.lock().network);
@@ -660,6 +667,12 @@ impl HostController for DemoController {
         s.calls.push(Call::SetClipboard(mode));
         s.settings.clipboard = mode;
         Ok(Applied::Now)
+    }
+
+    fn stop_stream(&self) {
+        let mut s = self.lock();
+        s.calls.push(Call::StopStream);
+        s.status.stream = None;
     }
 
     fn take_notices(&self) -> Vec<crate::clipboard::Notice> {

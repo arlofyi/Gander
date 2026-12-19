@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Updates (ADR-0010): the Home banner above the pages and the "Updates" section of Settings.
+//! Updates (ADR-0010): the row on Home and the "Updates" section of Settings.
 //!
-//! - The banner asks once whether Gander may check GitHub ("Turn on" / "Not now"); later it
+//! - The Home row asks once whether Gander may check GitHub ("Turn on" / "Not now"); later it
 //!   announces a found version with its notes and Install / Later, and shows the install's
 //!   progress (downloading, waiting for a stream or transfer to end, restarting).
 //! - Settings has the switch, Check now and the last check's result. Only a failed Check now is
@@ -87,8 +87,9 @@ fn cut(text: &str, max: usize) -> String {
     }
 }
 
-/// The banner above the pages. Draws nothing when there is nothing to say.
-pub fn banner(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+/// The update row on Home, under the page's heading (it used to sit above every page). Draws
+/// nothing, and returns `false`, when there is nothing to say.
+pub fn home_row(ui: &mut egui::Ui, cx: &mut Cx<'_>) -> bool {
     let v = &cx.data.updates;
     if v.wants_consent() {
         widgets::infobar_with(
@@ -98,19 +99,19 @@ pub fn banner(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             CONSENT_TITLE,
             CONSENT_BODY,
             |ui| {
-                if ui.add(Btn::new("Not now")).clicked() {
+                // Home already has its one primary action (Add a device): these are tonal.
+                if ui.add(Btn::new("Not now").kind(Kind::Ghost)).clicked() {
                     let _ = cx.ctrl.set_update_checks(false);
                 }
-                if ui.add(Btn::new("Turn on").kind(Kind::Primary)).clicked() {
+                if ui.add(Btn::new("Turn on").kind(Kind::Tonal)).clicked() {
                     let _ = cx.ctrl.set_update_checks(true);
                 }
             },
         );
-        ui.add_space(8.0);
-        return;
+        return true;
     }
     let Some(a) = v.announced() else {
-        return;
+        return false;
     };
     let title = format!("Update available: Gander {}", a.version);
     let mut body = cut(&a.notes, BANNER_NOTES);
@@ -136,15 +137,15 @@ pub fn banner(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         !v.managed_by_build && matches!(v.phase, InstallPhase::Idle | InstallPhase::Failed(_));
     widgets::infobar_with(ui, bar, Icon::Refresh, &title, &body, |ui| {
         if can_act {
-            if ui.add(Btn::new("Later")).clicked() {
+            if ui.add(Btn::new("Later").kind(Kind::Ghost)).clicked() {
                 cx.ctrl.dismiss_update();
             }
-            if ui.add(Btn::new("Install").kind(Kind::Primary)).clicked() {
+            if ui.add(Btn::new("Install").kind(Kind::Tonal)).clicked() {
                 cx.ctrl.install_update();
             }
         }
     });
-    ui.add_space(8.0);
+    true
 }
 
 /// The "Updates" section of Settings.
@@ -244,7 +245,7 @@ mod tests {
                 if settings {
                     section(ui, &mut cx);
                 } else {
-                    banner(ui, &mut cx);
+                    let _ = home_row(ui, &mut cx);
                 }
             },
             (ctrl, Outbox::default()),

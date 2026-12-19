@@ -29,7 +29,10 @@ impl Drop for TempDir {
     }
 }
 
-const SHOTS: [&str; 8] = [
+const SHOTS: [&str; 11] = [
+    "home",
+    "home-live",
+    "home-first-run",
     "shares",
     "devices",
     "add-device",
@@ -95,6 +98,7 @@ fn native_smoke_opens_every_window_once_and_exits_zero() {
     );
     assert!(stdout.contains("ui-smoke: OK"), "{stdout}");
     for window in [
+        "page:home",
         "page:shares",
         "page:devices",
         "page:activity",

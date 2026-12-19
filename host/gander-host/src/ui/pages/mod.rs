@@ -7,6 +7,7 @@
 pub mod activity;
 pub mod add_device;
 pub mod devices;
+pub mod home;
 pub mod network;
 pub mod settings;
 pub mod shares;
@@ -40,6 +41,8 @@ pub struct Outbox {
     pub refresh_network: bool,
     /// The theme choice changed: apply it now.
     pub theme: Option<crate::ui::theme::ThemeChoice>,
+    /// A page asks to switch to another page (Home's checklist and tiles).
+    pub open_page: Option<super::model::Page>,
 }
 
 impl std::fmt::Debug for Cx<'_> {

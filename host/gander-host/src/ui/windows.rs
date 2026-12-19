@@ -2,23 +2,24 @@
 //! The content of each window as a free function over `(egui::Context, state, Cx)`, so the same
 //! drawing code runs in the live application, in the offscreen screenshots and in the tests.
 //!
-//! - [`main_window`]: the NavigationView (status block, pages, Add a device and Disconnect
-//!   everyone at the bottom), the orange live band while a device streams, the kill-switch result
-//!   band, and the current page on the flat page layer (mockups 38 to 45, 48).
+//! - [`main_window`]: the custom title bar, the live band while a device streams, the 232 px
+//!   sidebar (status block, pages, Add a device and Disconnect everyone at the bottom), the
+//!   kill-switch result band, and the current page (mockups 38 to 45, 48; spec section 4.2).
 //! - [`add_device_window`]: Add a device (mockups 41, 42).
 //! - The overlays ([`toast_stack`], [`tray_flyout`], [`viewing_pill`]) live in
 //!   [`super::overlays`] and are re-exported here.
 
-use egui::{Align, CornerRadius, Layout, Margin, Sense, Stroke, StrokeKind, Vec2};
+use egui::{Align, CornerRadius, Layout, Margin, Sense, Stroke, Vec2};
 
 use super::chrome;
 use super::controller::HostStatus;
 use super::format;
 use super::glyphs::{self, Icon};
 use super::model::{Page, UiData};
+use super::motion::{self, COMPONENT};
 use super::pages::{self, Cx};
-use super::theme::{self, Palette, pal, pal_ctx};
-use super::widgets::{self, Btn, Dot, Kind};
+use super::theme::{self, pal, pal_ctx};
+use super::widgets::{self, Bar, Btn, Dot, Kind};
 
 pub use super::overlays::{
     FLYOUT_WIDTH, FlyoutOut, PILL_SIZE, TOAST_HEIGHT, flyout_height, toast_stack, tray_flyout,
@@ -64,6 +65,8 @@ impl KillReport {
 /// What each page remembers.
 #[derive(Default, Debug)]
 pub struct PageStates {
+    /// Home page.
+    pub home: pages::home::State,
     /// Shares page.
     pub shares: pages::shares::State,
     /// Devices page.
@@ -87,7 +90,15 @@ pub struct MainOut {
     pub kill: bool,
 }
 
-/// The Gander window: live band, navigation and the current page.
+/// Width of the sidebar.
+const SIDEBAR_WIDTH: f32 = 232.0;
+/// Height of a navigation row and the gap between rows.
+const NAV_ROW: f32 = 32.0;
+const NAV_GAP: f32 = 2.0;
+/// The content never grows wider than this: on a maximised window it sits in the middle.
+const CONTENT_MAX_WIDTH: f32 = 960.0;
+
+/// The Gander window: title bar, live band, sidebar and the current page.
 pub fn main_window(
     ctx: &egui::Context,
     page: Page,
@@ -97,25 +108,26 @@ pub fn main_window(
     let mut out = MainOut::default();
     let p = pal_ctx(ctx);
     chrome::title_bar(ctx, "Gander", Some(&cx.data.status.host_name));
-    live_band(ctx, cx);
+    // Home shows the session as its hero; every other page keeps the band, so "someone is looking"
+    // and Stop never leave the screen.
+    if page != Page::Home {
+        live_band(ctx, cx);
+    }
     egui::SidePanel::left("nav")
-        .exact_width(212.0)
+        .exact_width(SIDEBAR_WIDTH)
         .resizable(false)
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(p.surface_2).inner_margin(Margin {
-            left: 6,
-            right: 6,
-            top: 6,
-            bottom: 10,
+            left: 12,
+            right: 12,
+            top: 16,
+            bottom: 16,
         }))
         .show(ctx, |ui| nav(ui, page, cx, &mut out));
-    page_layer(ctx, |ui| {
+    page_layer(ctx, true, |ui| {
         kill_band(ui, states, cx);
-        // The update banner (consent once, then "Update available"); Settings has its own section.
-        if page != Page::Settings {
-            pages::updates::banner(ui, cx);
-        }
         match page {
+            Page::Home => pages::home::show(ui, &mut states.home, cx),
             Page::Shares => pages::shares::show(ui, &mut states.shares, cx),
             Page::Devices => pages::devices::show(ui, &mut states.devices, cx),
             Page::Activity => pages::activity::show(ui, &mut states.activity, cx),
@@ -123,32 +135,34 @@ pub fn main_window(
             Page::Settings => pages::settings::show(ui, &mut states.settings, cx),
         }
     });
+    // A page asked for another page (Home's checklist and tiles).
+    if let Some(next) = cx.out.open_page.take() {
+        out.next_page = Some(next);
+    }
     out
 }
 
-/// The content page: `bg` with a 1 px `line` stroke on its top and left edges and an 8 px
-/// top-left radius, padded 20 x 26.
-fn page_layer(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
+/// The content page: `bg`, a 1 px `line` against the sidebar (`sidebar_edge`), padded 32 at the sides and 24 above,
+/// at most [`CONTENT_MAX_WIDTH`] wide and centred.
+fn page_layer(ctx: &egui::Context, sidebar_edge: bool, add: impl FnOnce(&mut egui::Ui)) {
     let p = pal_ctx(ctx);
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(p.bg))
         .show(ctx, |ui| {
             let rect = ui.max_rect();
-            // Past the right and bottom edges, so only the top and left strokes show.
-            let layer = egui::Rect::from_min_max(rect.min, rect.max + Vec2::splat(4.0));
-            ui.painter().rect(
-                layer,
-                CornerRadius {
-                    nw: 8,
-                    ne: 0,
-                    sw: 0,
-                    se: 0,
-                },
-                p.bg,
-                Stroke::new(1.0_f32, p.line),
-                StrokeKind::Inside,
+            if sidebar_edge {
+                ui.painter().vline(
+                    rect.left() + 0.5,
+                    rect.y_range(),
+                    Stroke::new(1.0_f32, p.line),
+                );
+            }
+            let width = (rect.width() - 64.0).min(CONTENT_MAX_WIDTH);
+            let left = rect.center().x - width / 2.0;
+            let inner = egui::Rect::from_min_max(
+                egui::pos2(left, rect.top() + 24.0),
+                egui::pos2(left + width, rect.bottom() - 16.0),
             );
-            let inner = rect.shrink2(Vec2::new(26.0, 20.0));
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(inner)
@@ -159,21 +173,9 @@ fn page_layer(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
-    let p = pal(ui);
-    let status = &cx.data.status;
-    egui::Frame::new()
-        .inner_margin(Margin {
-            left: 10,
-            right: 10,
-            top: 8,
-            bottom: 12,
-        })
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(theme::semi(ui, &status.host_name, theme::HEADING, p.text_1));
-            let (dot, text) = status_line(cx.data);
-            widgets::status(ui, dot, &text, theme::LABEL);
-        });
+    status_block(ui, cx.data);
+    ui.add_space(16.0);
+    ui.spacing_mut().item_spacing.y = NAV_GAP;
     let net = &cx.data.network;
     let active_devices = cx
         .data
@@ -181,8 +183,11 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
         .iter()
         .filter(|d| d.revoked_at.is_none())
         .count();
-    for pg in Page::ALL {
+    let first = ui.cursor().top();
+    let mut selected_row = 0usize;
+    for (i, pg) in Page::ALL.into_iter().enumerate() {
         let (icon, count, warn) = match pg {
+            Page::Home => (Icon::Home, String::new(), false),
             Page::Shares => (Icon::Folder, cx.data.shares.len().to_string(), false),
             Page::Devices => (Icon::Phone, active_devices.to_string(), false),
             Page::Activity => (Icon::Pulse, String::new(), false),
@@ -196,105 +201,175 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
             }
             Page::Settings => (Icon::Gear, String::new(), false),
         };
-        if nav_item(ui, p, icon, pg.title(), &count, warn, page == pg).clicked() {
+        if page == pg {
+            selected_row = i;
+        }
+        if nav_item(ui, icon, pg.title(), &count, warn, page == pg).clicked() {
             out.next_page = Some(pg);
         }
     }
+    // The selection bar slides between rows (component motion; it jumps when motion is off).
+    let p = pal(ui);
+    let at = motion::toward(
+        ui.ctx(),
+        egui::Id::new("gander-nav-bar"),
+        selected_row as f32,
+        COMPONENT,
+    );
+    let x = ui.min_rect().left() + 4.0;
+    let y = first + NAV_ROW / 2.0 + at * (NAV_ROW + NAV_GAP);
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(egui::pos2(x, y - 8.0), Vec2::new(2.0, 16.0)),
+        1,
+        p.primary,
+    );
     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        egui::Frame::new()
-            .inner_margin(Margin::symmetric(4, 0))
-            .show(ui, |ui| {
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    let kill = ui
-                        .add(
-                            Btn::new("Disconnect everyone")
-                                .kind(Kind::DangerOutline)
-                                .icon(Icon::Power)
-                                .full_width(),
-                        )
-                        .on_hover_text(
-                            "Kill switch: drops every session and closes pairing. Paired devices \
-                             can reconnect; revoke a device to lock it out.",
-                        );
-                    if kill.clicked() {
-                        out.kill = true;
-                    }
-                    if ui
-                        .add(
-                            Btn::new("Add a device")
-                                .kind(Kind::Primary)
-                                .icon(Icon::Plus)
-                                .full_width(),
-                        )
-                        .clicked()
-                    {
-                        cx.out.open_add_device = true;
-                    }
-                });
-            });
+        ui.spacing_mut().item_spacing.y = 8.0;
+        let kill = ui
+            .add(
+                Btn::new("Disconnect everyone")
+                    .kind(Kind::DangerOutline)
+                    .icon(Icon::Power)
+                    .full_width(),
+            )
+            .on_hover_text(
+                "Kill switch: drops every session and closes pairing. Paired devices \
+                 can reconnect; revoke a device to lock it out.",
+            );
+        if kill.clicked() {
+            out.kill = true;
+        }
+        if ui
+            .add(
+                Btn::new("Add a device")
+                    .kind(Kind::Primary)
+                    .icon(Icon::Plus)
+                    .full_width(),
+            )
+            .clicked()
+        {
+            cx.out.open_add_device = true;
+        }
     });
 }
 
+/// The block at the top of the sidebar: a status dot and line, and the address devices connect
+/// to in mono. While someone is looking it carries the breathing live dot.
+fn status_block(ui: &mut egui::Ui, data: &UiData) {
+    let p = pal(ui);
+    let (dot, text) = status_line(data);
+    let address = data
+        .network
+        .bound
+        .iter()
+        .find(|a| !a.ip().is_loopback())
+        .map(|a| format::socket(*a));
+    egui::Frame::new()
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.line))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                widgets::status_dot(ui, dot, 16.0);
+                let rt = if dot == Dot::Live {
+                    theme::semi(ui, &text, theme::LABEL, p.text_1)
+                } else {
+                    theme::label(ui, &text).color(p.text_1)
+                };
+                ui.add(egui::Label::new(rt).wrap());
+            });
+            if let Some(a) = address {
+                ui.horizontal(|ui| {
+                    ui.add_space(20.0);
+                    ui.add(
+                        egui::Label::new(theme::mono(ui, a).color(p.text_3))
+                            .truncate()
+                            .selectable(false),
+                    );
+                });
+            }
+        });
+}
+
+/// One navigation row: icon, title, an optional count, hover and selected tones. The count is
+/// painted with tabular figures; a warning "!" is amber.
 fn nav_item(
     ui: &mut egui::Ui,
-    p: &Palette,
     icon: Icon,
     title: &str,
     count: &str,
     warn: bool,
     selected: bool,
 ) -> egui::Response {
+    let p = pal(ui);
     let (rect, resp) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 36.0), Sense::click());
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), NAV_ROW), Sense::click());
     resp.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, title)
     });
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let ctx = ui.ctx();
+    let on = motion::flag(ctx, resp.id.with("on"), selected, COMPONENT);
+    let hover = motion::flag(ctx, resp.id.with("hover"), resp.hovered(), motion::MICRO);
+    let radius = CornerRadius::same(8);
+    let fill = theme::mix(
+        theme::mix(
+            egui::Color32::TRANSPARENT,
+            p.surface_3.gamma_multiply(0.6),
+            hover,
+        ),
+        p.surface_3,
+        on,
+    );
     let painter = ui.painter();
-    if selected || resp.hovered() {
-        painter.rect_filled(rect, 5, p.surface_3);
-    }
-    if selected {
-        let bar = egui::Rect::from_min_size(
-            egui::pos2(rect.left(), rect.top() + 10.0),
-            Vec2::new(3.0, rect.height() - 20.0),
-        );
-        painter.rect_filled(bar, 2, p.primary);
-    }
+    painter.rect_filled(rect, radius, fill);
+    let ink = theme::mix(p.text_2, p.text_1, on.max(hover * 0.6));
     glyphs::paint(
         painter,
         egui::Rect::from_center_size(
-            egui::pos2(rect.left() + 18.5, rect.center().y),
-            Vec2::splat(17.0),
+            egui::pos2(rect.left() + 20.0, rect.center().y),
+            Vec2::splat(16.0),
         ),
         icon,
-        p.text_1,
+        ink,
     );
+    let family = if selected {
+        theme::medium(ctx)
+    } else {
+        egui::FontFamily::Proportional
+    };
     painter.text(
-        egui::pos2(rect.left() + 39.0, rect.center().y),
+        egui::pos2(rect.left() + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(theme::BODY),
-        p.text_1,
+        egui::FontId::new(theme::BODY, family),
+        theme::mix(p.text_2, p.text_1, on.max(hover * 0.6)),
     );
     if !count.is_empty() {
         let (font, color) = if warn {
             (
-                egui::FontId::new(11.0, theme::semibold(ui.ctx())),
+                egui::FontId::new(theme::CAPTION, theme::semibold(ctx)),
                 p.warning,
             )
         } else {
-            (egui::FontId::proportional(11.0), p.text_3)
+            (
+                egui::FontId::new(theme::CAPTION, theme::medium(ctx)),
+                p.text_2,
+            )
         };
-        painter.text(
-            egui::pos2(rect.right() - 10.0, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
+        widgets::paint_tabular(
+            ui,
+            egui::pos2(rect.right() - 12.0, rect.center().y),
             count,
             font,
             color,
         );
     }
+    widgets::focus_ring(ui, &resp, rect, radius);
     resp
 }
 
@@ -341,7 +416,9 @@ pub fn status_line(data: &UiData) -> (Dot, String) {
 }
 
 /// "Pixel 9 is viewing PowerPoint" with the file, time and Stop stream, across the top of a
-/// window while a device streams (design doc 9.3).
+/// window while a device streams (design doc 9.3): `live_container` with a breathing live dot,
+/// text in `text_1`, and Stop as the on-live button. Quiet enough to live under the title bar all
+/// session, loud enough (the one orange thing on the page) to be seen.
 fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
     let Some(s) = &cx.data.status.stream else {
         return;
@@ -349,21 +426,25 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
     let p = pal_ctx(ctx);
     egui::TopBottomPanel::top("live-band")
         .show_separator_line(false)
-        .frame(egui::Frame::new().fill(p.live).inner_margin(Margin {
-            left: 14,
-            right: 10,
-            top: 7,
-            bottom: 7,
-        }))
+        .frame(
+            egui::Frame::new()
+                .fill(p.live_container)
+                .inner_margin(Margin {
+                    left: 16,
+                    right: 12,
+                    top: 8,
+                    bottom: 8,
+                }),
+        )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                glyphs::icon(ui, Icon::Preview, 18.0, p.on_live);
+                ui.spacing_mut().item_spacing.x = 10.0;
+                widgets::live_dot(ui, p.live_text, 28.0);
                 ui.label(theme::semi(
                     ui,
                     format!("{} is viewing {}", s.device_name, s.viewing(&s.app_name)),
                     theme::BODY,
-                    p.on_live,
+                    p.text_1,
                 ));
                 let mut detail = s.file_name.clone();
                 if let Some(e) = cx.data.stream_elapsed {
@@ -372,17 +453,21 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
                 detail.push_str(" \u{b7} it can click and type in that window");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
-                        .add(Btn::new("Stop stream").kind(Kind::Primary).compact())
+                        .add(Btn::new("Stop stream").kind(Kind::OnLive).compact())
                         .clicked()
                     {
                         cx.ctrl.stop_stream();
                     }
-                    ui.add(
-                        egui::Label::new(theme::text(detail, theme::BODY, p.on_live)).truncate(),
-                    );
+                    ui.add(egui::Label::new(theme::text(detail, theme::BODY, p.text_1)).truncate());
                 });
             });
         });
+    // A hairline in a tint of the live colour closes the band.
+    egui::TopBottomPanel::top("live-band-edge")
+        .exact_height(1.0)
+        .show_separator_line(false)
+        .frame(egui::Frame::new().fill(theme::mix(p.live_container, p.live, 0.35)))
+        .show(ctx, |_| {});
 }
 
 /// The kill-switch result band (mockup 48) and the paused band ("paused from the menu").
@@ -391,7 +476,6 @@ fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
     if states.kill.is_none() && paused.is_none() {
         return;
     }
-    let p = pal(ui);
     let (title, mut body) = match &states.kill {
         Some(k) => (
             format!("Everyone was disconnected at {}.", k.at),
@@ -411,39 +495,16 @@ fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
             format::countdown(left)
         ));
     }
-    egui::Frame::new()
-        .fill(p.primary)
-        .corner_radius(6)
-        .inner_margin(Margin::symmetric(16, 14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                glyphs::icon(ui, Icon::Power, 18.0, p.on_primary);
-                widgets::trailing(
-                    ui,
-                    true,
-                    |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(theme::semi(ui, &title, theme::HEADING, p.on_primary));
-                        ui.label(theme::text(&body, theme::BODY, p.on_primary));
-                    },
-                    |ui| {
-                        if paused.is_some() {
-                            if ui
-                                .add(Btn::new("Resume now").kind(Kind::Secondary))
-                                .clicked()
-                            {
-                                cx.ctrl.resume_listener();
-                                states.kill = None;
-                            }
-                        } else if ui.add(Btn::new("Dismiss").kind(Kind::Secondary)).clicked() {
-                            states.kill = None;
-                        }
-                    },
-                );
-            });
-        });
+    widgets::infobar_with(ui, Bar::Warn, Icon::Power, &title, &body, |ui| {
+        if paused.is_some() {
+            if ui.add(Btn::new("Resume now")).clicked() {
+                cx.ctrl.resume_listener();
+                states.kill = None;
+            }
+        } else if ui.add(Btn::new("Dismiss")).clicked() {
+            states.kill = None;
+        }
+    });
     ui.add_space(14.0);
 }
 
@@ -451,7 +512,7 @@ fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
 pub fn add_device_window(ctx: &egui::Context, states: &mut PageStates, cx: &mut Cx<'_>) {
     chrome::dialog_title_bar(ctx, "Gander", Some(&cx.data.status.host_name));
     live_band(ctx, cx);
-    page_layer(ctx, |ui| {
+    page_layer(ctx, false, |ui| {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -462,7 +523,236 @@ pub fn add_device_window(ctx: &egui::Context, states: &mut PageStates, cx: &mut 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
     use super::*;
+    use crate::ui::controller::{FolderPicker, StreamSessionView};
+    use crate::ui::demo::{Call, DemoController};
+    use crate::ui::pages::Outbox;
+    use crate::ui::picker::ScriptedPicker;
+
+    /// A main window over a demo host: the page it shows follows the sidebar like the application.
+    struct Fx {
+        ctrl: Arc<DemoController>,
+        states: PageStates,
+        out: Outbox,
+        page: Page,
+        killed: bool,
+    }
+
+    fn window(ctrl: Arc<DemoController>, page: Page) -> Harness<'static, Fx> {
+        let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
+        let mut h = Harness::builder()
+            .with_size(Vec2::new(1040.0, 700.0))
+            .build_state(
+                move |ctx, fx: &mut Fx| {
+                    let mut data = UiData::fetch(&*fx.ctrl);
+                    data.stream_elapsed = Some(std::time::Duration::from_secs(252));
+                    let mut cx = Cx {
+                        data: &data,
+                        ctrl: &*fx.ctrl,
+                        picker: &picker,
+                        out: &mut fx.out,
+                    };
+                    let out = main_window(ctx, fx.page, &mut fx.states, &mut cx);
+                    if let Some(next) = out.next_page {
+                        fx.page = next;
+                    }
+                    fx.killed |= out.kill;
+                },
+                Fx {
+                    ctrl,
+                    states: PageStates::default(),
+                    out: Outbox::default(),
+                    page,
+                    killed: false,
+                },
+            );
+        theme::install(&h.ctx);
+        h.run();
+        h
+    }
+
+    fn streaming() -> Arc<DemoController> {
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        ctrl.set_stream(Some(StreamSessionView {
+            device_name: "Pixel 9".into(),
+            file_name: "Q3 review deck.pptx".into(),
+            app_name: "PowerPoint".into(),
+            audio: false,
+        }));
+        ctrl
+    }
+
+    #[test]
+    fn home_comes_first_in_the_sidebar_and_in_the_window() {
+        assert_eq!(Page::ALL[0], Page::Home);
+        assert_eq!(Page::ALL.len(), 6);
+        let h = window(Arc::new(DemoController::empty()), Page::Home);
+        for title in [
+            "Home", "Shares", "Devices", "Activity", "Network", "Settings",
+        ] {
+            h.get_by_label(title);
+        }
+        h.get_by_label("Gander is ready");
+        // The window draws its own title bar.
+        for button in ["Minimise", "Maximise", "Close"] {
+            h.get_by_label(button);
+        }
+        h.get_by_label("STUDIO-PC");
+    }
+
+    #[test]
+    fn the_sidebar_switches_pages() {
+        let mut h = window(Arc::new(DemoController::empty()), Page::Home);
+        h.get_by_label("Devices").click();
+        h.run();
+        assert_eq!(h.state().page, Page::Devices);
+        h.get_by_label("Home").click();
+        h.run();
+        assert_eq!(h.state().page, Page::Home);
+    }
+
+    #[test]
+    fn a_page_can_send_the_owner_to_another_page() {
+        let mut h = window(Arc::new(DemoController::empty()), Page::Home);
+        h.get_by_label("Open Shares").click();
+        h.run();
+        assert_eq!(h.state().page, Page::Shares);
+    }
+
+    #[test]
+    fn add_a_device_and_the_kill_switch_stay_in_the_sidebar_on_every_page() {
+        for page in [Page::Home, Page::Activity, Page::Settings] {
+            let mut h = window(Arc::new(DemoController::empty()), page);
+            h.get_by_label("Disconnect everyone").click();
+            h.run();
+            assert!(h.state().killed, "{page:?}");
+        }
+        // Activity has no button of its own with that name.
+        let mut h = window(Arc::new(DemoController::empty()), Page::Activity);
+        h.get_by_label("Add a device").click();
+        h.run();
+        assert!(h.state().out.open_add_device);
+    }
+
+    #[test]
+    fn the_sidebar_says_when_someone_is_looking() {
+        let h = window(streaming(), Page::Settings);
+        h.get_by_label_contains("Being viewed by Pixel 9");
+        let h = window(
+            Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now())),
+            Page::Settings,
+        );
+        h.get_by_label_contains("Listening on Tailscale");
+    }
+
+    #[test]
+    fn other_pages_keep_the_live_band_and_home_shows_the_session_as_its_hero() {
+        let ctrl = streaming();
+        let mut h = window(Arc::clone(&ctrl), Page::Devices);
+        h.get_by_label("Pixel 9 is viewing PowerPoint");
+        h.get_by_label_contains("it can click and type in that window");
+        h.get_by_label("Stop stream").click();
+        h.run();
+        assert_eq!(ctrl.calls(), vec![Call::StopStream]);
+        h.run();
+        assert!(h.query_by_label("Pixel 9 is viewing PowerPoint").is_none());
+
+        // On Home the hero says it, and there is exactly one Stop (get_by_label would panic on two).
+        let h = window(streaming(), Page::Home);
+        h.get_by_label("Pixel 9 is viewing Q3 review deck.pptx");
+        assert!(h.query_by_label("Pixel 9 is viewing PowerPoint").is_none());
+        h.get_by_label("Stop stream");
+    }
+
+    #[test]
+    fn the_update_question_lives_on_home_and_not_on_every_page() {
+        use crate::ui::pages::updates::CONSENT_TITLE;
+        let h = window(Arc::new(DemoController::empty()), Page::Home);
+        h.get_by_label(CONSENT_TITLE);
+        for page in [Page::Shares, Page::Devices, Page::Activity, Page::Network] {
+            let h = window(Arc::new(DemoController::empty()), page);
+            assert!(h.query_by_label(CONSENT_TITLE).is_none(), "{page:?}");
+        }
+    }
+
+    /// How long the window says it can sleep after it has settled (with motion on).
+    fn settled_repaint_delay(ctrl: &Arc<DemoController>, page: Page) -> std::time::Duration {
+        let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        motion::set_enabled(&ctx, true);
+        let mut states = PageStates::default();
+        let mut out = Outbox::default();
+        let mut delay = std::time::Duration::ZERO;
+        for frame in 0..8 {
+            let input = egui::RawInput {
+                time: Some(f64::from(frame) * 0.5),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(1040.0, 700.0),
+                )),
+                ..Default::default()
+            };
+            let full = ctx.run(input, |ctx| {
+                let data = UiData::fetch(&**ctrl);
+                let mut cx = Cx {
+                    data: &data,
+                    ctrl: &**ctrl,
+                    picker: &picker,
+                    out: &mut out,
+                };
+                main_window(ctx, page, &mut states, &mut cx);
+            });
+            delay = full
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .map_or(std::time::Duration::ZERO, |v| v.repaint_delay);
+        }
+        delay
+    }
+
+    #[test]
+    fn an_idle_window_never_repaints_and_only_the_live_dot_does() {
+        let idle = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        for page in Page::ALL {
+            assert_eq!(
+                settled_repaint_delay(&idle, page),
+                std::time::Duration::MAX,
+                "{page:?} keeps repainting while nothing is live"
+            );
+        }
+        // Someone is looking: the dot breathes, about 30 frames a second, and nothing else.
+        let delay = settled_repaint_delay(&streaming(), Page::Devices);
+        assert!(
+            delay <= std::time::Duration::from_millis(40),
+            "the live dot breathes: {delay:?}"
+        );
+    }
+
+    #[test]
+    fn a_kill_report_is_a_warning_bar_with_dismiss() {
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let mut h = window(ctrl, Page::Home);
+        h.state_mut().states.home.setup_dismissed = true;
+        h.state_mut().states.kill = Some(KillReport {
+            at: "14:07".into(),
+            connections: 2,
+            stream: true,
+        });
+        h.run();
+        h.get_by_label("Everyone was disconnected at 14:07.");
+        h.get_by_label("Dismiss").click();
+        h.run();
+        assert!(
+            h.query_by_label("Everyone was disconnected at 14:07.")
+                .is_none()
+        );
+    }
 
     #[test]
     fn the_kill_report_counts_what_ended() {

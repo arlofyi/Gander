@@ -408,39 +408,61 @@ pub enum Dot {
     Live,
 }
 
-/// A status line: dot and words. `size` is the text size.
-pub fn status(ui: &mut Ui, dot: Dot, text: &str, size: f32) -> Response {
-    let p = pal(ui);
-    let color = match dot {
+/// The colour of a status dot (the live dot paints its own halo).
+fn dot_color(p: &Palette, dot: Dot) -> Color32 {
+    match dot {
         Dot::Ok => p.success,
         Dot::Off => p.text_3,
         Dot::Warn => p.warning,
         Dot::Bad => p.danger,
         Dot::Live => p.live_text,
-    };
+    }
+}
+
+/// The live dot at `center`: an orange dot whose halo breathes, the one repeating motion of the
+/// host's windows. Call it only while live content is on screen, because it schedules its own
+/// frames. `dot` is `live` on a neutral surface and `live_text` on `live_container`, where the
+/// plain orange would fall under 3:1.
+pub fn paint_live_dot(ui: &Ui, center: egui::Pos2, dot: Color32) {
+    let b = motion::breathe(ui.ctx(), ui.id().with("live-dot"));
+    ui.painter()
+        .circle_filled(center, 5.0 + 2.0 * b, dot.gamma_multiply(0.14 + 0.22 * b));
+    ui.painter().circle_filled(center, 4.0, dot);
+}
+
+/// The live dot in its own 12 px wide cell, `height` high (see [`paint_live_dot`] for the colour).
+pub fn live_dot(ui: &mut Ui, color: Color32, height: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(12.0, height), Sense::hover());
+    paint_live_dot(ui, rect.center(), color);
+    response
+}
+
+/// A status dot in a 12 px wide cell `height` high: filled for ok, warn and bad, a hollow ring for
+/// off, the breathing orange dot for live. Never colour alone: put words next to it.
+pub fn status_dot(ui: &mut Ui, dot: Dot, height: f32) -> Response {
+    let p = pal(ui);
+    let color = dot_color(p, dot);
+    if dot == Dot::Live {
+        return live_dot(ui, p.live, height);
+    }
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(12.0, height), Sense::hover());
+    let c = rect.center();
+    if dot == Dot::Off {
+        ui.painter()
+            .circle_stroke(c, 3.0, Stroke::new(2.0_f32, color));
+    } else {
+        ui.painter().circle_filled(c, 4.0, color);
+    }
+    response
+}
+
+/// A status line: dot and words. `size` is the text size.
+pub fn status(ui: &mut Ui, dot: Dot, text: &str, size: f32) -> Response {
+    let p = pal(ui);
+    let color = dot_color(p, dot);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(12.0, size + 4.0), Sense::hover());
-        let c = rect.center();
-        match dot {
-            Dot::Off => {
-                ui.painter()
-                    .circle_stroke(c, 3.0, Stroke::new(2.0_f32, color));
-            }
-            Dot::Live => {
-                // The one repeating motion: the halo breathes while this dot is on screen.
-                let b = motion::breathe(ui.ctx(), ui.id().with("live-dot"));
-                ui.painter().circle_filled(
-                    c,
-                    5.0 + 2.0 * b,
-                    p.live.gamma_multiply(0.14 + 0.22 * b),
-                );
-                ui.painter().circle_filled(c, 4.0, p.live);
-            }
-            _ => {
-                ui.painter().circle_filled(c, 4.0, color);
-            }
-        }
+        status_dot(ui, dot, size + 4.0);
         let rt = if dot == Dot::Live {
             theme::semi(ui, text, size, color)
         } else {
@@ -1036,6 +1058,32 @@ pub fn digit_cell(ctx: &egui::Context, font: &FontId) -> f32 {
             .map(|d| f.glyph_width(font, d))
             .fold(0.0, f32::max)
     })
+}
+
+/// The width [`paint_tabular`] needs for `text`.
+pub fn tabular_width(ctx: &egui::Context, text: &str, font: &FontId) -> f32 {
+    let cell = digit_cell(ctx, font);
+    ctx.fonts_mut(|f| tabular_run(text, cell, |c| f.glyph_width(font, c)).1)
+}
+
+/// Paints `text` with tabular figures (see [`tabular`]) so that its right edge is at
+/// `right_center.x` and it is centred on `right_center.y`; for counts at the end of a row that is
+/// painted rather than laid out.
+pub fn paint_tabular(ui: &Ui, right_center: egui::Pos2, text: &str, font: FontId, color: Color32) {
+    let ctx = ui.ctx();
+    let cell = digit_cell(ctx, &font);
+    let (glyph_x, width) = ctx.fonts_mut(|f| tabular_run(text, cell, |c| f.glyph_width(&font, c)));
+    let left = right_center.x - width;
+    let painter = ui.painter();
+    for (ch, x) in glyph_x {
+        painter.text(
+            egui::pos2(left + x, right_center.y),
+            egui::Align2::LEFT_CENTER,
+            ch,
+            font.clone(),
+            color,
+        );
+    }
 }
 
 /// Text with tabular figures (Inter's digits are proportional and egui cannot switch on `tnum`):

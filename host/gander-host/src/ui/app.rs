@@ -29,7 +29,8 @@
 //!
 //! # Windows
 //!
-//! - **Gander**: the settings window with a sidebar (Shares, Devices, Activity, Network, Settings).
+//! - **Gander**: the main window with a custom title bar and a sidebar (Home, Shares, Devices,
+//!   Activity, Network, Settings); it opens on Home.
 //! - **Add a device**: its own window, because the pairing window exists only while it is open:
 //!   opening it opens the pairing window, closing it (or the kill switch) closes it.
 //! - **Toast**: a small always-on-top window in the corner for what needs a button (pairing
@@ -233,7 +234,7 @@ impl GanderApp {
             last_poll: Instant::now(),
             main_open: false,
             add_open: false,
-            page: Page::Shares,
+            page: Page::Home,
             pages: PageStates::default(),
             outbox: Outbox::default(),
             toasts: ToastQueue::new(),
