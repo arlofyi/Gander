@@ -131,14 +131,17 @@
   different device", "Pairing opened" is "You opened Add a device", the login is not in the "was
   paired" line, "tailnet" is "private network", UDP is "the direct connection", "list, preview,
   fetch" is "can browse, preview and download", and Settings' "Listener" is "Connection". The
-  Stream approval toast says "It opens in PowerPoint, signed by Microsoft Corporation" with the
-  program's file name on hover; the pairing toast gives the code it should show and no login; no
+  Stream approval toast says "It opens in PowerPoint, signed by Microsoft Corporation" and, under
+  it, a visible muted mono line "Program: POWERPNT.EXE" (an approval is for that executable, so
+  what runs is never hover-only; the line is part of the toast's measured height); the pairing toast gives the code it should show and no login; no
   toast tells the owner which button to press, and both Stream prompts end in Allow / Deny.
 - host-ui (review round 2): smaller things. The live band on every page shows the file and the
   time, then a divider, then "It can click and type in that window", instead of one run-on line; the manual pairing
   values are the same size; a Share a folder dialog dims a light page more (`dialog_scrim`); empty
   states have a semibold title and a 13 px body; the overview tile caption is one line again; the
-  demo devices have their own addresses and "Acme" is capitalised.
+  demo devices have their own addresses and "Acme" is capitalised. Home's "Recent activity"
+  lists five events when there is room and three or four when a bar or the paused heading has
+  used it, so the update question stays in view at 1040 x 700 in the kill-switch state too.
 - host-ui (review round 1): a screen has one filled button. On Shares, "Share a folder" steps back
   to a secondary button while there are unsaved changes and Save is the filled one. A revoked
   device is a name and when it was revoked, without a network address.

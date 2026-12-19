@@ -83,8 +83,8 @@ pub struct Toast {
     pub title: String,
     /// Detail line.
     pub body: String,
-    /// More, shown on hover over the detail line (a program's file name, say).
-    pub hover: Option<String>,
+    /// A muted mono line under the detail line (the program's file name, say). Always visible.
+    pub detail: Option<String>,
     /// What Open does.
     pub action: ToastAction,
     /// When it appeared.
@@ -102,8 +102,8 @@ pub struct NewToast {
     pub title: String,
     /// Detail line.
     pub body: String,
-    /// More, shown on hover over the detail line (a program's file name, say).
-    pub hover: Option<String>,
+    /// A muted mono line under the detail line (the program's file name, say). Always visible.
+    pub detail: Option<String>,
     /// What Open does.
     pub action: ToastAction,
 }
@@ -141,7 +141,7 @@ impl ToastQueue {
             kind: new.kind,
             title: new.title,
             body: new.body,
-            hover: new.hover,
+            detail: new.detail,
             action: new.action,
             created: now,
             ttl,
@@ -258,7 +258,7 @@ impl Watcher {
                 title: format!("{} connected", device.name),
                 body: format!("A paired device is now using {}.", status.host_name),
                 action: ToastAction::OpenDevices,
-                hover: None,
+                detail: None,
             });
         }
         if now.streaming != before.streaming
@@ -269,7 +269,7 @@ impl Watcher {
                 title: format!("{device} is viewing {file}"),
                 body: format!("{file} is open in {app} on this computer and shown on {device}."),
                 action: ToastAction::StopStream,
-                hover: None,
+                detail: None,
             });
         }
         out
@@ -277,13 +277,13 @@ impl Watcher {
 }
 
 /// The toast for a Stream prompt. The text says what will happen and to whom, never what the
-/// buttons are (they say that themselves). The approval prompt names the app and who signed it;
-/// the program's exact file name is on hover, because a file name alone means nothing to most
-/// people and the publisher is what they can judge.
+/// buttons are (they say that themselves). The approval prompt names the app and who signed it in
+/// a sentence, and under it, visible, in mono, the program's exact file name: an approval is for
+/// that executable, so the owner must be able to see what runs.
 pub fn prompt_toast(p: &StreamPromptView) -> NewToast {
     use crate::lifecycle::PromptKind;
     let approval = p.kind == PromptKind::Approval;
-    let (title, body, hover) = if approval {
+    let (title, body, detail) = if approval {
         let signed = p
             .publisher
             .as_deref()
@@ -311,7 +311,7 @@ pub fn prompt_toast(p: &StreamPromptView) -> NewToast {
         kind: ToastKind::StreamPrompt { id: p.id, approval },
         title,
         body,
-        hover,
+        detail,
         action: ToastAction::None,
     }
 }
@@ -327,7 +327,7 @@ fn pending_toast(pairing: &PairingView, previous: Option<&PairingId>) -> Option<
         kind: ToastKind::PairingRequest(pending.pairing_id.clone()),
         title: format!("{} wants to pair", pending.device.name),
         body: format!("The code on it should read {}.", pending.sas),
-        hover: None,
+        detail: None,
         action: ToastAction::OpenAddDevice,
     })
 }
@@ -486,15 +486,15 @@ mod tests {
                 approval: true
             }
         );
-        // The app and who signed it are in the text; the file name is on hover.
+        // The app and who signed it are in the text; the file name is its own visible line.
         assert!(
             t.body.contains("PowerPoint") && t.body.contains("signed by Microsoft Corporation")
         );
         assert!(!t.body.contains("POWERPNT.EXE"));
-        assert_eq!(t.hover.as_deref(), Some("Program: POWERPNT.EXE"));
+        assert_eq!(t.detail.as_deref(), Some("Program: POWERPNT.EXE"));
         let a = prompt_toast(&view(8, PromptKind::Attended));
         assert!(a.body.contains("move the mouse"));
-        assert!(a.hover.is_none());
+        assert!(a.detail.is_none());
         // The text does not tell the owner which button to press.
         for toast in [&t, &a] {
             assert!(!toast.body.contains("Allow") && !toast.body.contains("Deny"));
@@ -517,14 +517,14 @@ mod tests {
             title: "a".into(),
             body: "b".into(),
             action: ToastAction::OpenAddDevice,
-            hover: None,
+            detail: None,
         };
         let session = NewToast {
             kind: ToastKind::DeviceConnected,
             title: "c".into(),
             body: "d".into(),
             action: ToastAction::OpenDevices,
-            hover: None,
+            detail: None,
         };
         q.push(pairing.clone(), t0);
         q.push(session.clone(), t0);

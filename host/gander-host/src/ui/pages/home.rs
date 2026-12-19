@@ -169,9 +169,13 @@ pub fn blocker(data: &UiData) -> Option<Blocker> {
 
 /// Draws the Home page.
 pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
+    // The height the page may use before it scrolls, and (below) how much of it is used so far:
+    // measured from where the content began, so scrolling does not change it.
+    let view_height = ui.available_height();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let origin = ui.cursor().top();
             ui.spacing_mut().item_spacing.y = 8.0;
             hero(ui, cx);
             problems(ui, cx);
@@ -185,7 +189,15 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             let d = cx.data;
             if !(d.shares.is_empty() && d.devices.is_empty() && d.activity.is_empty()) {
                 overview(ui, cx);
-                recent(ui, cx);
+                // What is still to come under the events: the update question, the closing line.
+                let after = 16.0
+                    + if cx.data.updates.wants_consent() || cx.data.updates.announced().is_some() {
+                        UPDATE_ROW
+                    } else {
+                        0.0
+                    };
+                let left = view_height - (ui.cursor().top() - origin) - after;
+                recent(ui, cx, recent_rows(left));
             }
             // Quiet things last: the update question, then the "set up" line.
             if !urgent && super::updates::home_row(ui, cx) {
@@ -864,7 +876,23 @@ pub fn event_line(e: &AuditEvent, devices: &[crate::ui::controller::DeviceRow]) 
     }
 }
 
-fn recent(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+/// Height of the slim update row (a hairline, a two-line title and explanation, padding).
+const UPDATE_ROW: f32 = 58.0;
+/// Height of a section heading (its gap above, the 32 px row and the gap below) and of one event.
+const SECTION_HEADER: f32 = 66.0;
+const EVENT_ROW: f32 = 32.0;
+/// The fewest events "Recent activity" lists: below this it would not read as a list.
+const MIN_EVENTS: usize = 3;
+
+/// How many events fit in `left` points of the page: all [`RECENT_EVENTS`] when there is room,
+/// fewer (never under [`MIN_EVENTS`]) when something above them, a banner or a paused heading, has
+/// used it, so that the question under the list is not pushed below the fold at 1040 x 700.
+fn recent_rows(left: f32) -> usize {
+    let fit = ((left - SECTION_HEADER) / EVENT_ROW).floor();
+    (fit.max(0.0) as usize).clamp(MIN_EVENTS, RECENT_EVENTS)
+}
+
+fn recent(ui: &mut egui::Ui, cx: &mut Cx<'_>, rows: usize) {
     let p = pal(ui);
     let data = cx.data;
     if data.activity.is_empty() {
@@ -883,7 +911,7 @@ fn recent(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             cx.out.open_page = Some(Page::Activity);
         }
     });
-    let rows: Vec<&AuditEvent> = data.activity.iter().rev().take(RECENT_EVENTS).collect();
+    let rows: Vec<&AuditEvent> = data.activity.iter().rev().take(rows).collect();
     widgets::card_with(ui, Margin::ZERO, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let last = rows.len() - 1;
@@ -1437,6 +1465,16 @@ mod tests {
             clock_hm(crate::ui::shot::fixed_now(), time::UtcOffset::UTC),
             "14:30"
         );
+    }
+
+    #[test]
+    fn the_events_shrink_to_leave_room_for_what_is_under_them() {
+        // Plenty of room: all five. Little: three, never fewer, never more than five.
+        assert_eq!(recent_rows(1000.0), RECENT_EVENTS);
+        assert_eq!(recent_rows(SECTION_HEADER + 5.0 * EVENT_ROW), 5);
+        assert_eq!(recent_rows(SECTION_HEADER + 4.0 * EVENT_ROW + 10.0), 4);
+        assert_eq!(recent_rows(SECTION_HEADER + EVENT_ROW), MIN_EVENTS);
+        assert_eq!(recent_rows(-50.0), MIN_EVENTS);
     }
 
     #[test]

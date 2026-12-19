@@ -814,6 +814,28 @@ mod tests {
     }
 
     #[test]
+    fn the_update_question_is_in_view_at_1040_by_700_even_with_the_kill_bar_and_paused_heading() {
+        use crate::ui::pages::updates::CONSENT_BODY;
+        // The worst case for height: the kill-switch bar, the paused heading and a firewall-free
+        // sample with the update question still open.
+        let ctrl = healthy();
+        ctrl.pause_listener(std::time::Duration::from_secs(592));
+        let mut h = window(Arc::clone(&ctrl), Page::Home);
+        h.state_mut().states.kill = Some(KillReport {
+            at: "14:07".into(),
+            connections: 2,
+            stream: true,
+        });
+        h.run();
+        let body = h.get_by_label(CONSENT_BODY).rect();
+        assert!(body.bottom() <= 700.0 - 24.0, "{body:?} is below the page");
+        // The plain page keeps all five events; the crowded one gives up some, never below three.
+        let plain = window(healthy(), Page::Home);
+        assert!(plain.get_by_label(CONSENT_BODY).rect().bottom() <= 700.0 - 24.0);
+        assert_eq!(plain.query_all_by_label_contains(" browsed ").count(), 1);
+    }
+
+    #[test]
     fn a_long_status_wraps_inside_the_sidebar() {
         let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
         ctrl.edit_network(|n| {

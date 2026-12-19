@@ -197,7 +197,7 @@ fn toasts() -> ToastQueue {
             title: "Pixel 9 wants to pair".into(),
             body: "The code on it should read 411 430.".into(),
             action: ToastAction::OpenAddDevice,
-            hover: None,
+            detail: None,
         },
         now,
     );

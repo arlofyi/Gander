@@ -165,6 +165,19 @@ fn body_job(t: &Toast, color: Color32) -> LayoutJob {
     )
 }
 
+/// The muted mono line under a toast's text, when it has one ("Program: POWERPNT.EXE").
+fn detail_job(t: &Toast, color: Color32) -> Option<LayoutJob> {
+    t.detail.as_ref().map(|d| {
+        text_job(
+            d,
+            FontId::new(theme::CAPTION, FontFamily::Monospace),
+            color,
+            16.0,
+            toast_text_width(),
+        )
+    })
+}
+
 fn height_of(ctx: &egui::Context, job: LayoutJob) -> f32 {
     ctx.fonts_mut(|f| f.layout_job(job)).size().y
 }
@@ -176,6 +189,9 @@ pub fn toast_height(ctx: &egui::Context, t: &Toast) -> f32 {
     h += height_of(ctx, title_job(ctx, t, Color32::WHITE));
     if !t.body.is_empty() {
         h += 2.0 + height_of(ctx, body_job(t, Color32::WHITE));
+    }
+    if let Some(job) = detail_job(t, Color32::WHITE) {
+        h += 4.0 + height_of(ctx, job);
     }
     if !toast_buttons(t).is_empty() {
         h += 12.0 + TOAST_BUTTONS;
@@ -271,10 +287,11 @@ fn toast_card(ui: &mut Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)>) {
             }
             if !t.body.is_empty() {
                 ui.add_space(2.0);
-                let body = ui.add(egui::Label::new(body_job(t, p.text_2)));
-                if let Some(more) = &t.hover {
-                    body.on_hover_text(more);
-                }
+                ui.add(egui::Label::new(body_job(t, p.text_2)));
+            }
+            if let Some(job) = detail_job(t, p.text_3) {
+                ui.add_space(4.0);
+                ui.add(egui::Label::new(job));
             }
             let buttons = toast_buttons(t);
             if buttons.is_empty() {
@@ -959,7 +976,7 @@ mod tests {
             title: title.into(),
             body: body.into(),
             action: ToastAction::None,
-            hover: None,
+            detail: None,
         }
     }
 
@@ -972,15 +989,19 @@ mod tests {
                 "Pixel 9 wants to pair",
                 "The code on it should read 411 430.",
             ),
-            new(
-                ToastKind::StreamPrompt {
-                    id: 1,
-                    approval: true,
-                },
-                "Pixel 9 wants to open Q3 review deck.pptx in PowerPoint and has a very long name",
-                "PowerPoint (POWERPNT.EXE, Microsoft Corporation) is not on your list of approved \
-                 apps yet. It opens the file on this computer and Pixel 9 can click and type in it.",
-            ),
+            NewToast {
+                // The approval prompt's own program line, visible and part of the height.
+                detail: Some("Program: POWERPNT.EXE".into()),
+                ..new(
+                    ToastKind::StreamPrompt {
+                        id: 1,
+                        approval: true,
+                    },
+                    "Pixel 9 wants to open Q3 review deck.pptx in PowerPoint and has a very long name",
+                    "It opens in PowerPoint, signed by Microsoft Corporation. Pixel 9 will see it \
+                     and control it with the mouse and keyboard.",
+                )
+            },
         ]);
         let heights = headless(|ctx| {
             q.items()
@@ -1002,6 +1023,9 @@ mod tests {
         });
         theme::install(&h.ctx);
         h.run();
+        // The program is a visible line (not a tooltip), above the buttons, inside its card.
+        let program = h.get_by_label("Program: POWERPNT.EXE").rect();
+        assert!(program.bottom() < h.get_by_label("Deny").rect().top());
         let deny = h.get_by_label("Deny").rect();
         let ends = window.y - GUTTER - TOAST_PAD_BOTTOM - 1.0;
         assert!(
