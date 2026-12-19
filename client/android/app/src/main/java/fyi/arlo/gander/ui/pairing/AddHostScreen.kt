@@ -58,7 +58,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
+import fyi.arlo.gander.ui.theme.GanderDurations
+import fyi.arlo.gander.ui.theme.isReducedMotion
+import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -106,6 +119,7 @@ object AddHostTags {
     const val DONE = "pairing-done"
     const val DONE_OPEN = "pairing-done-open"
     const val DONE_CLOSE = "pairing-done-close"
+    const val STEPS = "pairing-steps"
 }
 
 /** What the Add host screens can ask for. The ViewModel implements all of it. */
@@ -198,15 +212,24 @@ fun AddHostContent(
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when (state) {
-                AddHostUiState.Choose -> ChooseContent(actions)
-                is AddHostUiState.Scan -> Unit
-                is AddHostUiState.Manual -> ManualContent(state, actions)
-                is AddHostUiState.Connecting -> ConnectingContent(state, actions)
-                is AddHostUiState.Waiting -> WaitingContent(state, actions)
-                is AddHostUiState.Failed -> FailedContent(state, actions)
-                is AddHostUiState.Done -> DoneContent(state, actions)
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            val step = when (state) {
+                is AddHostUiState.Manual, is AddHostUiState.Connecting -> 1
+                is AddHostUiState.Waiting -> 2
+                is AddHostUiState.Done -> 3
+                else -> null
+            }
+            if (step != null) PairingSteps(step)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (state) {
+                    AddHostUiState.Choose -> ChooseContent(actions)
+                    is AddHostUiState.Scan -> Unit
+                    is AddHostUiState.Manual -> ManualContent(state, actions)
+                    is AddHostUiState.Connecting -> ConnectingContent(state, actions)
+                    is AddHostUiState.Waiting -> WaitingContent(state, actions)
+                    is AddHostUiState.Failed -> FailedContent(state, actions)
+                    is AddHostUiState.Done -> DoneContent(state, actions)
+                }
             }
         }
     }
@@ -248,7 +271,7 @@ private fun ChooseContent(actions: AddHostActions) {
     ScrollColumn {
         Text(
             stringResource(R.string.pairing_choose_intro),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            style = MaterialTheme.typography.bodyLarge,
             color = GanderTheme.colors.text2,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
         )
@@ -340,7 +363,7 @@ private fun ScanContent(state: AddHostUiState.Scan, actions: AddHostActions) {
                 Text(
                     stringResource(R.string.pairing_scan_hint),
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = Immersive.Content,
                 )
                 state.notice?.let { notice ->
@@ -430,7 +453,7 @@ private fun ManualContent(state: AddHostUiState.Manual, actions: AddHostActions)
     ScrollColumn {
         Text(
             stringResource(R.string.pairing_manual_intro),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            style = MaterialTheme.typography.bodyLarge,
             color = c.text2,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
@@ -533,23 +556,23 @@ private fun WaitingContent(state: AddHostUiState.Waiting, actions: AddHostAction
                         Icon(GanderIcons.Shield, contentDescription = null, tint = c.ok, modifier = Modifier.size(18.dp))
                         Text(
                             stringResource(R.string.pairing_identity_checked),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = c.ok,
                         )
                     }
                     Text(
                         stringResource(R.string.pairing_code_label),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.labelLarge,
                         color = c.text3,
                         modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
                     )
-                    SasCode(state.sas, small = true, modifier = Modifier.testTag(AddHostTags.SAS))
+                    SasCode(state.sas, modifier = Modifier.testTag(AddHostTags.SAS))
                 }
             }
         } else {
             Text(
                 stringResource(R.string.pairing_code_label),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.labelLarge,
                 color = c.text3,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -561,14 +584,14 @@ private fun WaitingContent(state: AddHostUiState.Waiting, actions: AddHostAction
                 PairingMethod.MANUAL -> stringResource(R.string.pairing_waiting_manual, state.hostLabel)
             },
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
         )
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             GanderProgress(fraction = null)
             Text(
                 stringResource(R.string.pairing_waiting_title, state.hostLabel),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.labelLarge,
                 color = c.text3,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
@@ -671,7 +694,7 @@ private fun DoneContent(state: AddHostUiState.Done, actions: AddHostActions) {
         EmptyState(
             title = stringResource(R.string.pairing_done_title, state.host.name),
             body = stringResource(R.string.pairing_done_body),
-            visual = { ResultBadge(GanderIcons.Check, BannerTone.OK) },
+            visual = { PairedBadge() },
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -688,6 +711,103 @@ private fun DoneContent(state: AddHostUiState.Done, actions: AddHostActions) {
                 kind = ButtonKind.TEXT,
                 modifier = Modifier.fillMaxWidth().testTag(AddHostTags.DONE_CLOSE),
             )
+        }
+    }
+}
+
+/**
+ * The three steps of pairing as three segments and a line: "Step 2 of 3 · Approve on the computer".
+ * Finished and current steps are ink, the rest `surface-3`; each segment fades into place.
+ */
+@Composable
+internal fun PairingSteps(step: Int, modifier: Modifier = Modifier) {
+    val c = GanderTheme.colors
+    val total = PAIRING_STEPS
+    val of = stringResource(R.string.pairing_step_of, step, total)
+    val name = stringResource(
+        when (step) {
+            1 -> R.string.pairing_step_find
+            2 -> R.string.pairing_step_approve
+            else -> R.string.pairing_step_done
+        },
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)
+            .testTag(AddHostTags.STEPS)
+            .semantics(mergeDescendants = true) { contentDescription = "$of: $name" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(total) { index ->
+                val color by animateColorAsState(
+                    targetValue = if (index < step) c.primary else c.surface3,
+                    animationSpec = GanderTheme.motion.defaultEffectsSpec(),
+                    label = "pairing-step",
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(GanderShape.Pill)
+                        .background(color),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(of, style = GanderTheme.type.captionNumeric, color = c.text3)
+            Text("\u00B7", style = MaterialTheme.typography.labelLarge, color = c.text3)
+            Text(name, style = MaterialTheme.typography.labelLarge, color = c.text2)
+        }
+    }
+}
+
+private const val PAIRING_STEPS = 3
+
+/**
+ * The success moment of pairing: the check springs in on a green disc, one ring spreads from it and
+ * fades, and the phone gives a confirming tick. With reduced motion the disc is simply there.
+ */
+@Composable
+private fun PairedBadge() {
+    val c = GanderTheme.colors
+    val reduced = isReducedMotion()
+    val haptics = rememberGanderHaptics()
+    val pop = remember { Animatable(if (reduced) 1f else 0f) }
+    val ring = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        haptics.confirm()
+        if (!reduced) {
+            launch { pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+            ring.animateTo(1f, tween(GanderDurations.Screen + 300))
+        }
+    }
+    val ringColor = c.ok
+    Box(Modifier.size(144.dp), contentAlignment = Alignment.Center) {
+        if (ring.value < 1f) {
+            Canvas(Modifier.matchParentSize()) {
+                val start = 48.dp.toPx()
+                val end = size.minDimension / 2f
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.4f * (1f - ring.value)),
+                    radius = start + (end - start) * ring.value,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                }
+                .clip(CircleShape)
+                .background(c.okContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(GanderIcons.Check, contentDescription = null, tint = c.ok, modifier = Modifier.size(48.dp))
         }
     }
 }

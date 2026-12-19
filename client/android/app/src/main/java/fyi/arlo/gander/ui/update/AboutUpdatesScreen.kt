@@ -3,22 +3,17 @@ package fyi.arlo.gander.ui.update
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,13 +46,18 @@ import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderTopBar
+import fyi.arlo.gander.ui.settings.RowChevron
+import fyi.arlo.gander.ui.settings.SettingsGroup
+import fyi.arlo.gander.ui.settings.SettingsRow
 import fyi.arlo.gander.ui.theme.GanderIcons
+import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 import kotlinx.coroutines.launch
 import java.io.File
 
 object UpdateRoutes {
     const val ABOUT_UPDATES = "settings/updates"
+    const val LICENCES = "settings/licences"
 }
 
 object UpdateTags {
@@ -69,6 +68,7 @@ object UpdateTags {
     const val LATER = "updates-later"
     const val SETTINGS_ROW = "settings-updates"
     const val CARD = "updates-consent-card"
+    const val LICENCES = "updates-licences"
 }
 
 /** Registers Settings > About & updates. */
@@ -104,12 +104,16 @@ fun NavGraphBuilder.updatesGraph(graph: AppGraph, navController: NavController) 
                 UpdateInstallReceiver.reset()
             }
         }
-        AboutUpdatesScreen(viewModel, onBack = { navController.popBackStack() })
+        AboutUpdatesScreen(
+            viewModel,
+            onBack = { navController.popBackStack() },
+            onOpenLicences = { navController.navigate(UpdateRoutes.LICENCES) },
+        )
     }
 }
 
 @Composable
-fun AboutUpdatesScreen(viewModel: AboutUpdatesViewModel, onBack: () -> Unit) {
+fun AboutUpdatesScreen(viewModel: AboutUpdatesViewModel, onBack: () -> Unit, onOpenLicences: () -> Unit = {}) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     AboutUpdatesContent(
         ui = ui,
@@ -118,6 +122,7 @@ fun AboutUpdatesScreen(viewModel: AboutUpdatesViewModel, onBack: () -> Unit) {
         onCheck = viewModel::checkNow,
         onInstall = viewModel::install,
         onLater = viewModel::later,
+        onOpenLicences = onOpenLicences,
     )
 }
 
@@ -130,6 +135,7 @@ fun AboutUpdatesContent(
     onCheck: () -> Unit = {},
     onInstall: () -> Unit = {},
     onLater: () -> Unit = {},
+    onOpenLicences: () -> Unit = {},
 ) {
     val state = ui.state
     Scaffold(
@@ -149,32 +155,47 @@ fun AboutUpdatesContent(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
         ) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.update_version, ui.version)) },
-                supportingContent = state.lastCheckMillis?.let { { Text(stringResource(R.string.update_last_check, relativeTimeText(it))) } },
-                colors = ListItemDefaults.colors(containerColor = GanderTheme.colors.bg),
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.update_switch_title)) },
-                supportingContent = { Text(stringResource(R.string.update_switch_summary), color = GanderTheme.colors.text3) },
-                trailingContent = { Switch(checked = state.checksOn, onCheckedChange = null) },
-                colors = ListItemDefaults.colors(containerColor = GanderTheme.colors.bg),
-                modifier = Modifier
-                    .toggleable(value = state.checksOn, role = Role.Switch, onValueChange = onConsent)
-                    .testTag(UpdateTags.SWITCH),
-            )
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsGroup {
+                SettingsRow(
+                    title = stringResource(R.string.update_version, ui.version),
+                    supporting = state.lastCheckMillis?.let { stringResource(R.string.update_last_check, relativeTimeText(it)) },
+                    leadingIcon = GanderIcons.Info,
+                )
+            }
+            Column(
+                Modifier.padding(horizontal = GanderSpacing.Gutter, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                state.visibleOffer?.let { offer -> OfferPanel(offer, ui, onInstall, onLater) }
+                activityMessage(ui.activity)?.let { (tone, text) -> Banner(tone = tone, text = text) }
                 GanderButton(
                     text = stringResource(if (ui.activity == UpdateActivity.Checking) R.string.update_checking else R.string.update_check_now),
                     onClick = onCheck,
                     kind = ButtonKind.OUTLINED,
                     enabled = ui.activity != UpdateActivity.Checking,
-                    modifier = Modifier.testTag(UpdateTags.CHECK),
+                    modifier = Modifier.fillMaxWidth().testTag(UpdateTags.CHECK),
                 )
-                activityMessage(ui.activity)?.let { (tone, text) -> Banner(tone = tone, text = text) }
-                state.visibleOffer?.let { offer -> OfferPanel(offer, ui, onInstall, onLater) }
+            }
+            SettingsGroup {
+                SettingsRow(
+                    title = stringResource(R.string.update_switch_title),
+                    supporting = stringResource(R.string.update_switch_summary),
+                    checked = state.checksOn,
+                    onToggle = onConsent,
+                    modifier = Modifier.testTag(UpdateTags.SWITCH),
+                )
+            }
+            SettingsGroup {
+                SettingsRow(
+                    title = stringResource(R.string.licences_row),
+                    supporting = stringResource(R.string.licences_row_summary),
+                    trailing = { RowChevron() },
+                    onClick = onOpenLicences,
+                    modifier = Modifier.testTag(UpdateTags.LICENCES),
+                )
             }
         }
     }
@@ -183,7 +204,11 @@ fun AboutUpdatesContent(
 @Composable
 private fun OfferPanel(offer: UpdateOffer, ui: AboutUpdatesUiState, onInstall: () -> Unit, onLater: () -> Unit) {
     val busy = ui.activity is UpdateActivity.Downloading || ui.activity == UpdateActivity.Installing
-    Banner(tone = BannerTone.INFO, title = stringResource(R.string.update_available_title, offer.version)) {
+    Banner(
+        tone = BannerTone.INFO,
+        title = stringResource(R.string.update_available_title, offer.version),
+        containerColor = GanderTheme.colors.accentContainer,
+    ) {
         if (offer.notes.isNotBlank()) Text(offer.notes, style = MaterialTheme.typography.bodyMedium)
         if (!ui.canSelfInstall) {
             Text(stringResource(R.string.update_debug_build), style = MaterialTheme.typography.bodySmall)
@@ -237,23 +262,17 @@ private fun activityMessage(activity: UpdateActivity): Pair<BannerTone, String>?
 fun UpdatesSettingsRow(graph: AppGraph, onClick: () -> Unit) {
     val state by graph.updateState.state.collectAsStateWithLifecycle(initialValue = UpdateState())
     val offer = state.visibleOffer
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.update_settings_row)) },
-        supportingContent = {
-            Text(
-                if (offer != null) {
-                    stringResource(R.string.update_settings_row_available, offer.version)
-                } else {
-                    stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)
-                },
-                color = if (offer != null) GanderTheme.colors.accent else GanderTheme.colors.text3,
-            )
+    SettingsRow(
+        title = stringResource(R.string.update_settings_row),
+        supporting = if (offer != null) {
+            stringResource(R.string.update_settings_row_available, offer.version)
+        } else {
+            stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)
         },
-        trailingContent = { Icon(GanderIcons.Chevron, contentDescription = null, tint = GanderTheme.colors.text3) },
-        colors = ListItemDefaults.colors(containerColor = GanderTheme.colors.bg),
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .testTag(UpdateTags.SETTINGS_ROW),
+        leadingIcon = if (offer != null) GanderIcons.Fetch else null,
+        trailing = { RowChevron() },
+        onClick = onClick,
+        modifier = Modifier.testTag(UpdateTags.SETTINGS_ROW),
     )
 }
 

@@ -10,8 +10,11 @@ import fyi.arlo.gander.ui.settings.DefaultActionRow
 import fyi.arlo.gander.ui.settings.HostDetailsContent
 import fyi.arlo.gander.ui.settings.HostDetailsUiState
 import fyi.arlo.gander.ui.settings.HostStorage
+import fyi.arlo.gander.ui.settings.LicencesScreen
 import fyi.arlo.gander.ui.settings.RotateOutcome
+import fyi.arlo.gander.ui.settings.RowChevron
 import fyi.arlo.gander.ui.settings.SettingsContent
+import fyi.arlo.gander.ui.settings.SettingsRow
 import fyi.arlo.gander.ui.settings.SettingsUiState
 import fyi.arlo.gander.ui.settings.StorageContent
 import fyi.arlo.gander.ui.settings.StorageUiState
@@ -32,7 +35,19 @@ class SettingsShotTest : ScreenshotTest() {
             defaultActions = listOf(DefaultActionRow("pdf", FileAction.PREVIEW), DefaultActionRow("zip", FileAction.FETCH)),
             loaded = true,
         )
-        shoot("settings", "main") { SettingsContent(ui) }
+        shoot("settings", "main") {
+            SettingsContent(
+                state = ui,
+                updatesRow = {
+                    SettingsRow(
+                        title = "About & updates",
+                        supporting = "Gander 0.2.0",
+                        trailing = { RowChevron() },
+                        onClick = {},
+                    )
+                },
+            )
+        }
     }
 
     @Test
@@ -91,6 +106,12 @@ class SettingsShotTest : ScreenshotTest() {
                 onClearDerived = {},
             )
         }
+    }
+
+    @Test
+    fun licences() {
+        shoot("licences", "main") { LicencesScreen(onBack = {}) }
+        shoot("licences", "open") { LicencesScreen(onBack = {}, initiallyOpen = "inter") }
     }
 
     @Test

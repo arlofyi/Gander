@@ -267,6 +267,15 @@
   while TalkBack explores by touch) the toolbar slides away and a grab bar at the top brings it
   back; it stays while the keyboard bar, a dialog or a banner is up. Ending the stream gives a
   confirming haptic. Tests and screenshots pass `autoHideChrome = false`.
+- A9 pairing, settings, storage, about, lock and licences: pairing shows "Step 2 of 3" as three ink
+  segments above the screen, the code is large in both flows, and a finished pairing springs its
+  check in with a ring and a confirming haptic. Settings, Storage and About are grouped cards of
+  56 dp rows under Label headers in `text-3`; headers, row titles and dividers now share one left
+  edge (headers were at 20 dp and rows at 16 dp). About leads with the version, puts a waiting
+  update in a teal panel, and has a new "Open-source licences" row opening `LicencesScreen`
+  (route `settings/licences`) with the Inter and JetBrains Mono licence texts from
+  `assets/licenses/`. The lock screen is the Lens, the name, one sentence and one button, with the
+  downloads note at the foot.
 
 ## 0.1.1 - 2026-11-03
 

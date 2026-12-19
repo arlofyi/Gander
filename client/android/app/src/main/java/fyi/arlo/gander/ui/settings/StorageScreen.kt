@@ -3,6 +3,7 @@ package fyi.arlo.gander.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +52,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.browser.glyphKindForName
 import fyi.arlo.gander.ui.browser.icon
 import fyi.arlo.gander.ui.components.Banner
@@ -59,9 +59,9 @@ import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderTopBar
-import fyi.arlo.gander.ui.components.ListRow
 import fyi.arlo.gander.ui.components.TypeTile
 import fyi.arlo.gander.ui.theme.GanderIcons
+import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 import fyi.arlo.gander.core.data.fetch.CachedFile
 import fyi.arlo.gander.ui.browser.formatFileSize
@@ -145,19 +145,20 @@ fun StorageContent(
         },
     ) { innerPadding ->
         if (!state.loaded) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(innerPadding)) {
+        LazyColumn(Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { Summary(state) }
             if (onShowDownloads != null) {
                 item {
-                    ListRow(
-                        headline = stringResource(R.string.storage_downloads_title),
-                        supporting = stringResource(R.string.storage_downloads_summary),
-                        supportingMaxLines = 2,
-                        leading = { TypeTile(GanderIcons.Fetch) },
-                        trailing = { Icon(GanderIcons.Chevron, contentDescription = null, tint = GanderTheme.colors.text3) },
-                        onClick = onShowDownloads,
-                        modifier = Modifier.testTag(StorageTags.DOWNLOADS),
-                    )
+                    SettingsGroup {
+                        SettingsRow(
+                            title = stringResource(R.string.storage_downloads_title),
+                            supporting = stringResource(R.string.storage_downloads_summary),
+                            leading = { TypeTile(GanderIcons.Fetch) },
+                            trailing = { RowChevron() },
+                            onClick = onShowDownloads,
+                            modifier = Modifier.testTag(StorageTags.DOWNLOADS),
+                        )
+                    }
                 }
             }
             if (state.hosts.isEmpty()) {
@@ -184,14 +185,8 @@ fun StorageContent(
                 }
             }
             for (host in state.hosts) {
-                item(key = "host-${host.hostId}") { HostHeader(host, onClear = { confirmClear = host.hostId }) }
-                items(host.files, key = { "${it.key.hostId}|${it.key.shareId}|${it.key.path}" }) { file ->
-                    FileRow(
-                        file = file,
-                        onOpen = { onOpenFile(file) },
-                        onKeepOffline = { onKeepOffline(file, it) },
-                        onRemove = { onRemove(file) },
-                    )
+                item(key = "host-${host.hostId}") {
+                    HostFiles(host, onClear = { confirmClear = host.hostId }, onOpenFile, onKeepOffline, onRemove)
                 }
             }
             item { DerivedCachesRow(state.derivedBytes, onClearDerived) }
@@ -238,50 +233,58 @@ private fun Summary(state: StorageUiState) {
     val c = GanderTheme.colors
     val cap = state.capBytes.coerceAtLeast(1).toFloat()
     val otherBytes = (state.usedBytes - state.pinnedBytes).coerceAtLeast(0)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)
-            .testTag(StorageTags.SUMMARY),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            stringResource(R.string.storage_used, formatFileSize(state.usedBytes), formatFileSize(state.capBytes)),
-            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(c.surface3),
+    SettingsGroup(modifier = Modifier.testTag(StorageTags.SUMMARY)) {
+        Column(
+            modifier = Modifier.padding(RowInset),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val parts = listOf(state.pinnedBytes to c.accent, otherBytes to c.primary, state.derivedBytes to c.outline)
-            parts.forEach { (bytes, color) ->
-                val fraction = (bytes / cap).coerceIn(0f, 1f)
-                if (fraction > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
+            Text(
+                stringResource(R.string.storage_used, formatFileSize(state.usedBytes), formatFileSize(state.capBytes)),
+                style = GanderTheme.type.numeric.copy(
+                    fontSize = MaterialTheme.typography.titleLarge.fontSize,
+                    lineHeight = MaterialTheme.typography.titleLarge.lineHeight,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(c.surface3),
+            ) {
+                val parts = listOf(state.pinnedBytes to c.accent, otherBytes to c.primary, state.derivedBytes to c.outline)
+                parts.forEach { (bytes, color) ->
+                    val fraction = (bytes / cap).coerceIn(0f, 1f)
+                    if (fraction > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
+                }
             }
-        }
-        LegendItem(c.accent, stringResource(R.string.storage_kept, formatFileSize(state.pinnedBytes)))
-        LegendItem(c.primary, stringResource(R.string.storage_legend_other, formatFileSize(otherBytes)))
-        LegendItem(c.outline, stringResource(R.string.storage_legend_derived, formatFileSize(state.derivedBytes)))
-        if (state.pinnedOverCap) {
-            Banner(tone = BannerTone.WARN, text = stringResource(R.string.storage_kept_over_cap))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LegendItem(c.accent, stringResource(R.string.storage_kept, formatFileSize(state.pinnedBytes)))
+                LegendItem(c.primary, stringResource(R.string.storage_legend_other, formatFileSize(otherBytes)))
+                LegendItem(c.outline, stringResource(R.string.storage_legend_derived, formatFileSize(state.derivedBytes)))
+            }
+            if (state.pinnedOverCap) {
+                Banner(tone = BannerTone.WARN, text = stringResource(R.string.storage_kept_over_cap))
+            }
         }
     }
 }
 
 @Composable
 private fun LegendItem(color: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = GanderTheme.colors.text3)
+        Text(text, style = GanderTheme.type.captionNumeric, color = GanderTheme.colors.text2)
     }
 }
 
 @Composable
 private fun ClearUnpinned(state: StorageUiState, onClearAll: () -> Unit) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.padding(horizontal = GanderSpacing.Gutter, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         GanderButton(
             text = stringResource(R.string.storage_clear_all, formatFileSize(state.unpinnedBytes)),
             onClick = onClearAll,
@@ -294,36 +297,41 @@ private fun ClearUnpinned(state: StorageUiState, onClearAll: () -> Unit) {
         )
         Text(
             stringResource(R.string.storage_cap_note, formatFileSize(state.capBytes)),
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+            style = MaterialTheme.typography.bodySmall,
             color = GanderTheme.colors.text3,
+            modifier = Modifier.padding(horizontal = RowInset),
         )
     }
 }
 
+/** One computer's saved copies: its name and total as the header, "Clear" at its end, the files in a card. */
 @Composable
-private fun HostHeader(host: HostStorage, onClear: () -> Unit) {
+private fun HostFiles(
+    host: HostStorage,
+    onClear: () -> Unit,
+    onOpenFile: (CachedFile) -> Unit,
+    onKeepOffline: (CachedFile, Boolean) -> Unit,
+    onRemove: (CachedFile) -> Unit,
+) {
     val c = GanderTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp, top = 12.dp)
-            .testTag(StorageTags.host(host.hostId)),
-        verticalAlignment = Alignment.CenterVertically,
+    SettingsGroup(
+        modifier = Modifier.testTag(StorageTags.host(host.hostId)),
+        title = host.hostName ?: stringResource(R.string.storage_host_removed),
+        trailing = {
+            TextButton(onClick = onClear, enabled = host.bytes > host.pinnedBytes) {
+                Text(stringResource(R.string.storage_host_clear), color = c.text, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        footer = pluralStringResource(R.plurals.storage_host_total, host.files.size, formatFileSize(host.bytes), host.files.size),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                host.hostName ?: stringResource(R.string.storage_host_removed),
-                style = GanderTheme.type.section,
-                color = c.text2,
+        host.files.forEachIndexed { index, file ->
+            if (index > 0) GroupDivider()
+            FileRow(
+                file = file,
+                onOpen = { onOpenFile(file) },
+                onKeepOffline = { onKeepOffline(file, it) },
+                onRemove = { onRemove(file) },
             )
-            Text(
-                pluralStringResource(R.plurals.storage_host_total, host.files.size, formatFileSize(host.bytes), host.files.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.text3,
-            )
-        }
-        TextButton(onClick = onClear, enabled = host.bytes > host.pinnedBytes) {
-            Text(stringResource(R.string.storage_host_clear), color = c.text, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -331,8 +339,8 @@ private fun HostHeader(host: HostStorage, onClear: () -> Unit) {
 @Composable
 private fun FileRow(file: CachedFile, onOpen: () -> Unit, onKeepOffline: (Boolean) -> Unit, onRemove: () -> Unit) {
     val c = GanderTheme.colors
-    ListRow(
-        headline = file.name,
+    SettingsRow(
+        title = file.name,
         supporting = stringResource(R.string.storage_file_line, formatFileSize(file.size), relativeTimeText(file.lastUsed)),
         leading = { TypeTile(glyphKindForName(file.name).icon(), saved = true) },
         trailing = {
@@ -361,16 +369,16 @@ private fun FileRow(file: CachedFile, onOpen: () -> Unit, onKeepOffline: (Boolea
 
 @Composable
 private fun DerivedCachesRow(bytes: Long, onClear: () -> Unit) {
-    fyi.arlo.gander.ui.components.SectionHeader(stringResource(R.string.storage_derived_title))
-    ListRow(
-        headline = formatFileSize(bytes),
-        supporting = stringResource(R.string.storage_derived_note),
-        supportingMaxLines = 2,
-        leading = { TypeTile(GanderIcons.Image) },
-        trailing = {
-            TextButton(onClick = onClear, enabled = bytes > 0, modifier = Modifier.testTag(StorageTags.CLEAR_DERIVED)) {
-                Text(stringResource(R.string.storage_derived_clear), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
-            }
-        },
-    )
+    SettingsGroup(title = stringResource(R.string.storage_derived_title)) {
+        SettingsRow(
+            title = formatFileSize(bytes),
+            supporting = stringResource(R.string.storage_derived_note),
+            leading = { TypeTile(GanderIcons.Image) },
+            trailing = {
+                TextButton(onClick = onClear, enabled = bytes > 0, modifier = Modifier.testTag(StorageTags.CLEAR_DERIVED)) {
+                    Text(stringResource(R.string.storage_derived_clear), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
+    }
 }

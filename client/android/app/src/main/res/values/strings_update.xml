@@ -27,6 +27,17 @@
     <string name="update_debug_build">This is a development build: it shows updates but does not install them. Install the release app by hand.</string>
     <string name="update_install_failed">The update was not installed.</string>
 
+    <!-- Open-source licences -->
+    <string name="licences_row">Open-source licences</string>
+    <string name="licences_row_summary">The typefaces Gander is built with</string>
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_intro">Gander bundles two typefaces. Both are free software under the SIL Open Font Licence 1.1; tap one to read it.</string>
+    <string name="licences_unreadable">The licence text could not be read.</string>
+    <string name="licence_inter">Inter</string>
+    <string name="licence_inter_role">The typeface for text</string>
+    <string name="licence_jetbrains_mono">JetBrains Mono</string>
+    <string name="licence_jetbrains_mono_role">The typeface for paths and pairing codes</string>
+
     <!-- One-time card on the shares screen -->
     <string name="update_card_title">Check for updates?</string>
     <string name="update_card_body">Check GitHub for Gander updates once a day? Nothing is installed without asking.</string>
