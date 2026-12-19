@@ -19,6 +19,9 @@
 - `cargo deny`: `proc-macro-error` (RUSTSEC-2024-0370, unmaintained) arrives at compile time
   through gtk 0.18, which the Linux tray needs; it is ignored with that reason and a way out, and
   the zvariant reasons no longer say the host is Windows-only.
+- `owned_ttf_parser` 0.25.1 was yanked (`cargo deny` refuses yanked crates): updated to 0.25.3,
+  with `ab_glyph` 0.2.33, which builds against it (egui's text rendering; UI tests and
+  `--ui-smoke` pass).
 - client-android and docs run on every pull request (no path filter), so they can be required
   checks on `main`.
 
