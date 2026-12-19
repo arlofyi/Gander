@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -44,6 +45,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var authenticator: DeviceAuthenticator
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // First, so the launch theme (the Lens on `bg`) hands over to Theme.Gander.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val graph = appGraph

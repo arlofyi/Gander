@@ -230,6 +230,15 @@
   are on `GanderApi.search`. `FileTypeVectorsTest` compares the Kotlin type groups with
   `protocol/test-vectors/filetypes.json` once the host publishes it (skipped until then).
 
+### Client (Android): Slate & Signal UI (2026-12-19)
+
+- A1 theme and tokens: the colour tokens of the new direction (`bg`, three surfaces, ink `primary`,
+  teal `accent` for focus, links, progress and info, orange `live` only for "someone is looking"),
+  Inter and JetBrains Mono bundled in `res/font` (SIL OFL 1.1, texts in `assets/licenses`), a full
+  Material 3 type scale with tabular figures, the new shape and spacing tokens, Gander's own motion
+  scheme (springs, or snap and 100 ms fades with reduced motion), a launch splash (the Lens on `bg`)
+  and a JVM contrast test over the token table. The accent tokens were renamed `live` first.
+
 ## 0.1.1 - 2026-11-03
 
 Host only (the Android app stays 0.1.0). `Gander-0.1.1-x64.msi` upgrades 0.1.0 in place.

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The `bg` token, for the window background before Compose draws (ui/theme/Color.kt). -->
-    <color name="gander_window_bg">#F3F4F2</color>
+    <color name="gander_window_bg">#F4F6F7</color>
+    <!-- The Lens on the splash screen: slate ink on the light `bg` (paper in the night variant). -->
+    <color name="gander_splash_ink">#1D2A30</color>
 </resources>

@@ -6,4 +6,12 @@
     <style name="Theme.Gander" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/gander_window_bg</item>
     </style>
+
+    <!-- Launch theme of the activity (core-splashscreen): the Lens on `bg`, then Theme.Gander once
+         the first frame is ready. The colours follow the night qualifier. -->
+    <style name="Theme.Gander.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/gander_window_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_lens</item>
+        <item name="postSplashScreenTheme">@style/Theme.Gander</item>
+    </style>
 </resources>

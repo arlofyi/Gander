@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="gander_window_bg">#111719</color>
+    <color name="gander_window_bg">#0E1417</color>
+    <color name="gander_splash_ink">#E8EEF0</color>
 </resources>

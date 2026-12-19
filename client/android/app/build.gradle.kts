@@ -155,6 +155,7 @@ ksp {
 dependencies {
     // AndroidX and Compose
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen) // launch theme: the Lens on `bg`
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
