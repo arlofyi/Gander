@@ -1,5 +1,6 @@
 package fyi.arlo.gander.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,7 +35,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,7 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -401,7 +406,8 @@ data class SegmentOption(val label: String, val icon: ImageVector? = null, val m
 /**
  * The outlined two- or three-way segmented control (Direct / Trackpad, A to Z / Z to A). The
  * selected segment is a `surface-3` tone with ink text (selection is never orange). Each segment is a
- * labelled button.
+ * labelled button with a 48 dp touch box around the 36 dp the eye sees: the outline and the highlight
+ * are drawn on the middle 36 dp, the tappable area is the full 48.
  */
 @Composable
 fun Segmented(
@@ -411,25 +417,49 @@ fun Segmented(
     modifier: Modifier = Modifier,
 ) {
     val c = GanderTheme.colors
-    Surface(
-        modifier = modifier.height(36.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, c.outline),
+    val outline = c.outline
+    val visual = 36.dp
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                val top = (size.height - visual.toPx()) / 2f
+                drawRoundRect(
+                    color = outline,
+                    topLeft = Offset(stroke / 2f, top + stroke / 2f),
+                    size = Size(size.width - stroke, visual.toPx() - stroke),
+                    cornerRadius = CornerRadius(visual.toPx() / 2f),
+                    style = Stroke(width = stroke),
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            options.forEachIndexed { index, option ->
-                if (index > 0) Box(Modifier.width(1.dp).height(36.dp).background(c.outline))
-                val on = index == selectedIndex
+        options.forEachIndexed { index, option ->
+            if (index > 0) Box(Modifier.width(1.dp).height(visual).background(outline))
+            val on = index == selectedIndex
+            // Only the first and last segments follow the pill's rounded ends.
+            val shape = RoundedCornerShape(
+                topStart = if (index == 0) visual / 2 else 0.dp,
+                bottomStart = if (index == 0) visual / 2 else 0.dp,
+                topEnd = if (index == options.lastIndex) visual / 2 else 0.dp,
+                bottomEnd = if (index == options.lastIndex) visual / 2 else 0.dp,
+            )
+            Box(
+                modifier = option.modifier
+                    .height(48.dp)
+                    .clickable(role = Role.Tab) { onSelect(index) }
+                    .semantics {
+                        selected = on
+                        role = Role.Tab
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Row(
-                    modifier = option.modifier
-                        .height(36.dp)
+                    modifier = Modifier
+                        .height(visual)
+                        .clip(shape)
                         .background(if (on) c.surface3 else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelect(index) }
-                        .semantics {
-                            selected = on
-                            role = Role.Tab
-                        }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

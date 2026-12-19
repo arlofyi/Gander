@@ -352,6 +352,16 @@
   "Verify downloaded files"; the window picker shows its 30 seconds as a draining bar with the seconds
   left, and its rows are bordered buttons with a chevron. The screenshot fixtures show one file the
   same in the list and in its sheet or pane (size and thumbnail) and a device called "Pixel 9".
+- Review round 1, behaviour: the segmented control (the sort order) is a 48 dp target around its 36 dp
+  look. The "Remove animations" setting and TalkBack are observed instead of read once, so turning
+  either on or off while a viewer or the stream is open applies at once (and the bars come back the
+  moment TalkBack starts); the bars' hide timer asks the system for the recommended time each time it
+  starts. A tap where a hidden viewer bar was brings the bars back (it used to be swallowed). On a
+  phone the stream toolbar keeps its dot from launching to paused, and the End button says which file
+  it ends to screen readers ("End Q3 review deck.pptx"). The live dot's halo now breathes (2.4 s, the
+  only loop in the app; still when animations are removed), as the design document says it should.
+  Follow-up, not in this round: a generated list of every bundled library on the Font licences
+  screen (it lists the two typefaces only).
 
 ## 0.1.1 - 2026-11-03
 

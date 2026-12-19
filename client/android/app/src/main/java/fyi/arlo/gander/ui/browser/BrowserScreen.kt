@@ -729,7 +729,7 @@ private fun SortSheet(state: BrowserUiState, actions: BrowserActions, onDismiss:
                 selectedIndex = if (asc) 0 else 1,
                 // Choosing the current field again flips the order (the ViewModel's rule).
                 onSelect = { index -> if ((index == 0) != asc) actions.onSortField(state.sort.field) },
-                modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 20.dp),
             )
             SectionHeader(stringResource(R.string.browser_show))
             FlowRow(

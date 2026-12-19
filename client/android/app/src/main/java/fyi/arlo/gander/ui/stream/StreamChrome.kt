@@ -184,20 +184,30 @@ fun StreamTopBar(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ToolbarPill(modifier = if (stacked) Modifier.fillMaxWidth() else Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            EndButton(active = sessionActive, onClick = onLeave)
+            EndButton(active = sessionActive, name = title, onClick = onLeave)
             if (live) {
                 LiveTime(elapsedSeconds, subtitle, Modifier.padding(start = 12.dp))
                 Spacer(Modifier.weight(1f))
             } else {
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = GanderTheme.colors.text2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // The same mark as when live (the dot stays whenever a session exists on the computer), so
+                // the toolbar is recognisably the same one from launching to paused; the file's name sits
+                // beside it until there is a clock to show.
+                Row(
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sessionActive) StatusDot(StatusKind.LIVE)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GanderTheme.colors.text2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (!stacked) ModeSwitch(mode, onToggleMode)
@@ -251,17 +261,22 @@ private fun ToolbarPill(modifier: Modifier = Modifier, content: @Composable RowS
     }
 }
 
-/** "End" in `danger`: ends the session after the usual question, or just leaves when no session exists yet. */
+/**
+ * "End" in `danger`: ends the session after the usual question, or just leaves when no session exists
+ * yet. The label stays one word; what TalkBack reads names the file ("End Q3 review deck.pptx") so it is
+ * clear which stream a swipe is about to end.
+ */
 @Composable
-private fun EndButton(active: Boolean, onClick: () -> Unit) {
+private fun EndButton(active: Boolean, name: String, onClick: () -> Unit) {
     val c = GanderTheme.colors
     val label = stringResource(if (active) R.string.stream_end else R.string.stream_leave_short)
+    val description = if (name.isBlank()) label else stringResource(if (active) R.string.stream_end_named else R.string.stream_leave_named, name)
     Surface(
         onClick = onClick,
         shape = GanderShape.Pill,
         color = if (active) c.danger else c.surface3,
         contentColor = if (active) c.onDanger else c.text,
-        modifier = Modifier.height(48.dp).semantics { contentDescription = label }.testTag(StreamTags.END),
+        modifier = Modifier.height(48.dp).semantics { contentDescription = description }.testTag(StreamTags.END),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),

@@ -1,12 +1,20 @@
 package fyi.arlo.gander.ui.theme
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
@@ -20,14 +28,44 @@ import androidx.compose.ui.platform.LocalContext
 /** The motion scheme in force; `GanderTheme` provides the spring set, or the reduced one. */
 val LocalGanderMotion = staticCompositionLocalOf<GanderMotionScheme> { SpringMotionScheme }
 
+/**
+ * Whether the user turned animations off ("Remove animations"), provided once by [GanderTheme] from
+ * [rememberReducedMotionSetting], so one observer serves the whole tree. Null where no theme is above.
+ */
+val LocalReducedMotion = staticCompositionLocalOf<Boolean?> { null }
+
 /** True when the user turned animations off ("Remove animations"): nothing moves, effects cross-fade. */
 @Composable
-fun isReducedMotion(): Boolean {
+fun isReducedMotion(): Boolean = LocalReducedMotion.current ?: rememberReducedMotionSetting()
+
+/**
+ * The system's animation setting, kept up to date: it is observed, so turning "Remove animations" on or
+ * off while the app is open takes effect at once instead of at the next launch.
+ */
+@Composable
+fun rememberReducedMotionSetting(): Boolean {
     val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var reduced by remember(context) { mutableStateOf(readReducedMotion(context)) }
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                reduced = readReducedMotion(context)
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer,
+        )
+        // It may have changed between composing and registering.
+        reduced = readReducedMotion(context)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
     }
+    return reduced
 }
+
+private fun readReducedMotion(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** The six animation specs of the app: spatial for position and size, effects for colour and opacity. */
 interface GanderMotionScheme {

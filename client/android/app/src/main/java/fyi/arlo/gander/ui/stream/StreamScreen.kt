@@ -1,8 +1,6 @@
 package fyi.arlo.gander.ui.stream
 
-import android.os.Build
 import android.os.SystemClock
-import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -74,6 +72,8 @@ import fyi.arlo.gander.R
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderProgress
+import fyi.arlo.gander.ui.common.controlTimeoutMillis
+import fyi.arlo.gander.ui.common.rememberTouchExploration
 import fyi.arlo.gander.ui.components.rememberGanderHaptics
 import fyi.arlo.gander.ui.shell.isExpandedWidth
 import fyi.arlo.gander.ui.theme.GanderIcons
@@ -267,16 +267,7 @@ fun StreamScreenContent(
     // accessibility-recommended timeout, never while TalkBack explores by touch); it stays while the
     // keyboard bar, a dialog or a banner is up, and a grab bar at the top brings it back.
     val context = LocalContext.current
-    val accessibility = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
-    val touchExploring = accessibility?.isTouchExplorationEnabled == true
-    val hideAfterMs = remember(accessibility) {
-        // Android 10 and up say how long people who asked for more time need controls to stay (TalkBack, Switch Access).
-        if (accessibility != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            accessibility.getRecommendedTimeoutMillis(CHROME_VISIBLE_MS.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
-        } else {
-            CHROME_VISIBLE_MS
-        }
-    }
+    val touchExploring = rememberTouchExploration()
     var chromeShown by rememberSaveable { mutableStateOf(true) }
     var interactions by remember { mutableIntStateOf(0) }
     val holdChrome = !autoHideChrome || phase != StreamPhase.Streaming || keyboardOpen || textBoxOpen ||
@@ -284,7 +275,9 @@ fun StreamScreenContent(
     LaunchedEffect(holdChrome) { if (holdChrome) chromeShown = true }
     LaunchedEffect(chromeShown, holdChrome, interactions) {
         if (chromeShown && !holdChrome) {
-            delay(hideAfterMs)
+            // Android 10 and up say how long people who asked for more time need controls to stay (TalkBack,
+            // Switch Access); asked each time, so a change in Settings applies to the next timer.
+            delay(controlTimeoutMillis(context, CHROME_VISIBLE_MS))
             chromeShown = false
         }
     }

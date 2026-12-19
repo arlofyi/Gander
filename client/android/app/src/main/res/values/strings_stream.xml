@@ -5,6 +5,8 @@
     <string name="stream_title_on_host">on %1$s</string>
     <string name="stream_end">End</string>
     <string name="stream_leave_short">Close</string>
+    <string name="stream_end_named">End %1$s</string>
+    <string name="stream_leave_named">Close %1$s</string>
     <string name="stream_show_controls">Show stream controls</string>
     <string name="stream_mode_direct">Direct touch</string>
     <string name="stream_mode_trackpad">Trackpad</string>

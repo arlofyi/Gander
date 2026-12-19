@@ -1,8 +1,5 @@
 package fyi.arlo.gander.ui.preview
 
-import android.content.Context
-import android.os.Build
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +31,8 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import fyi.arlo.gander.ui.common.controlTimeoutMillis
+import fyi.arlo.gander.ui.common.rememberTouchExploration
 import fyi.arlo.gander.ui.navigation.rememberSharedThumbModifier
 import fyi.arlo.gander.ui.theme.GanderTheme
 import kotlinx.coroutines.delay
@@ -56,7 +55,7 @@ class PreviewHeroSpec(val sharedKey: String, val bitmap: ImageBitmap) {
 val LocalPreviewHero = compositionLocalOf<PreviewHeroSpec?> { null }
 
 /** Base of the idle time before the bars fade (the platform may lengthen it for accessibility services). */
-private const val CHROME_HIDE_MILLIS = 3_000
+private const val CHROME_HIDE_MILLIS = 3_000L
 
 /** Whether the bars are showing; [interactions] restarts the idle timer. */
 @Stable
@@ -71,31 +70,31 @@ class PreviewChromeState {
         interactions++
     }
 
+    internal fun show() {
+        visible = true
+    }
+
     internal fun hide() {
         visible = false
     }
 }
 
-/** The idle time after which the bars fade, or null when they must stay (touch exploration is on). */
-private fun hideDelayMillis(context: Context): Long? {
-    val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-    if (manager?.isTouchExplorationEnabled == true) return null
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && manager != null) {
-        manager.getRecommendedTimeoutMillis(CHROME_HIDE_MILLIS, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
-    } else {
-        CHROME_HIDE_MILLIS.toLong()
-    }
-}
-
-/** The bars' visibility; with [autoHide] they fade out after the idle time and a tap on the picture brings them back. */
+/**
+ * The bars' visibility; with [autoHide] they fade out after the idle time and a tap on the picture, or
+ * on the empty place where a bar was, brings them back. They stay while touch exploration (TalkBack) is
+ * on, and come back at once if it is turned on while they are hidden.
+ */
 @Composable
 fun rememberPreviewChrome(autoHide: Boolean): PreviewChromeState {
     val state = remember { PreviewChromeState() }
-    val delayMillis = hideDelayMillis(LocalContext.current)
-    if (autoHide && delayMillis != null) {
-        LaunchedEffect(state.visible, state.interactions) {
-            if (state.visible) {
-                delay(delayMillis)
+    val context = LocalContext.current
+    val exploring = rememberTouchExploration()
+    if (autoHide) {
+        LaunchedEffect(state.visible, state.interactions, exploring) {
+            if (exploring) {
+                state.show()
+            } else if (state.visible) {
+                delay(controlTimeoutMillis(context, CHROME_HIDE_MILLIS))
                 state.hide()
             }
         }
@@ -104,8 +103,9 @@ fun rememberPreviewChrome(autoHide: Boolean): PreviewChromeState {
 }
 
 /**
- * Fades a bar with [state]; while it is hidden it takes no touches, so a tap that wakes the bars
- * cannot also press a button in them.
+ * Fades a bar with [state]. While it is hidden it takes no touches, so a tap that wakes the bars cannot
+ * also press a button in them; the tap itself is not lost: a plain tap on a hidden bar brings the bars
+ * back, as a tap on the picture does.
  */
 fun Modifier.chromeFade(state: PreviewChromeState): Modifier = composed {
     val alpha by animateFloatAsState(
@@ -117,13 +117,15 @@ fun Modifier.chromeFade(state: PreviewChromeState): Modifier = composed {
         if (state.visible) {
             Modifier
         } else {
-            Modifier.pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            Modifier
+                .onPlainTap { state.toggle() }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
                     }
                 }
-            }
         },
     )
 }

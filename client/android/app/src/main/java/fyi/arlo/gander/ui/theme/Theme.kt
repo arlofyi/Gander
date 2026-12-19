@@ -88,10 +88,12 @@ fun GanderTheme(
     } else {
         ganderColorScheme(gander)
     }
+    val reducedMotion = rememberReducedMotionSetting()
     CompositionLocalProvider(
         LocalGanderColors provides gander,
         LocalGanderTypography provides DefaultGanderTypography,
-        LocalGanderMotion provides if (isReducedMotion()) ReducedMotionScheme else SpringMotionScheme,
+        LocalReducedMotion provides reducedMotion,
+        LocalGanderMotion provides if (reducedMotion) ReducedMotionScheme else SpringMotionScheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
