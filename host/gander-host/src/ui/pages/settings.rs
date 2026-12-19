@@ -235,7 +235,7 @@ fn storage(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 }
                 ui.label(theme::text(
                     "Delete every cached thumbnail and preview?",
-                    theme::CAPTION,
+                    theme::LABEL,
                     p.text_2,
                 ));
             } else if ui

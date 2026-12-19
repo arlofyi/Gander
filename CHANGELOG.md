@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- host-ui: new Slate & Signal tokens (`docs/design/2026-12-19-slate-and-signal.md`): neutral slate
+  surfaces, teal for focus, links and progress, orange only for "someone is looking". Inter and
+  JetBrains Mono are bundled (`host/gander-host/assets/fonts/`) instead of Segoe UI and Cascadia
+  Mono read from the system, with a new type scale and 12/10/8 radii. New `[ui] reduce_motion`
+  setting (default `false`).
+
 ### CI
 
 - Release signing keys move to a `release` environment that only `v*` tag runs can use, and the

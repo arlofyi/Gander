@@ -37,6 +37,7 @@
 //!
 //! [ui]
 //! gpu = "integrated"        # integrated | discrete | auto: the GPU the host's own windows use
+//! reduce_motion = false     # true: no animation in the host's windows (also follows the OS setting)
 //!
 //! [firewall]                # read by the installer scripts (installer/firewall-rules.ps1)
 //! udp_ports = "50000-50099" # WebRTC host candidates: the Stream engine binds inside this range
@@ -230,6 +231,11 @@ pub struct UiConfig {
     /// encoding is not affected: it always picks the encoder itself (NVIDIA first). Read when the
     /// host starts.
     pub gpu: UiGpu,
+    /// Turns the host's window animations off (hover and press tweens, the sliding navigation
+    /// bar, the breathing live dot). Default `false`; the host also follows the operating
+    /// system's own "reduce animations" setting, whichever says so wins. Read when a window
+    /// session starts.
+    pub reduce_motion: bool,
 }
 
 impl UiConfig {
@@ -786,6 +792,33 @@ gpu = \"{text}\"
         let typo = "version = 1
 [ui]
 gpu = \"nvidia\"
+";
+        assert!(matches!(
+            HostConfig::from_toml_str(typo),
+            Err(ConfigError::Parse { .. })
+        ));
+    }
+
+    #[test]
+    fn ui_reduce_motion_parses_and_defaults_to_false() {
+        let cfg = HostConfig::from_toml_str(&sample()).unwrap();
+        assert!(!cfg.ui.reduce_motion);
+        assert!(!UiConfig::default().reduce_motion);
+        let toml = "version = 1
+[ui]
+reduce_motion = true
+";
+        let cfg = HostConfig::from_toml_str(toml).unwrap();
+        assert!(cfg.ui.reduce_motion);
+        // A non-default value is written, and read back.
+        let saved = cfg.to_toml_string().unwrap();
+        assert!(saved.contains("reduce_motion = true"), "{saved}");
+        assert!(HostConfig::from_toml_str(&saved).unwrap().ui.reduce_motion);
+        // The gpu setting is untouched next to it.
+        assert_eq!(cfg.ui.gpu, UiGpu::Integrated);
+        let typo = "version = 1
+[ui]
+reduce_motion = \"yes\"
 ";
         assert!(matches!(
             HostConfig::from_toml_str(typo),

@@ -68,8 +68,8 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             ui.label(theme::semi(
                 ui,
                 "No devices are paired yet.",
-                theme::BODY_STRONG,
-                p.text,
+                theme::HEADING,
+                p.text_1,
             ));
             ui.label(theme::text(
                 "Click Add a device, then scan the code with the Gander app on your phone or tablet.",
@@ -120,7 +120,7 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
                     ui.spacing_mut().item_spacing.y = 3.0;
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
-                        ui.label(theme::semi(ui, &d.name, 15.0, p.text));
+                        ui.label(theme::semi(ui, &d.name, 15.0, p.text_1));
                         if let Some(s) = streaming {
                             let time = cx
                                 .data
@@ -178,16 +178,16 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
                         if let Some(addr) = d.last_address {
                             let (path, color) = match peer.and_then(|pp| pp.path) {
                                 Some(RelayState::Direct) => (" \u{b7} direct", p.text_2),
-                                Some(RelayState::Derp) => (" \u{b7} relayed (DERP)", p.warn),
-                                Some(_) => (" \u{b7} relayed", p.warn),
+                                Some(RelayState::Derp) => (" \u{b7} relayed (DERP)", p.warning),
+                                Some(_) => (" \u{b7} relayed", p.warning),
                                 None => ("", p.text_2),
                             };
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 glyphs::icon(ui, Icon::Net, 13.0, p.text_2);
-                                ui.label(theme::text(addr.to_string(), theme::CAPTION, p.text_2));
+                                ui.label(theme::text(addr.to_string(), theme::LABEL, p.text_2));
                                 if !path.is_empty() {
-                                    ui.label(theme::text(path, theme::CAPTION, color));
+                                    ui.label(theme::text(path, theme::LABEL, color));
                                 }
                             });
                         }
@@ -264,7 +264,7 @@ fn fact(ui: &mut egui::Ui, icon: Icon, text: &str, color: egui::Color32) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         glyphs::icon(ui, icon, 13.0, color);
-        ui.label(theme::text(text, theme::CAPTION, color));
+        ui.label(theme::text(text, theme::LABEL, color));
     });
 }
 

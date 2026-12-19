@@ -182,7 +182,7 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             // The QR sits on white in both themes, as scanners expect.
             egui::Frame::new()
                 .fill(egui::Color32::WHITE)
-                .stroke(egui::Stroke::new(1.0_f32, p.stroke_2))
+                .stroke(egui::Stroke::new(1.0_f32, p.outline))
                 .corner_radius(8)
                 .inner_margin(Margin::same(12))
                 .show(ui, |ui| {
@@ -196,13 +196,13 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     ui.add_sized(
                         [18.0, 18.0],
-                        egui::Label::new(theme::semi(ui, n, theme::BODY, p.text)),
+                        egui::Label::new(theme::semi(ui, n, theme::BODY, p.text_1)),
                     );
                     ui.allocate_ui_with_layout(
                         Vec2::new(ui.available_width(), 0.0),
                         Layout::top_down(Align::Min),
                         |ui| {
-                            ui.label(theme::text(text, theme::BODY, p.text));
+                            ui.label(theme::text(text, theme::BODY, p.text_1));
                         },
                     );
                 });
@@ -228,22 +228,22 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     ui.spacing_mut().item_spacing.y = 3.0;
                     ui.label(theme::text(
                         "No camera? Type one of these addresses in the app instead",
-                        theme::CAPTION,
+                        theme::LABEL,
                         p.text_2,
                     ));
                     for a in &qr.addresses {
-                        ui.label(theme::mono(a.to_string(), 12.5, p.text));
+                        ui.label(theme::mono_at(a.to_string(), 12.5, p.text_1));
                     }
                     if let Some(m) = &qr.magic_dns {
-                        ui.label(theme::mono(m, 12.5, p.text));
+                        ui.label(theme::mono_at(m, 12.5, p.text_1));
                     }
                     ui.horizontal(|ui| {
                         ui.label(theme::text("port", 12.5, p.text_3));
-                        ui.label(theme::mono(qr.port.to_string(), 12.5, p.text));
+                        ui.label(theme::mono_at(qr.port.to_string(), 12.5, p.text_1));
                     });
                     ui.label(theme::text(
                         format!("Computer: {}", qr.host_name),
-                        theme::CAPTION,
+                        theme::LABEL,
                         p.text_3,
                     ));
                 });
@@ -268,7 +268,7 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
         ui,
         format!("{name} wants to pair"),
         22.0,
-        p.text,
+        p.text_1,
     ));
     ui.label(theme::text(
         "Check that this is your device and that the code matches the one on its screen.",
@@ -290,7 +290,7 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                 false,
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(theme::semi(ui, name, 15.0, p.text));
+                    ui.label(theme::semi(ui, name, 15.0, p.text_1));
                     let platform = if pend.device.platform == "android" {
                         "Android"
                     } else {
@@ -307,7 +307,11 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                         .identity
                         .as_ref()
                         .map(|i| (i.login.as_str(), i.node_name.as_str()));
-                    let color = if identity.is_some() { p.ok } else { p.warn };
+                    let color = if identity.is_some() {
+                        p.success
+                    } else {
+                        p.warning
+                    };
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         glyphs::icon(
@@ -323,11 +327,11 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                         ui.label(theme::text(format::identity_line(identity), 12.5, color));
                     });
                     if pend.identity.as_ref().is_some_and(|i| i.shared_in) {
-                        ui.label(theme::text("Shared from another tailnet", 12.5, p.warn));
+                        ui.label(theme::text("Shared from another tailnet", 12.5, p.warning));
                     }
                     ui.label(theme::text(
                         format!("From {}", pend.source),
-                        theme::CAPTION,
+                        theme::LABEL,
                         p.text_3,
                     ));
                 },
@@ -335,13 +339,13 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                     ui.with_layout(Layout::top_down(Align::Max), |ui| {
                         ui.label(theme::text(
                             format!("Code on the {device_word} should be"),
-                            theme::CAPTION,
+                            theme::LABEL,
                             p.text_2,
                         ));
                         ui.add_space(4.0);
                         let code = egui::RichText::new(pend.sas.to_string())
                             .font(egui::FontId::new(theme::CODE, egui::FontFamily::Monospace))
-                            .color(p.text);
+                            .color(p.text_1);
                         ui.label(code);
                     });
                 },
@@ -421,7 +425,11 @@ fn attempts(ui: &mut egui::Ui, cx: &Cx<'_>) {
             if snap.failures == 1 { "" } else { "s" }
         )
     };
-    let color = if snap.failures == 0 { p.text_2 } else { p.warn };
+    let color = if snap.failures == 0 {
+        p.text_2
+    } else {
+        p.warning
+    };
     ui.label(theme::text(text, 12.5, color));
     if snap.rate_limited_sources > 0 {
         ui.label(theme::text(
@@ -435,7 +443,7 @@ fn attempts(ui: &mut egui::Ui, cx: &Cx<'_>) {
                 }
             ),
             12.5,
-            p.bad,
+            p.danger,
         ));
     }
 }

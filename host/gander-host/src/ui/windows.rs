@@ -4,7 +4,7 @@
 //!
 //! - [`main_window`]: the NavigationView (status block, pages, Add a device and Disconnect
 //!   everyone at the bottom), the orange live band while a device streams, the kill-switch result
-//!   band, and the current page on the flat Mica page layer (mockups 38 to 45, 48).
+//!   band, and the current page on the flat page layer (mockups 38 to 45, 48).
 //! - [`add_device_window`]: Add a device (mockups 41, 42).
 //! - [`toast_stack`]: the notifications that need buttons (pairing request, Stream prompts).
 //! - [`tray_flyout`]: the tray flyout (mockup 37). `tray-icon` only offers a native menu, so the
@@ -100,7 +100,7 @@ pub fn main_window(
         .exact_width(212.0)
         .resizable(false)
         .show_separator_line(false)
-        .frame(egui::Frame::new().fill(p.mica).inner_margin(Margin {
+        .frame(egui::Frame::new().fill(p.surface_2).inner_margin(Margin {
             left: 6,
             right: 6,
             top: 6,
@@ -124,12 +124,12 @@ pub fn main_window(
     out
 }
 
-/// The content page: `layer_2` with a 1 px stroke on its top and left edges and an 8 px top-left
-/// radius (the flat Mica approximation), padded 20 x 26.
+/// The content page: `bg` with a 1 px `line` stroke on its top and left edges and an 8 px
+/// top-left radius, padded 20 x 26.
 fn page_layer(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
     let p = pal_ctx(ctx);
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(p.mica))
+        .frame(egui::Frame::new().fill(p.bg))
         .show(ctx, |ui| {
             let rect = ui.max_rect();
             // Past the right and bottom edges, so only the top and left strokes show.
@@ -142,8 +142,8 @@ fn page_layer(ctx: &egui::Context, add: impl FnOnce(&mut egui::Ui)) {
                     sw: 0,
                     se: 0,
                 },
-                p.layer_2,
-                Stroke::new(1.0_f32, p.stroke),
+                p.bg,
+                Stroke::new(1.0_f32, p.line),
                 StrokeKind::Inside,
             );
             let inner = rect.shrink2(Vec2::new(26.0, 20.0));
@@ -168,14 +168,9 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
         })
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(theme::semi(
-                ui,
-                &status.host_name,
-                theme::BODY_STRONG,
-                p.text,
-            ));
+            ui.label(theme::semi(ui, &status.host_name, theme::HEADING, p.text_1));
             let (dot, text) = status_line(cx.data);
-            widgets::status(ui, dot, &text, theme::CAPTION);
+            widgets::status(ui, dot, &text, theme::LABEL);
         });
     let net = &cx.data.network;
     let active_devices = cx
@@ -255,14 +250,14 @@ fn nav_item(
     });
     let painter = ui.painter();
     if selected || resp.hovered() {
-        painter.rect_filled(rect, 5, p.stroke);
+        painter.rect_filled(rect, 5, p.surface_3);
     }
     if selected {
         let bar = egui::Rect::from_min_size(
             egui::pos2(rect.left(), rect.top() + 10.0),
             Vec2::new(3.0, rect.height() - 20.0),
         );
-        painter.rect_filled(bar, 2, p.accent);
+        painter.rect_filled(bar, 2, p.primary);
     }
     glyphs::paint(
         painter,
@@ -271,18 +266,21 @@ fn nav_item(
             Vec2::splat(17.0),
         ),
         icon,
-        p.text,
+        p.text_1,
     );
     painter.text(
         egui::pos2(rect.left() + 39.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::proportional(theme::BODY),
-        p.text,
+        p.text_1,
     );
     if !count.is_empty() {
         let (font, color) = if warn {
-            (egui::FontId::new(11.0, theme::semibold(ui.ctx())), p.warn)
+            (
+                egui::FontId::new(11.0, theme::semibold(ui.ctx())),
+                p.warning,
+            )
         } else {
             (egui::FontId::proportional(11.0), p.text_3)
         };
@@ -348,7 +346,7 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
     let p = pal_ctx(ctx);
     egui::TopBottomPanel::top("live-band")
         .show_separator_line(false)
-        .frame(egui::Frame::new().fill(p.accent).inner_margin(Margin {
+        .frame(egui::Frame::new().fill(p.live).inner_margin(Margin {
             left: 14,
             right: 10,
             top: 7,
@@ -357,12 +355,12 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
-                glyphs::icon(ui, Icon::Preview, 18.0, p.on_accent);
+                glyphs::icon(ui, Icon::Preview, 18.0, p.on_live);
                 ui.label(theme::semi(
                     ui,
                     format!("{} is viewing {}", s.device_name, s.viewing(&s.app_name)),
                     theme::BODY,
-                    p.on_accent,
+                    p.on_live,
                 ));
                 let mut detail = s.file_name.clone();
                 if let Some(e) = cx.data.stream_elapsed {
@@ -377,7 +375,7 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
                         cx.ctrl.stop_stream();
                     }
                     ui.add(
-                        egui::Label::new(theme::text(detail, theme::BODY, p.on_accent)).truncate(),
+                        egui::Label::new(theme::text(detail, theme::BODY, p.on_live)).truncate(),
                     );
                 });
             });
@@ -424,7 +422,7 @@ fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
                     true,
                     |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(theme::semi(ui, &title, theme::BODY_STRONG, p.on_primary));
+                        ui.label(theme::semi(ui, &title, theme::HEADING, p.on_primary));
                         ui.label(theme::text(&body, theme::BODY, p.on_primary));
                     },
                     |ui| {
@@ -478,8 +476,8 @@ pub fn toast_stack(ctx: &egui::Context, items: &[Toast]) -> Vec<(u64, ToastActio
 fn toast_card(ui: &mut egui::Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)>) {
     let p = pal(ui);
     egui::Frame::new()
-        .fill(p.mica)
-        .stroke(Stroke::new(1.0_f32, p.stroke_2))
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.line))
         .corner_radius(8)
         .inner_margin(Margin {
             left: 14,
@@ -493,7 +491,7 @@ fn toast_card(ui: &mut egui::Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 glyphs::lens(ui, 16.0);
-                ui.label(theme::text("Gander", theme::CAPTION, p.text_2));
+                ui.label(theme::text("Gander", theme::LABEL, p.text_2));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let close = ui.add(
                         Btn::new("")
@@ -506,16 +504,16 @@ fn toast_card(ui: &mut egui::Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)
                     if close.clicked() {
                         clicked.push((t.id, ToastAction::None));
                     }
-                    ui.label(theme::text("now", theme::CAPTION, p.text_2));
+                    ui.label(theme::text("now", theme::LABEL, p.text_2));
                 });
             });
             ui.add_space(2.0);
             if matches!(t.kind, ToastKind::StreamStarted) {
                 ui.horizontal(|ui| {
-                    widgets::status(ui, Dot::Live, &t.title, theme::BODY_STRONG);
+                    widgets::status(ui, Dot::Live, &t.title, theme::HEADING);
                 });
             } else {
-                ui.label(theme::semi(ui, &t.title, theme::BODY_STRONG, p.text));
+                ui.label(theme::semi(ui, &t.title, theme::HEADING, p.text_1));
             }
             ui.label(theme::text(&t.body, 12.5, p.text_2));
             ui.add_space(6.0);
@@ -605,8 +603,8 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
-                .fill(p.mica)
-                .stroke(Stroke::new(1.0_f32, p.stroke_2))
+                .fill(p.surface_1)
+                .stroke(Stroke::new(1.0_f32, p.line))
                 .corner_radius(8)
                 .inner_margin(Margin::same(14)),
         )
@@ -616,12 +614,8 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
                 glyphs::lens(ui, 30.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(theme::semi(ui, "Gander", theme::BODY_STRONG, p.text));
-                    ui.label(theme::text(
-                        &data.status.host_name,
-                        theme::CAPTION,
-                        p.text_2,
-                    ));
+                    ui.label(theme::semi(ui, "Gander", theme::HEADING, p.text_1));
+                    ui.label(theme::text(&data.status.host_name, theme::LABEL, p.text_2));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let gear = Btn::new("")
@@ -643,7 +637,7 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
             };
             widgets::status(ui, dot, &text, 12.5);
             ui.add_space(8.0);
-            ui.label(theme::text("Connected now", theme::CAPTION, p.text_2));
+            ui.label(theme::text("Connected now", theme::LABEL, p.text_2));
             if data.status.connected.is_empty() {
                 widgets::card_with(ui, Margin::symmetric(10, 10), |ui| {
                     ui.label(theme::text("No device is connected.", 12.5, p.text_2));
@@ -686,17 +680,17 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
                             true,
                             |ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
-                                ui.label(theme::text(&d.name, 13.5, p.text));
+                                ui.label(theme::text(&d.name, 13.5, p.text_1));
                                 let what = match stream {
                                     Some(s) => format!("Streaming {}{path}", s.app_name),
                                     None => format!("Browsing{path}"),
                                 };
                                 let color = if stream.is_some() {
-                                    p.accent_text
+                                    p.live_text
                                 } else {
                                     p.text_2
                                 };
-                                ui.label(theme::text(what, theme::CAPTION, color));
+                                ui.label(theme::text(what, theme::LABEL, color));
                             },
                             |ui| {
                                 if stream.is_some()
@@ -751,7 +745,7 @@ pub fn tray_flyout(ctx: &egui::Context, data: &UiData, pause_minutes: u64) -> Fl
             ui.horizontal(|ui| {
                 ui.label(theme::text(
                     "Ends every session and closes pairing",
-                    theme::CAPTION,
+                    theme::LABEL,
                     p.text_2,
                 ));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -778,30 +772,30 @@ fn tile_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 62.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let fill = if resp.hovered() {
-        theme::mix(p.layer, p.text, 0.05)
+        theme::mix(p.surface_1, p.text_1, 0.05)
     } else {
-        p.layer
+        p.surface_1
     };
     let painter = ui.painter();
     painter.rect(
         rect,
         6,
         fill,
-        Stroke::new(1.0_f32, p.stroke),
+        Stroke::new(1.0_f32, p.line),
         StrokeKind::Inside,
     );
     glyphs::paint(
         painter,
         egui::Rect::from_center_size(rect.center() - Vec2::new(0.0, 10.0), Vec2::splat(17.0)),
         icon,
-        p.text,
+        p.text_1,
     );
     painter.text(
         rect.center() + Vec2::new(0.0, 13.0),
         egui::Align2::CENTER_CENTER,
         label,
-        egui::FontId::proportional(theme::CAPTION),
-        p.text,
+        egui::FontId::proportional(theme::LABEL),
+        p.text_1,
     );
     resp
 }
@@ -823,7 +817,7 @@ pub fn viewing_pill(
         .show(ctx, |ui| {
             ui.with_layout(Layout::top_down(Align::Center), |ui| {
                 egui::Frame::new()
-                    .fill(p.accent)
+                    .fill(p.live)
                     .corner_radius(18)
                     .inner_margin(Margin {
                         left: 14,
@@ -834,7 +828,7 @@ pub fn viewing_pill(
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 10.0;
-                            glyphs::icon(ui, Icon::Preview, 16.0, p.on_accent);
+                            glyphs::icon(ui, Icon::Preview, 16.0, p.on_live);
                             let mut text = format!(
                                 "{} is viewing {}",
                                 stream.device_name,
@@ -843,7 +837,7 @@ pub fn viewing_pill(
                             if let Some(e) = elapsed {
                                 text.push_str(&format!(" \u{b7} {}", format::countdown(e)));
                             }
-                            ui.label(theme::semi(ui, text, 12.5, p.on_accent));
+                            ui.label(theme::semi(ui, text, 12.5, p.on_live));
                             if ui
                                 .add(
                                     Btn::new("Stop")

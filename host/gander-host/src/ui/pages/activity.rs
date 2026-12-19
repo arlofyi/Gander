@@ -58,8 +58,8 @@ pub fn matches(
 /// The icon and its colour for an event (design doc: status is never colour alone).
 fn event_icon(p: &Palette, e: &AuditEvent) -> (Icon, egui::Color32) {
     match e.outcome {
-        Outcome::Error | Outcome::Refused => return (Icon::Error, p.bad),
-        Outcome::Warning => return (Icon::Warn, p.warn),
+        Outcome::Error | Outcome::Refused => return (Icon::Error, p.danger),
+        Outcome::Warning => return (Icon::Warn, p.warning),
         Outcome::Ok => {}
     }
     let action = e
@@ -69,10 +69,10 @@ fn event_icon(p: &Palette, e: &AuditEvent) -> (Icon, egui::Color32) {
         .unwrap_or("");
     match e.event.as_str() {
         k if k.starts_with("stream.") => (Icon::Stream, p.accent),
-        "pair.approved" | "pair.collected" => (Icon::OkCircle, p.ok),
-        "pair.denied" | "pair.expired" | "pair.abandoned" => (Icon::Warn, p.warn),
+        "pair.approved" | "pair.collected" => (Icon::OkCircle, p.success),
+        "pair.denied" | "pair.expired" | "pair.abandoned" => (Icon::Warn, p.warning),
         k if k.starts_with("pair.") => (Icon::Phone, p.text_2),
-        "device.revoked" | "kill_switch" => (Icon::Power, p.bad),
+        "device.revoked" | "kill_switch" => (Icon::Power, p.danger),
         k if k.starts_with("listener.") => (Icon::Net, p.text_2),
         "access" if action == "fetch" => (Icon::Fetch, p.text_2),
         "access" if action == "preview" || action == "thumbnail" => (Icon::Preview, p.text_2),
@@ -207,7 +207,7 @@ fn event_cell(
             ui.spacing_mut().item_spacing.x = 6.0;
             glyphs::icon(ui, icon, 14.0, color);
             ui.add(
-                egui::Label::new(theme::text(format::event_label(&e.event), 12.5, p.text))
+                egui::Label::new(theme::text(format::event_label(&e.event), 12.5, p.text_1))
                     .truncate(),
             );
         }
@@ -218,7 +218,7 @@ fn event_cell(
                 .map(|id| name_of(id).unwrap_or_else(|| id.to_string()));
             match who {
                 Some(w) => {
-                    ui.add(egui::Label::new(theme::text(w, 12.5, p.text)).truncate());
+                    ui.add(egui::Label::new(theme::text(w, 12.5, p.text_1)).truncate());
                 }
                 None => {
                     ui.label(theme::text("unknown", 12.5, p.text_3));

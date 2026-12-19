@@ -72,17 +72,17 @@ fn listening(ui: &mut egui::Ui, cx: &Cx<'_>) {
     let p = pal(ui);
     let net = &cx.data.network;
     widgets::card(ui, |ui| {
-        ui.label(theme::semi(ui, "Listening on", theme::BODY, p.text));
+        ui.label(theme::semi(ui, "Listening on", theme::BODY, p.text_1));
         ui.add_space(2.0);
         if net.bound.is_empty() {
-            ui.label(theme::text("Nothing is bound.", theme::BODY, p.bad));
+            ui.label(theme::text("Nothing is bound.", theme::BODY, p.danger));
         }
         for a in &net.bound {
             ui.horizontal(|ui| {
-                ui.label(theme::mono(format::socket(*a), 12.0, p.text));
+                ui.label(theme::mono_at(format::socket(*a), 12.0, p.text_1));
                 ui.label(theme::text(
                     format::address_scope(a.ip()),
-                    theme::CAPTION,
+                    theme::LABEL,
                     p.text_3,
                 ));
             });
@@ -96,12 +96,12 @@ fn listening(ui: &mut egui::Ui, cx: &Cx<'_>) {
                 "Adapter: generic private network. Devices are identified by their token only."
             }
         };
-        ui.label(theme::text(adapter, theme::CAPTION, p.text_2));
+        ui.label(theme::text(adapter, theme::LABEL, p.text_2));
         let interface = net.interface.as_deref().map_or_else(
             || "Interface: none found".to_owned(),
             |i| format!("Interface: {i}"),
         );
-        ui.label(theme::text(interface, theme::CAPTION, p.text_2));
+        ui.label(theme::text(interface, theme::LABEL, p.text_2));
     });
 }
 
@@ -109,7 +109,7 @@ fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
     let p = pal(ui);
     let net = &cx.data.network;
     widgets::card(ui, |ui| {
-        ui.label(theme::semi(ui, "Connected now", theme::BODY, p.text));
+        ui.label(theme::semi(ui, "Connected now", theme::BODY, p.text_1));
         ui.add_space(2.0);
         if net.peers.is_empty() {
             ui.label(theme::text(
@@ -123,8 +123,8 @@ fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 glyphs::icon(ui, Icon::Phone, 14.0, p.text_2);
-                ui.label(theme::semi(ui, &peer.device_name, 12.5, p.text));
-                ui.label(theme::mono(peer.address.to_string(), 11.5, p.text_3));
+                ui.label(theme::semi(ui, &peer.device_name, 12.5, p.text_1));
+                ui.label(theme::mono_at(peer.address.to_string(), 11.5, p.text_3));
                 let dot = match peer.path {
                     Some(RelayState::Direct) => Dot::Ok,
                     None => Dot::Off,
@@ -139,7 +139,7 @@ fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
                     Some(RelayState::Derp) => "relayed (DERP)",
                     None => "path unknown",
                 };
-                widgets::status(ui, dot, short, theme::CAPTION)
+                widgets::status(ui, dot, short, theme::LABEL)
                     .on_hover_text(format::relay_text(peer.path));
             });
         }
@@ -149,7 +149,7 @@ fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
                 "A relay carries only a few Mbit/s. Browsing and previews work; streaming will be \
                  blurry. A direct path usually appears within a minute; if it never does, a router \
                  or firewall is blocking UDP.",
-                theme::CAPTION,
+                theme::LABEL,
                 p.text_2,
             ));
         }
@@ -160,14 +160,14 @@ fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
 fn check_row(ui: &mut egui::Ui, bar: Bar, title: &str, detail: &str) {
     let p = pal(ui);
     let (icon, color) = match bar {
-        Bar::Ok => (Icon::OkCircle, p.ok),
-        Bar::Bad => (Icon::Error, p.bad),
-        Bar::Warn => (Icon::Warn, p.warn),
+        Bar::Ok => (Icon::OkCircle, p.success),
+        Bar::Bad => (Icon::Error, p.danger),
+        Bar::Warn => (Icon::Warn, p.warning),
         Bar::Neutral => (Icon::Info, p.text_2),
     };
     egui::Frame::new()
-        .fill(p.layer)
-        .stroke(egui::Stroke::new(1.0_f32, p.stroke))
+        .fill(p.surface_1)
+        .stroke(egui::Stroke::new(1.0_f32, p.line))
         .corner_radius(6)
         .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
@@ -180,9 +180,9 @@ fn check_row(ui: &mut egui::Ui, bar: Bar, title: &str, detail: &str) {
                     Layout::top_down(Align::Min),
                     |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(theme::text(title, 13.5, p.text));
+                        ui.label(theme::text(title, 13.5, p.text_1));
                         if !detail.is_empty() {
-                            ui.label(theme::text(detail, theme::CAPTION, p.text_2));
+                            ui.label(theme::text(detail, theme::LABEL, p.text_2));
                         }
                     },
                 );

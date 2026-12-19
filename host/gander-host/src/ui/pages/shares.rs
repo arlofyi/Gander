@@ -121,8 +121,8 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             ui.label(theme::semi(
                 ui,
                 "Nothing is reachable yet",
-                theme::BODY_STRONG,
-                p.text,
+                theme::HEADING,
+                p.text_1,
             ));
             ui.label(theme::text(
                 "No folders are shared. Click Share a folder to choose one; nobody can use it \
@@ -216,14 +216,14 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
         let chips = summary(st, i);
         let frame = egui::Frame::new()
             .fill(if sel {
-                p.layer
+                p.surface_1
             } else {
                 egui::Color32::TRANSPARENT
             })
             .stroke(Stroke::new(
                 1.0_f32,
                 if sel {
-                    p.stroke
+                    p.line
                 } else {
                     egui::Color32::TRANSPARENT
                 },
@@ -238,9 +238,9 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
                     ui.add(
-                        egui::Label::new(theme::semi(ui, &name, theme::BODY, p.text)).truncate(),
+                        egui::Label::new(theme::semi(ui, &name, theme::BODY, p.text_1)).truncate(),
                     );
-                    ui.add(egui::Label::new(theme::mono(&root, 11.5, p.text_3)).truncate());
+                    ui.add(egui::Label::new(theme::mono_at(&root, 11.5, p.text_3)).truncate());
                     ui.label(theme::text(&chips, 11.5, p.text_2));
                 });
             });
@@ -251,7 +251,7 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
                 rect.left_top() + Vec2::new(0.0, 10.0),
                 Vec2::new(3.0, rect.height() - 20.0),
             );
-            ui.painter().rect_filled(bar, 2, p.accent);
+            ui.painter().rect_filled(bar, 2, p.primary);
         }
         let resp = ui.interact(rect, ui.id().with(("share-item", i)), Sense::click());
         resp.widget_info(|| {
@@ -264,7 +264,7 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
         });
         if resp.hovered() && !sel {
             ui.painter()
-                .rect_filled(rect, 6, p.text.gamma_multiply(0.04));
+                .rect_filled(rect, 6, p.text_1.gamma_multiply(0.04));
         }
         if resp.clicked() {
             st.selected = i;
@@ -302,7 +302,7 @@ fn detail(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                         |ui| {
                             widgets::field_label(ui, "Folder on this computer");
                             let root = display_path(&st.editor.drafts()[i].root);
-                            widgets::value_box(ui, theme::mono(root, 12.0, p.text));
+                            widgets::value_box(ui, theme::mono_at(root, 12.0, p.text_1));
                         },
                     );
                     ui.vertical(|ui| {
@@ -380,9 +380,9 @@ fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
             |ui: &mut egui::Ui, title: &str, note: &str, control: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
                     ui.set_min_height(32.0);
-                    ui.label(theme::text(title, theme::BODY, p.text));
+                    ui.label(theme::text(title, theme::BODY, p.text_1));
                     if !note.is_empty() {
-                        ui.label(theme::text(note, theme::CAPTION, p.text_3));
+                        ui.label(theme::text(note, theme::LABEL, p.text_3));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| control(ui));
                 });
@@ -435,7 +435,7 @@ fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
             } else {
                 patterns.clone()
             };
-            ui.add(egui::Label::new(theme::mono(shown, 11.5, p.text_3)).truncate());
+            ui.add(egui::Label::new(theme::mono_at(shown, 11.5, p.text_3)).truncate());
         });
         if toggle_edit {
             st.editing_patterns = !st.editing_patterns;
@@ -496,9 +496,9 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
         };
         ui.horizontal(|ui| {
             ui.set_min_height(32.0);
-            ui.label(theme::text("Name index", theme::BODY, p.text));
+            ui.label(theme::text("Name index", theme::BODY, p.text_1));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add(egui::Label::new(theme::text(status, theme::CAPTION, p.text_3)).truncate());
+                ui.add(egui::Label::new(theme::text(status, theme::LABEL, p.text_3)).truncate());
             });
         });
 
@@ -510,7 +510,7 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
             ui.label(theme::text(
                 "Folders not searched inside",
                 theme::BODY,
-                p.text,
+                p.text_1,
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let label = if editing { "Done" } else { "Edit" };
@@ -530,7 +530,7 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
                 } else {
                     skip.clone()
                 };
-                ui.add(egui::Label::new(theme::mono(shown, 11.5, p.text_3)).truncate());
+                ui.add(egui::Label::new(theme::mono_at(shown, 11.5, p.text_3)).truncate());
             });
         });
         if toggle_edit {
@@ -577,12 +577,12 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
         ) {
             ui.horizontal(|ui| {
                 ui.set_min_height(32.0);
-                ui.label(theme::text("Search inside files", theme::BODY, p.text));
+                ui.label(theme::text("Search inside files", theme::BODY, p.text_1));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if content == Some(ContentSearchView::Covered) {
                         ui.label(theme::text(
                             "GNOME indexes this folder",
-                            theme::CAPTION,
+                            theme::LABEL,
                             p.text_3,
                         ));
                     } else if ui
@@ -604,8 +604,8 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
                 });
             });
             if let Some((ok, note)) = &st.content_note {
-                let color = if *ok { p.text_3 } else { p.bad };
-                ui.label(theme::text(note.as_str(), theme::CAPTION, color));
+                let color = if *ok { p.text_3 } else { p.danger };
+                ui.label(theme::text(note.as_str(), theme::LABEL, color));
             }
         }
     });
@@ -687,12 +687,12 @@ fn permissions_grid(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize
                     ui,
                     &cols,
                     34.0,
-                    |c| (c == 4 && stream_on).then_some(p.accent_container),
+                    |c| (c == 4 && stream_on).then_some(p.surface_3),
                     |c, ui| {
                         if c == 0 {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             glyphs::icon(ui, *icon, 14.0, p.text_2);
-                            ui.add(egui::Label::new(theme::text(name, 12.5, p.text)).truncate());
+                            ui.add(egui::Label::new(theme::text(name, 12.5, p.text_1)).truncate());
                             return;
                         }
                         let perm = PERMISSIONS[c - 1];
@@ -761,8 +761,8 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let mut commit = false;
     let mut browse = false;
     let frame = egui::Frame::new()
-        .fill(p.layer)
-        .stroke(Stroke::new(1.0_f32, p.stroke_2))
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.outline))
         .corner_radius(8)
         .shadow(ui.visuals().window_shadow);
     let modal = egui::Modal::new(egui::Id::new("share-a-folder"))
@@ -782,7 +782,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(theme::semi(ui, "Share a folder", theme::SUBTITLE, p.text));
+                    ui.label(theme::semi(ui, "Share a folder", theme::TITLE, p.text_1));
                     ui.add_space(8.0);
                     widgets::field_label(ui, "Folder");
                     ui.horizontal(|ui| {
@@ -795,7 +795,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                             }
                             widgets::value_box(
                                 ui,
-                                theme::mono(display_path(&d.root), 12.0, p.text),
+                                theme::mono_at(display_path(&d.root), 12.0, p.text_1),
                             );
                         });
                     });
@@ -823,7 +823,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let label = format!("Allow {name}");
                             widgets::check(ui, on, &label);
-                            ui.label(theme::text(name.as_str(), theme::BODY, p.text));
+                            ui.label(theme::text(name.as_str(), theme::BODY, p.text_1));
                             ui.label(theme::text(
                                 "\u{b7} list, preview, fetch",
                                 theme::BODY,
@@ -842,7 +842,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     );
                 });
             egui::Frame::new()
-                .fill(p.mica)
+                .fill(p.bg)
                 .inner_margin(Margin::symmetric(24, 16))
                 .corner_radius(egui::CornerRadius {
                     nw: 0,

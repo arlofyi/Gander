@@ -101,9 +101,9 @@ struct Look {
 fn look(p: &Palette, kind: Kind) -> Look {
     match kind {
         Kind::Standard => Look {
-            fill: p.layer,
-            stroke: Stroke::new(1.0_f32, p.stroke_2),
-            text: p.text,
+            fill: p.surface_1,
+            stroke: Stroke::new(1.0_f32, p.outline),
+            text: p.text_1,
         },
         Kind::Primary => Look {
             fill: p.primary,
@@ -113,22 +113,22 @@ fn look(p: &Palette, kind: Kind) -> Look {
         Kind::Danger => Look {
             fill: p.danger,
             stroke: Stroke::NONE,
-            text: Color32::WHITE,
+            text: p.on_primary,
         },
         Kind::DangerOutline => Look {
-            fill: p.layer,
-            stroke: Stroke::new(1.0_f32, p.bad.gamma_multiply(0.55)),
-            text: p.bad,
+            fill: p.surface_1,
+            stroke: Stroke::new(1.0_f32, p.danger.gamma_multiply(0.55)),
+            text: p.danger,
         },
         Kind::Subtle => Look {
             fill: Color32::TRANSPARENT,
             stroke: Stroke::NONE,
-            text: p.text,
+            text: p.text_1,
         },
         Kind::OnAccent => Look {
             fill: Color32::from_white_alpha(224),
             stroke: Stroke::NONE,
-            text: theme::LIGHT.text,
+            text: theme::LIGHT.text_1,
         },
     }
 }
@@ -162,9 +162,9 @@ impl Widget for Btn {
             let mut fill = lk.fill;
             if enabled && (response.is_pointer_button_down_on() || response.hovered()) {
                 let toward = if self.kind == Kind::Primary || self.kind == Kind::Danger {
-                    p.layer
+                    p.surface_1
                 } else {
-                    p.text
+                    p.text_1
                 };
                 let t = if response.is_pointer_button_down_on() {
                     0.12
@@ -172,7 +172,7 @@ impl Widget for Btn {
                     0.06
                 };
                 fill = if fill == Color32::TRANSPARENT {
-                    p.text.gamma_multiply(t)
+                    p.text_1.gamma_multiply(t)
                 } else {
                     theme::mix(fill, toward, t)
                 };
@@ -255,7 +255,7 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
             painter.rect_stroke(
                 rect,
                 radius,
-                Stroke::new(1.0_f32, p.text.gamma_multiply(0.5)),
+                Stroke::new(1.0_f32, p.text_1.gamma_multiply(0.5)),
                 StrokeKind::Outside,
             );
         }
@@ -288,9 +288,9 @@ pub fn check(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
             );
         } else {
             let fill = if response.hovered() {
-                theme::mix(p.layer, p.text, 0.06)
+                theme::mix(p.surface_1, p.text_1, 0.06)
             } else {
-                p.layer
+                p.surface_1
             };
             painter.rect(
                 b,
@@ -323,11 +323,11 @@ pub enum Dot {
 pub fn status(ui: &mut Ui, dot: Dot, text: &str, size: f32) -> Response {
     let p = pal(ui);
     let color = match dot {
-        Dot::Ok => p.ok,
+        Dot::Ok => p.success,
         Dot::Off => p.text_3,
-        Dot::Warn => p.warn,
-        Dot::Bad => p.bad,
-        Dot::Live => p.accent_text,
+        Dot::Warn => p.warning,
+        Dot::Bad => p.danger,
+        Dot::Live => p.live_text,
     };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -339,8 +339,8 @@ pub fn status(ui: &mut Ui, dot: Dot, text: &str, size: f32) -> Response {
                 painter.circle_stroke(c, 3.0, Stroke::new(2.0_f32, color));
             }
             Dot::Live => {
-                painter.circle_filled(c, 6.0, p.accent.gamma_multiply(0.3));
-                painter.circle_filled(c, 4.0, p.accent);
+                painter.circle_filled(c, 6.0, p.live.gamma_multiply(0.3));
+                painter.circle_filled(c, 4.0, p.live);
             }
             _ => {
                 painter.circle_filled(c, 4.0, color);
@@ -365,8 +365,8 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub fn card_with<R>(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> R {
     let p = pal(ui);
     egui::Frame::new()
-        .fill(p.layer)
-        .stroke(Stroke::new(1.0_f32, p.stroke))
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.line))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(margin)
         .show(ui, |ui| {
@@ -380,7 +380,7 @@ pub fn card_with<R>(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui) -> R)
 pub fn section(ui: &mut Ui, text: &str) {
     ui.add_space(10.0);
     let p = pal(ui);
-    ui.label(theme::semi(ui, text, theme::BODY, p.text));
+    ui.label(theme::semi(ui, text, theme::BODY, p.text_1));
     ui.add_space(2.0);
 }
 
@@ -394,8 +394,8 @@ pub fn setting_row(
 ) {
     let p = pal(ui);
     egui::Frame::new()
-        .fill(p.layer)
-        .stroke(Stroke::new(1.0_f32, p.stroke))
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.line))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(14, 10))
         .show(ui, |ui| {
@@ -411,9 +411,9 @@ pub fn setting_row(
                     true,
                     |ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label(theme::text(title, 13.5, p.text));
+                        ui.label(theme::text(title, 13.5, p.text_1));
                         if !desc.is_empty() {
-                            ui.label(theme::text(desc, theme::CAPTION, p.text_2));
+                            ui.label(theme::text(desc, theme::LABEL, p.text_2));
                         }
                     },
                     control,
@@ -504,14 +504,14 @@ pub fn infobar_with(
 ) {
     let p = pal(ui);
     let (fill, tint) = match bar {
-        Bar::Neutral => (p.layer, p.text_2),
-        Bar::Ok => (p.ok_c, p.ok),
-        Bar::Warn => (p.warn_c, p.warn),
-        Bar::Bad => (p.bad_c, p.bad),
+        Bar::Neutral => (p.surface_1, p.text_2),
+        Bar::Ok => (p.success_c, p.success),
+        Bar::Warn => (p.warning_c, p.warning),
+        Bar::Bad => (p.danger_c, p.danger),
     };
     egui::Frame::new()
         .fill(fill)
-        .stroke(Stroke::new(1.0_f32, p.stroke))
+        .stroke(Stroke::new(1.0_f32, p.line))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
@@ -525,10 +525,10 @@ pub fn infobar_with(
                     |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         if !title.is_empty() {
-                            ui.label(theme::semi(ui, title, 12.5, p.text));
+                            ui.label(theme::semi(ui, title, 12.5, p.text_1));
                         }
                         if !body.is_empty() {
-                            ui.label(theme::text(body, 12.5, p.text));
+                            ui.label(theme::text(body, 12.5, p.text_1));
                         }
                     },
                     buttons,
@@ -546,7 +546,7 @@ pub fn page_header(ui: &mut Ui, title: &str, sub: &str, right: impl FnOnce(&mut 
         false,
         |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(theme::semi(ui, title, theme::TITLE, p.text));
+            ui.label(theme::semi(ui, title, theme::DISPLAY, p.text_1));
             if !sub.is_empty() {
                 ui.label(theme::text(sub, theme::BODY, p.text_2));
             }
@@ -622,7 +622,7 @@ pub fn table_row(
     let y = top + height;
     let x = ui.min_rect().left();
     ui.painter()
-        .hline(x..=x + full, y, Stroke::new(1.0_f32, p.stroke));
+        .hline(x..=x + full, y, Stroke::new(1.0_f32, p.line));
 }
 
 /// A table header row: caption text in `text_2`, semibold, with a stronger rule.
@@ -637,13 +637,13 @@ pub fn table_header(ui: &mut Ui, cols: &[Col], titles: &[&str]) {
         |_| None,
         |i, ui| {
             if let Some(t) = titles.get(i) {
-                ui.label(theme::semi(ui, *t, theme::CAPTION, p.text_2));
+                ui.label(theme::semi(ui, *t, theme::LABEL, p.text_2));
             }
         },
     );
     let x = ui.min_rect().left();
     ui.painter()
-        .hline(x..=x + full, top + 30.0, Stroke::new(1.0_f32, p.stroke_2));
+        .hline(x..=x + full, top + 30.0, Stroke::new(1.0_f32, p.outline));
 }
 
 /// A segmented control; returns whether the choice changed.
@@ -651,9 +651,9 @@ pub fn segmented(ui: &mut Ui, selected: &mut usize, options: &[&str]) -> bool {
     let p = pal(ui);
     let mut changed = false;
     let frame = egui::Frame::new()
-        .stroke(Stroke::new(1.0_f32, p.outline()))
+        .stroke(Stroke::new(1.0_f32, p.outline))
         .corner_radius(CornerRadius::same(4))
-        .fill(p.layer);
+        .fill(p.surface_1);
     frame.show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal(|ui| {
@@ -674,18 +674,14 @@ pub fn segmented(ui: &mut Ui, selected: &mut usize, options: &[&str]) -> bool {
                 }
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, CornerRadius::same(3), p.accent_container);
+                    painter.rect_filled(rect, CornerRadius::same(3), p.surface_3);
                 } else if resp.hovered() {
-                    painter.rect_filled(rect, CornerRadius::same(3), p.text.gamma_multiply(0.05));
+                    painter.rect_filled(rect, CornerRadius::same(3), p.text_1.gamma_multiply(0.05));
                 }
                 if i > 0 {
-                    painter.vline(
-                        rect.left(),
-                        rect.y_range(),
-                        Stroke::new(1.0_f32, p.outline()),
-                    );
+                    painter.vline(rect.left(), rect.y_range(), Stroke::new(1.0_f32, p.outline));
                 }
-                let color = if on { p.on_accent_container } else { p.text_2 };
+                let color = if on { p.text_1 } else { p.text_2 };
                 painter.galley(rect.center() - galley.size() / 2.0, galley, color);
             }
         });
@@ -693,21 +689,10 @@ pub fn segmented(ui: &mut Ui, selected: &mut usize, options: &[&str]) -> bool {
     changed
 }
 
-impl Palette {
-    /// Control edges (fields, segmented controls).
-    pub fn outline(&self) -> Color32 {
-        if self.dark {
-            Color32::from_rgb(0x6f, 0x7d, 0x83)
-        } else {
-            Color32::from_rgb(0x7e, 0x8b, 0x91)
-        }
-    }
-}
-
 /// A small muted caption.
 pub fn caption(ui: &mut Ui, text: &str) {
     let p = pal(ui);
-    ui.label(theme::text(text, theme::CAPTION, p.text_3));
+    ui.label(theme::text(text, theme::LABEL, p.text_3));
 }
 
 /// A field label above an input ("Name devices see").
@@ -725,8 +710,8 @@ pub fn text_field<'t>(text: &'t mut dyn egui::TextBuffer) -> egui::TextEdit<'t> 
 pub fn value_box(ui: &mut Ui, text: RichText) {
     let p = pal(ui);
     egui::Frame::new()
-        .fill(p.layer_2)
-        .stroke(Stroke::new(1.0_f32, p.stroke_2))
+        .fill(p.surface_2)
+        .stroke(Stroke::new(1.0_f32, p.outline))
         .corner_radius(CornerRadius::same(4))
         .inner_margin(Margin::symmetric(8, 6))
         .show(ui, |ui| {
