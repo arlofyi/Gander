@@ -11,6 +11,9 @@
 //!   fonts (`epaint_default_fonts`) and the Boost texts of `clipboard-win` and `error-code` are in
 //!   there because those are ordinary licence files of the crates (deny.toml's per-crate
 //!   exceptions point here).
+//!   Last comes "Fonts bundled in gander-host": the Inter and JetBrains Mono licence texts from
+//!   `host/gander-host/assets/fonts/`. Those fonts are files in the repository, not crates, so
+//!   `cargo metadata` does not list them.
 //! - `License.rtf`: the repository's `LICENSE` as RTF, for the installer's licence page.
 //!
 //! No external tool (cargo-about and the like) is needed: the data is `cargo metadata` plus the
@@ -31,6 +34,38 @@ pub const SHIPPED_BINARIES: [&str; 2] = ["gander-host", "gander-render"];
 
 /// The platform the installer is built for.
 pub const TARGET: &str = "x86_64-pc-windows-msvc";
+
+/// The fonts embedded in `gander-host` (`ui/theme.rs`): the licence file next to the fonts and
+/// what it covers. The same files ship in the Linux archive (`release::font_licenses`).
+pub const FONT_LICENSES: [(&str, &str); 2] = [
+    (
+        "Inter-LICENSE.txt",
+        "Inter 4.1 (Regular, Medium, SemiBold), https://github.com/rsms/inter",
+    ),
+    (
+        "JetBrainsMono-OFL.txt",
+        "JetBrains Mono NL 2.304 (Regular, Medium), https://github.com/JetBrains/JetBrainsMono",
+    ),
+];
+
+/// Where the bundled fonts and their licence texts live, relative to the repository root.
+pub const FONT_DIR: &str = "host/gander-host/assets/fonts";
+
+/// The "Fonts bundled in gander-host" section of the notices: each font, then its licence text.
+pub fn font_section(root: &Path) -> Result<String> {
+    let mut out = String::from(
+        "\n\nFonts bundled in gander-host\n----------------------------\n\n\
+         The settings window draws with the fonts below, embedded in gander-host (they are not\n\
+         read from the system). Both are under the SIL Open Font License 1.1.\n",
+    );
+    for (file, what) in FONT_LICENSES {
+        let path = root.join(FONT_DIR).join(file);
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("reading {}", path.display()))?;
+        let _ = write!(out, "\n=== {what} ===\n\n{}\n", text.trim());
+    }
+    Ok(out)
+}
 
 /// One third-party crate that ships.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +127,8 @@ pub fn generate(root: &Path, out_dir: &Path) -> Result<Summary> {
     let metadata = cargo_metadata(root)?;
     let crates = shipped_crates(&metadata)?;
     let license = std::fs::read_to_string(root.join("LICENSE")).context("reading LICENSE")?;
-    let (text, texts, without_text) = render_notices(&crates, &license)?;
+    let (mut text, texts, without_text) = render_notices(&crates, &license)?;
+    text.push_str(&font_section(root)?);
     std::fs::create_dir_all(out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
     let notices = out_dir.join("THIRD-PARTY-NOTICES.txt");
     std::fs::write(&notices, text).with_context(|| format!("writing {}", notices.display()))?;
@@ -421,11 +457,13 @@ pub fn render_notices(crates: &[Crate], apache: &str) -> Result<(String, usize, 
          third-party software listed below, each under its own licence. Part 1 lists every\n\
          component with its licence expression; part 2 reproduces the licence texts, each text\n\
          once, followed by the components it applies to.\n\n\
-         Fonts bundled with the settings window (egui's epaint_default_fonts) are under the SIL\n\
-         Open Font Licence 1.1 (Hack's DejaVu-derived glyphs, Noto Emoji), the Ubuntu Font\n\
-         Licence 1.0 (Ubuntu-Light) and the MIT licence (emoji-icon-font); their texts are in\n\
-         part 2 under epaint_default_fonts. clipboard-win and error-code are under the Boost\n\
-         Software Licence 1.0.\n\n",
+         The settings window draws with Inter and JetBrains Mono, embedded in gander-host. Both\n\
+         are under the SIL Open Font Licence 1.1; their texts are at the end, under the heading\n\
+         \"Fonts bundled in gander-host\". egui's own fonts (epaint_default_fonts), kept as the\n\
+         fallback for glyphs those two lack, are under the SIL Open Font Licence 1.1 (Hack's\n\
+         DejaVu-derived glyphs, Noto Emoji), the Ubuntu Font Licence 1.0 (Ubuntu-Light) and the\n\
+         MIT licence (emoji-icon-font); their texts are in part 2 under epaint_default_fonts.\n\
+         clipboard-win and error-code are under the Boost Software Licence 1.0.\n\n",
     );
     out.push_str("PART 1: COMPONENTS\n------------------\n\n");
     out.push_str(&listing);
@@ -647,6 +685,30 @@ mod tests {
         assert!(fallback_text(&mk("(MIT OR Apache-2.0) AND OFL-1.1", &[]), apache).is_none());
         assert!(fallback_text(&mk("GPL-3.0-only", &[]), apache).is_none());
         assert!(fallback_text(&mk("", &[]), apache).is_none());
+    }
+
+    #[test]
+    fn the_bundled_font_licences_close_the_notices() {
+        let root = workspace_root();
+        let section = font_section(&root).unwrap();
+        assert!(section.contains("Fonts bundled in gander-host"));
+        // Both names, both copyright lines and the licence body of the real files.
+        assert!(section.contains("Inter 4.1"), "{section}");
+        assert!(section.contains("JetBrains Mono NL 2.304"), "{section}");
+        assert!(section.contains("The Inter Project Authors"), "{section}");
+        assert!(
+            section.contains("JetBrains Mono Project Authors"),
+            "{section}"
+        );
+        assert_eq!(
+            section.matches("SIL OPEN FONT LICENSE Version 1.1").count(),
+            2,
+            "{section}"
+        );
+        // Every file the list names exists next to the fonts, so the Linux archive can ship it.
+        for (file, _) in FONT_LICENSES {
+            assert!(root.join(FONT_DIR).join(file).is_file(), "{file}");
+        }
     }
 
     #[test]

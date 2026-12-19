@@ -9,6 +9,10 @@
   JetBrains Mono are bundled (`host/gander-host/assets/fonts/`) instead of Segoe UI and Cascadia
   Mono read from the system, with a new type scale and 12/10/8 radii. New `[ui] reduce_motion`
   setting (default `false`).
+- The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
+  `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
+  `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the
+  self-update refuses sub-folders.
 
 ### CI
 
