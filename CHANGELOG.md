@@ -250,6 +250,15 @@
   error states where they exist, phone and tablet, light and dark, into
   `app/src/test/screenshots`. `recordRoborazziDebug` writes them, `verifyRoborazziDebug` compares;
   a plain `testDebugUnitTest` does neither.
+- A6 file sheet: the Preview / Fetch / Stream choice is three radio rows that say which device does
+  the work (the chosen row shows the work rail, the suggested one carries an ink "Suggested" tag),
+  and one full-width button at the foot runs the choice: "Preview", "Fetch 2 MB", "Open saved copy"
+  or "Stream from <computer>", in orange only for Stream. Choosing gives a haptic tick and runs
+  nothing; the button runs it. The header shows the file's real thumbnail (the sheet brings its own
+  thumbnail scope), and size, pages or duration and date are one tabular line instead of a
+  table. The tablet detail pane uses the same rows and button. Downloads: a running fetch shows its
+  size, speed-smoothed time left and tabular figures; a fetch that finishes while the screen is open
+  springs its check in with a ring and a confirming haptic.
 
 ## 0.1.1 - 2026-11-03
 

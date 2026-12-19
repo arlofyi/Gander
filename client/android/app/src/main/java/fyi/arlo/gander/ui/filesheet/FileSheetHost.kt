@@ -20,6 +20,7 @@ import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.data.settings.toRuleConfig
 import fyi.arlo.gander.core.net.GanderJson
 import fyi.arlo.gander.core.net.protocol.Entry
+import fyi.arlo.gander.ui.browser.ThumbnailScopeProvider
 
 /**
  * Where the three actions go. The file sheet hands the chosen file over through one of these and
@@ -111,7 +112,11 @@ class FileSheetOpener internal constructor(private var lastId: Int, opened: Open
 fun rememberFileSheetOpener(): FileSheetOpener =
     rememberSaveable(saver = FileSheetOpener.Saver) { FileSheetOpener(0, null) }
 
-/** Draws the sheet of [opener]'s file, if one is open, with a ViewModel built from [graph]. */
+/**
+ * Draws the sheet of [opener]'s file, if one is open, with a ViewModel built from [graph]. The sheet
+ * brings its own thumbnail scope (the file's computer and share): it is shown beside the folder, not
+ * inside it, so the header's thumbnail would otherwise never load.
+ */
 @Composable
 fun FileSheetHost(
     opener: FileSheetOpener,
@@ -120,7 +125,9 @@ fun FileSheetHost(
 ) {
     val open = opener.opened ?: return
     val viewModel = rememberFileSheetViewModel(open, graph) ?: return
-    FileSheet(viewModel = viewModel, onDismiss = opener::dismiss, handlers = handlers)
+    ThumbnailScopeProvider(open.target.hostId, open.target.shareId, graph.hostRepository, graph.imageLoader) {
+        FileSheet(viewModel = viewModel, onDismiss = opener::dismiss, handlers = handlers)
+    }
 }
 
 /**

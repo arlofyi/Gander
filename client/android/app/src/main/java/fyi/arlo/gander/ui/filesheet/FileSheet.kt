@@ -1,24 +1,31 @@
 package fyi.arlo.gander.ui.filesheet
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -26,50 +33,52 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.UiErrorKind
+import fyi.arlo.gander.core.data.actions.ActionHint
 import fyi.arlo.gander.core.data.actions.ActionOption
+import fyi.arlo.gander.core.data.actions.ActionPlan
 import fyi.arlo.gander.core.data.actions.ActionReason
 import fyi.arlo.gander.core.data.actions.ActionWarning
 import fyi.arlo.gander.core.data.actions.FileAction
 import fyi.arlo.gander.core.data.browse.parentPath
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.core.net.protocol.EntryFlag
-import fyi.arlo.gander.core.net.protocol.EntryMeta
 import fyi.arlo.gander.ui.browser.CELL_GLYPH_SIZE
 import fyi.arlo.gander.ui.browser.EntryGlyph
 import fyi.arlo.gander.ui.browser.formatFileSize
-import fyi.arlo.gander.ui.browser.glyphKind
-import fyi.arlo.gander.ui.browser.icon
+import fyi.arlo.gander.ui.browser.formatModified
 import fyi.arlo.gander.ui.common.text
 import fyi.arlo.gander.ui.components.ActionNote
-import fyi.arlo.gander.ui.components.ActionPanel
-import fyi.arlo.gander.ui.components.ActionPanelState
 import fyi.arlo.gander.ui.components.Banner
 import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.GanderTopBar
-import fyi.arlo.gander.ui.components.TypeTile
 import fyi.arlo.gander.ui.components.icon
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
 import fyi.arlo.gander.ui.shell.isExpandedWidth
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
@@ -84,6 +93,12 @@ object FileSheetTags {
     const val RETRY = "file-sheet-retry"
     const val REMEMBER = "file-sheet-remember"
     const val RESET = "file-sheet-reset"
+
+    /** The one full-width button that runs whichever of the three actions is selected. */
+    const val RUN = "file-sheet-run"
+
+    /** The one-line summary under the name: size, pages or duration, and the date. */
+    const val META = "file-sheet-meta"
 
     fun action(action: FileAction) = "file-sheet-action-${action.wire}"
 }
@@ -148,71 +163,118 @@ fun FileDetailPane(viewModel: FileSheetViewModel, handlers: FileActionHandlers, 
     FileDetailContent(state, actions, modifier)
 }
 
+// The choice --------------------------------------------------------------------------------------------
+
+/** Which of the three actions the run button will run, and how a tap on an option changes it. */
+@Stable
+private class ModeSelection(val selected: FileAction?, val choose: (FileAction) -> Unit)
+
+/**
+ * The selection starts on the suggested action ([ActionPlan.default]) and follows it while the user
+ * has not chosen. A pick sticks (also across rotation) for as long as that action is usable; if it
+ * stops being usable (the computer locked, a permission was withdrawn) the suggestion takes over again.
+ */
+@Composable
+private fun rememberModeSelection(plan: ActionPlan): ModeSelection {
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val haptics = rememberGanderHaptics()
+    val selected = FileAction.fromWire(picked)
+        ?.takeIf { action -> plan.options.firstOrNull { it.action == action }?.enabled == true }
+        ?: plan.default
+    return remember(selected, haptics) {
+        ModeSelection(selected) { action ->
+            if (action != selected) haptics.tick()
+            picked = action.wire
+        }
+    }
+}
+
 /** Stateless sheet body; the Compose UI tests render it with a fixed [FileSheetUiState]. */
 @Composable
 fun FileSheetContent(state: FileSheetUiState, actions: FileSheetActions, modifier: Modifier = Modifier) {
+    val selection = rememberModeSelection(state.plan)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(bottom = 22.dp)
             .testTag(FileSheetTags.SHEET),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Header(state, Modifier.padding(horizontal = 20.dp))
-        FlagChips(state, Modifier.padding(horizontal = 20.dp))
-        DetailsBanner(state, actions, Modifier.padding(horizontal = 16.dp))
-        DetailRows(state.entry, Modifier.padding(horizontal = 20.dp))
-        RememberedUnavailableBanner(state, Modifier.padding(horizontal = 16.dp))
-        ActionsSection(state, actions, wide = false)
-        RememberSection(state, actions, Modifier.padding(horizontal = 20.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Header(state, Modifier.padding(horizontal = SHEET_GUTTER))
+            FileFacts(state, Modifier.padding(horizontal = SHEET_GUTTER))
+            DetailsBanner(state, actions, Modifier.padding(horizontal = SHEET_GUTTER))
+            RememberedUnavailableBanner(state, Modifier.padding(horizontal = SHEET_GUTTER))
+            ChooseSection(state, selection, Modifier.padding(horizontal = SHEET_GUTTER))
+            RememberSection(state, actions, Modifier.padding(horizontal = SHEET_GUTTER - 12.dp))
+        }
+        RunButton(
+            state = state,
+            action = selection.selected,
+            onRun = actions.onAction,
+            modifier = Modifier.padding(start = SHEET_GUTTER, end = SHEET_GUTTER, top = 12.dp, bottom = 16.dp),
+        )
     }
 }
 
 /**
- * The tablet detail pane body: title bar, first-page preview beside the facts, the three actions
- * side by side, and the remember row.
+ * The tablet detail pane body: title bar, the first-page preview, the facts, the three choices and
+ * the run button in one column, so it holds at any pane width.
  */
 @Composable
 fun FileDetailContent(state: FileSheetUiState, actions: FileSheetActions, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
-            .testTag(FileSheetTags.PANE),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GanderTopBar(
-            title = state.entry.name,
-            subtitle = locationLine(state),
-            modifier = Modifier.statusBarsPadding().padding(start = 8.dp),
-        )
-        Row(modifier = Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    val selection = rememberModeSelection(state.plan)
+    Box(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = PANE_MAX_WIDTH)
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+                .testTag(FileSheetTags.PANE),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            GanderTopBar(
+                title = state.entry.name,
+                subtitle = locationLine(state),
+                modifier = Modifier.statusBarsPadding().padding(start = 2.dp),
+            )
             EntryGlyph(
                 entry = state.entry,
                 path = state.target.path,
                 size = CELL_GLYPH_SIZE,
-                shape = GanderShape.Banner,
+                shape = GanderShape.TileLarge,
                 glyphSize = 48.dp,
                 modifier = Modifier
-                    .width(380.dp)
-                    .height(214.dp),
+                    .padding(horizontal = PANE_GUTTER)
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlagChips(state)
-                DetailsBanner(state, actions)
-                DetailRows(state.entry)
-            }
+            FileFacts(state, Modifier.padding(horizontal = PANE_GUTTER), showSummary = true)
+            DetailsBanner(state, actions, Modifier.padding(horizontal = PANE_GUTTER))
+            RememberedUnavailableBanner(state, Modifier.padding(horizontal = PANE_GUTTER))
+            ChooseSection(state, selection, Modifier.padding(horizontal = PANE_GUTTER))
+            RunButton(
+                state = state,
+                action = selection.selected,
+                onRun = actions.onAction,
+                modifier = Modifier.padding(horizontal = PANE_GUTTER),
+            )
+            RememberSection(state, actions, Modifier.padding(horizontal = PANE_GUTTER - 12.dp))
         }
-        RememberedUnavailableBanner(state, Modifier.padding(horizontal = 24.dp))
-        ActionsSection(state, actions, wide = true)
-        RememberSection(state, actions, Modifier.padding(horizontal = 24.dp))
     }
 }
 
-// Header, details, metadata -------------------------------------------------------------------------
+private val SHEET_GUTTER = 20.dp
+private val PANE_GUTTER = 24.dp
+private val PANE_MAX_WIDTH = 560.dp
+private const val MAX_MIME_CHIP = 32
+
+// Header, facts ---------------------------------------------------------------------------------------
 
 /** "studio-pc › Projects › Clients › Kestrel house". */
 @Composable
@@ -223,38 +285,97 @@ private fun locationLine(state: FileSheetUiState): String {
     return if (state.hostName.isEmpty()) location else stringResource(R.string.sheet_where, state.hostName, location)
 }
 
+/** The thumbnail (or the type glyph until it loads), the name, where it lives, and the one-line summary. */
 @Composable
 private fun Header(state: FileSheetUiState, modifier: Modifier = Modifier) {
-    val entry = state.entry
     val c = GanderTheme.colors
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        TypeTile(glyphKind(entry).icon(), size = 52.dp, iconSize = 32.dp, saved = state.cachedLocally)
-        Column(Modifier.weight(1f)) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        EntryGlyph(
+            entry = state.entry,
+            path = state.target.path,
+            size = 72.dp,
+            shape = GanderShape.Tile,
+            glyphSize = 32.dp,
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                entry.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+                state.entry.name,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.MiddleEllipsis,
             )
             Text(
                 text = locationLine(state),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.labelLarge,
                 color = c.text3,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Summary(state.entry, Modifier.padding(top = 4.dp))
         }
     }
 }
 
+/** The size, pages or duration and date in one tabular line: "2 MB · 42 pages · Oct 30, 2026". */
+@Composable
+private fun Summary(entry: Entry, modifier: Modifier = Modifier) {
+    val parts = buildList {
+        add(formatFileSize(entry.size))
+        entry.meta?.let { meta ->
+            val pages = meta.pdf?.pages ?: meta.office?.pages
+            if (pages != null) add(pluralStringResource(R.plurals.sheet_pages, pages, pages))
+            (meta.image?.let { it.width to it.height } ?: meta.video?.let { it.width to it.height })?.let { (w, h) ->
+                add(stringResource(R.string.sheet_meta_dimensions_value, w, h))
+            }
+            (meta.video?.durationMs ?: meta.audio?.durationMs)?.let { add(formatDuration(it)) }
+        }
+        formatModified(entry.mtime).takeIf { it.isNotEmpty() }?.let(::add)
+    }
+    Text(
+        text = parts.joinToString(" · "),
+        style = GanderTheme.type.captionNumeric,
+        color = GanderTheme.colors.text2,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.testTag(FileSheetTags.META),
+    )
+}
+
+/** What else the host knows (camera, codec, tags), as one muted line, plus the chips for flags and type. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlagChips(state: FileSheetUiState, modifier: Modifier = Modifier) {
-    val chips = flagChips(state)
-    if (chips.isEmpty()) return
-    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        chips.forEach { chip -> GanderChip(text = chip.label, icon = chip.icon, style = chip.style, small = true) }
+private fun FileFacts(state: FileSheetUiState, modifier: Modifier = Modifier, showSummary: Boolean = false) {
+    val chips = factChips(state)
+    val extras = extraDetails(state.entry)
+    if (chips.isEmpty() && extras.isEmpty() && !showSummary) return
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showSummary) Summary(state.entry)
+        if (chips.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                chips.forEach { chip -> GanderChip(text = chip.label, icon = chip.icon, style = chip.style, small = true) }
+            }
+        }
+        if (extras.isNotEmpty()) {
+            Text(extras, style = MaterialTheme.typography.labelLarge, color = GanderTheme.colors.text3)
+        }
     }
+}
+
+@Composable
+private fun extraDetails(entry: Entry): String {
+    val meta = entry.meta ?: return ""
+    val parts = buildList {
+        meta.image?.let { image ->
+            image.camera?.takeIf { it.isNotBlank() }?.let(::add)
+            formatExifTime(image.takenAt).takeIf { it.isNotEmpty() }?.let { add(stringResource(R.string.sheet_meta_taken_on, it)) }
+        }
+        meta.video?.codec?.takeIf { it.isNotBlank() }?.let(::add)
+        meta.audio?.let { audio ->
+            audio.title?.takeIf { it.isNotBlank() }?.let(::add)
+            audio.artist?.takeIf { it.isNotBlank() }?.let(::add)
+        }
+    }
+    return parts.joinToString(" · ")
 }
 
 @Composable
@@ -269,7 +390,7 @@ private fun DetailsBanner(state: FileSheetUiState, actions: FileSheetActions, mo
             GanderProgress(fraction = null)
             Text(
                 stringResource(R.string.sheet_loading_details, host),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.labelLarge,
                 color = GanderTheme.colors.text3,
             )
         }
@@ -304,8 +425,13 @@ private fun UiErrorKind.canRetry() = this != UiErrorKind.REVOKED &&
 private data class SheetChip(val label: String, val icon: ImageVector?, val style: ChipStyle = ChipStyle.FILLED)
 
 @Composable
-private fun flagChips(state: FileSheetUiState): List<SheetChip> = buildList {
-    state.entry.flags.forEach { flag ->
+private fun factChips(state: FileSheetUiState): List<SheetChip> = buildList {
+    val entry = state.entry
+    // The media type when it is short enough to read ("application/pdf"); the long Office ones say ".pptx file".
+    (entry.mime?.takeIf { it.isNotBlank() && it.length <= MAX_MIME_CHIP } ?: entry.ext?.let { stringResource(R.string.sheet_type_ext, ".$it") })
+        ?.takeIf { it.isNotBlank() }
+        ?.let { add(SheetChip(it, null)) }
+    entry.flags.forEach { flag ->
         when (flag) {
             EntryFlag.CLOUD_ONLY -> add(SheetChip(stringResource(R.string.sheet_chip_cloud_only), GanderIcons.Cloud))
             EntryFlag.READONLY -> add(SheetChip(stringResource(R.string.sheet_chip_readonly), null))
@@ -318,63 +444,6 @@ private fun flagChips(state: FileSheetUiState): List<SheetChip> = buildList {
     }
     if (state.cachedLocally) add(SheetChip(stringResource(R.string.sheet_chip_saved), GanderIcons.Check, ChipStyle.OK))
     if (state.network.metered) add(SheetChip(stringResource(R.string.sheet_chip_metered), GanderIcons.Cellular, ChipStyle.WARN))
-}
-
-@Composable
-private fun DetailRows(entry: Entry, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DetailRow(stringResource(R.string.sheet_label_size), formatFileSize(entry.size))
-        DetailRow(stringResource(R.string.sheet_label_modified), formatDateTime(entry.mtime))
-        DetailRow(stringResource(R.string.sheet_label_created), formatDateTime(entry.ctime))
-        DetailRow(
-            stringResource(R.string.sheet_label_type),
-            entry.mime ?: entry.ext?.let { stringResource(R.string.sheet_type_ext, ".$it") }.orEmpty(),
-        )
-        entry.meta?.let { MetaRows(it) }
-    }
-}
-
-@Composable
-private fun MetaRows(meta: EntryMeta) {
-    meta.image?.let { image ->
-        DetailRow(
-            stringResource(R.string.sheet_meta_dimensions),
-            stringResource(R.string.sheet_meta_dimensions_value, image.width, image.height),
-        )
-        DetailRow(stringResource(R.string.sheet_meta_taken), formatExifTime(image.takenAt))
-        DetailRow(stringResource(R.string.sheet_meta_camera), image.camera.orEmpty())
-    }
-    meta.video?.let { video ->
-        DetailRow(
-            stringResource(R.string.sheet_meta_dimensions),
-            stringResource(R.string.sheet_meta_dimensions_value, video.width, video.height),
-        )
-        DetailRow(stringResource(R.string.sheet_meta_duration), formatDuration(video.durationMs))
-        DetailRow(stringResource(R.string.sheet_meta_codec), video.codec.orEmpty())
-    }
-    meta.pdf?.let { DetailRow(stringResource(R.string.sheet_meta_pages), it.pages.toString()) }
-    meta.audio?.let { audio ->
-        DetailRow(stringResource(R.string.sheet_meta_duration), formatDuration(audio.durationMs))
-        DetailRow(stringResource(R.string.sheet_meta_song_title), audio.title.orEmpty())
-        DetailRow(stringResource(R.string.sheet_meta_artist), audio.artist.orEmpty())
-    }
-    meta.office?.pages?.let { DetailRow(stringResource(R.string.sheet_meta_pages), it.toString()) }
-}
-
-/** A label and its value (the `kv` list of the mockups); a blank value draws nothing (the host did not know it). */
-@Composable
-private fun DetailRow(label: String, value: String) {
-    if (value.isBlank()) return
-    val c = GanderTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = c.text3,
-            modifier = Modifier.width(96.dp),
-        )
-        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.text, modifier = Modifier.weight(1f))
-    }
 }
 
 // Actions ---------------------------------------------------------------------------------------------
@@ -393,29 +462,20 @@ private fun RememberedUnavailableBanner(state: FileSheetUiState, modifier: Modif
     )
 }
 
+/** "Open it how?" and the three radio rows; the selection lives in [selection], the run button acts on it. */
 @Composable
-private fun ActionsSection(state: FileSheetUiState, actions: FileSheetActions, wide: Boolean) {
+private fun ChooseSection(state: FileSheetUiState, selection: ModeSelection, modifier: Modifier = Modifier) {
     val host = state.hostName.ifEmpty { stringResource(R.string.host_os_unknown) }
-    val pad = if (wide) 24.dp else 16.dp
-    Text(
-        stringResource(R.string.sheet_actions_title),
-        style = GanderTheme.type.section,
-        color = GanderTheme.colors.text2,
-        modifier = Modifier.padding(start = pad + 4.dp, top = 6.dp),
-    )
-    if (wide) {
-        Row(
-            modifier = Modifier.padding(horizontal = pad),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.sheet_actions_title),
+            style = GanderTheme.type.section,
+            color = GanderTheme.colors.text3,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+        Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.plan.options.forEach { option ->
-                Box(Modifier.weight(1f)) { SheetAction(option, host, wide = true) { actions.onAction(option.action) } }
-            }
-        }
-    } else {
-        Column(modifier = Modifier.padding(horizontal = pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.plan.options.forEach { option ->
-                SheetAction(option, host, wide = false) { actions.onAction(option.action) }
+                SheetOption(option, host, selected = option.action == selection.selected) { selection.choose(option.action) }
             }
         }
     }
@@ -444,7 +504,7 @@ private fun ActionReason.icon(): ImageVector = when (this) {
 }
 
 @Composable
-private fun SheetAction(option: ActionOption, host: String, wide: Boolean, onClick: () -> Unit) {
+private fun SheetOption(option: ActionOption, host: String, selected: Boolean, onSelect: () -> Unit) {
     val notes = buildList {
         val reason = option.reason
         if (reason == null) {
@@ -454,25 +514,92 @@ private fun SheetAction(option: ActionOption, host: String, wide: Boolean, onCli
             option.suggestion?.let { add(ActionNote(stringResource(R.string.sheet_try_instead, it.label()), GanderIcons.Info)) }
         }
     }
-    ActionPanel(
+    ModeOptionRow(
         title = option.action.label(),
         icon = option.action.icon(),
-        state = when {
-            !option.enabled -> ActionPanelState.UNAVAILABLE
-            option.isDefault -> ActionPanelState.DEFAULT
-            else -> ActionPanelState.AVAILABLE
-        },
+        mode = option.action,
+        selected = selected,
+        enabled = option.enabled,
+        onSelect = onSelect,
+        suggestedTag = if (option.isDefault) stringResource(R.string.sheet_default_tag) else null,
         hint = if (option.reason == null) option.hint?.text(host) else null,
         notes = notes,
-        mode = option.action,
         railCaption = option.action.railCaption(host),
-        defaultTag = stringResource(R.string.sheet_default_tag),
-        modifier = Modifier
-            .then(if (wide) Modifier else Modifier.fillMaxWidth())
-            .testTag(FileSheetTags.action(option.action)),
-        onClick = onClick,
+        modifier = Modifier.testTag(FileSheetTags.action(option.action)),
     )
 }
+
+// The run button -------------------------------------------------------------------------------------
+
+/** "Preview", "Fetch 2 MB", "Open saved copy" or "Stream from studio-pc": what pressing it does, in its own words. */
+@Composable
+private fun runLabel(state: FileSheetUiState, action: FileAction?): String {
+    val host = state.hostName.ifEmpty { stringResource(R.string.host_os_unknown) }
+    return when (action) {
+        null -> stringResource(R.string.sheet_run_none)
+        FileAction.PREVIEW -> stringResource(R.string.sheet_run_preview)
+        FileAction.FETCH ->
+            if (state.plan.options.firstOrNull { it.action == FileAction.FETCH }?.hint == ActionHint.SavedCopy) {
+                stringResource(R.string.sheet_run_fetch_saved)
+            } else {
+                stringResource(R.string.sheet_run_fetch, formatFileSize(state.entry.size))
+            }
+        FileAction.STREAM -> stringResource(R.string.sheet_run_stream, host)
+    }
+}
+
+/**
+ * The one primary button of the sheet. Ink for Preview and Fetch; `live` orange when Stream is
+ * chosen, because that is the mode in which someone will be looking at the computer's screen.
+ * Its label says exactly what it will do, and cross-fades when the choice changes.
+ */
+@Composable
+private fun RunButton(
+    state: FileSheetUiState,
+    action: FileAction?,
+    onRun: (FileAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = GanderTheme.colors
+    val motion = GanderTheme.motion
+    val live = action == FileAction.STREAM
+    val container by animateColorAsState(
+        targetValue = if (live) c.live else c.primary,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "run-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (live) c.onLive else c.onPrimary,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "run-content",
+    )
+    val label = runLabel(state, action)
+    Button(
+        onClick = { action?.let(onRun) },
+        enabled = action != null,
+        shape = GanderShape.Pill,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = content,
+            disabledContainerColor = c.surface3,
+            disabledContentColor = c.text3,
+        ),
+        contentPadding = ButtonDefaults.ContentPadding,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(FileSheetTags.RUN),
+    ) {
+        Crossfade(targetState = action to label, animationSpec = motion.fastEffectsSpec(), label = "run-label") { (mode, text) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (mode != null) Icon(mode.icon(), contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+// Remember -------------------------------------------------------------------------------------------
 
 @Composable
 private fun RememberSection(state: FileSheetUiState, actions: FileSheetActions, modifier: Modifier = Modifier) {
@@ -499,12 +626,12 @@ private fun RememberSection(state: FileSheetUiState, actions: FileSheetActions, 
             )
             Text(
                 stringResource(R.string.sheet_remember, shownExt),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = c.text2,
             )
         }
         val remembered = state.remembered ?: return@Column
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
             // When the remembered action is off, the banner above the actions already says so.
             Text(
                 text = if (state.plan.rememberedUnavailable == null) {

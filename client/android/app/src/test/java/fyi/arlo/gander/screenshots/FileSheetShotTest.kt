@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +36,7 @@ import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
 import org.junit.Test
 
+@OptIn(ExperimentalMaterial3Api::class)
 class FileSheetShotTest : ScreenshotTest() {
     private val host = SampleData.host()
     private val caps = SampleData.me().capabilities
@@ -74,6 +78,8 @@ class FileSheetShotTest : ScreenshotTest() {
     private val pdf = SampleData.file("Site plan.pdf", size = 2 * 1024 * 1024, preview = PreviewKind.PDF)
         .copy(stream = StreamDecision.ALLOWED, mime = "application/pdf", meta = EntryMeta(pdf = PdfMeta(pages = 42)), flags = listOf(EntryFlag.READONLY))
 
+    private val blend = SampleData.file("Kestrel house.blend", size = 212L * 1024 * 1024).copy(stream = StreamDecision.ALLOWED)
+
     private fun sheet(name: String, ui: FileSheetUiState) = shoot("filesheet", name) {
         // The sheet sits at the bottom of the screen on a scrim, like the ModalBottomSheet it is shown in.
         Box(Modifier.fillMaxSize().background(GanderTheme.colors.scrim), contentAlignment = Alignment.BottomCenter) {
@@ -81,7 +87,13 @@ class FileSheetShotTest : ScreenshotTest() {
                 color = GanderTheme.colors.surface,
                 shape = GanderShape.Sheet,
                 modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-            ) { FileSheetContent(ui, actions) }
+            ) {
+                Column {
+                    // The 48 dp drag handle of the real ModalBottomSheet.
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+                    FileSheetContent(ui, actions)
+                }
+            }
         }
     }
 
@@ -89,6 +101,7 @@ class FileSheetShotTest : ScreenshotTest() {
     fun fileSheet() {
         sheet("preview-default", state(pdf))
         sheet("deck", state(deck))
+        sheet("stream-default", state(blend))
         sheet("metered", state(pdf.copy(size = 80L * 1024 * 1024), network = NetworkState.METERED))
         sheet("stream-unavailable", state(pdf, hostState = HostStateInfo(locked = true, attended = true, streamAvailable = true)))
         sheet("no-fetch-permission", state(pdf, permissions = setOf(Permission.LIST, Permission.PREVIEW)))
