@@ -16,6 +16,9 @@
   first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
 - The test window's pipe-DACL check accepts SDDL's `LA` alias: the Windows runner runs as the
   built-in Administrator (RID 500), which SDDL does not write as a full SID.
+- `cargo deny`: `proc-macro-error` (RUSTSEC-2024-0370, unmaintained) arrives at compile time
+  through gtk 0.18, which the Linux tray needs; it is ignored with that reason and a way out, and
+  the zvariant reasons no longer say the host is Windows-only.
 - client-android and docs run on every pull request (no path filter), so they can be required
   checks on `main`.
 
