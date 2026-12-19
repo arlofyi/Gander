@@ -9,9 +9,8 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Work rail captions (design document 9.4) -->
-    <string name="rail_preview">Work on %1$s</string>
-    <string name="rail_fetch_phone">Work on this phone</string>
-    <string name="rail_fetch_tablet">Work on this tablet</string>
+    <string name="rail_preview">Runs on %1$s</string>
+    <string name="rail_fetch">Runs on this device</string>
     <string name="rail_stream">Runs on %1$s</string>
 
     <!-- Shares -->

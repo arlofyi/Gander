@@ -311,6 +311,13 @@
   the content's left edge. The screenshot set now draws the tablet variants inside the app shell
   (rail, reading width, list beside detail) and adds Medium-width (800 dp) and small-tablet (600 dp)
   shots of Computers, the browser with and without a file chosen, and Settings.
+- Review round 1, file sheet: the three rows always come in the order Preview, Fetch, Stream (the
+  suggestion is the "Suggested" tag and the preselection, never a position; a row that is not
+  available keeps its place and its reason). Their look now says which is which: an available row
+  rests on `surface-1` with a hairline, the chosen row is the `surface-3` tint with a 2 dp ink edge,
+  and an unavailable row is sunk to the background colour with a dashed hairline, `text-3` title and
+  a greyed radio (the reason stays in `text-2`, no alpha). The work rail says "Runs on <computer>" or
+  "Runs on this device" instead of "Work on".
 
 ## 0.1.1 - 2026-11-03
 

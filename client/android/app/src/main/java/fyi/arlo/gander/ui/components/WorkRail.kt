@@ -30,7 +30,7 @@ import fyi.arlo.gander.ui.theme.GanderTheme
  * The work rail (design document section 6): computer, link, phone, with the device that does the
  * work filled in the teal accent. Preview shows a page travelling to the phone, Fetch shows bytes and an arrow
  * into the filled phone, Stream shows a dashed mirror link and a window outline on the phone.
- * Always paired with [caption] ("Work on studio-pc"), which is also its accessibility label; the
+ * Always paired with [caption] ("Runs on studio-pc"), which is also its accessibility label; the
  * glyph itself is decorative.
  */
 @Composable

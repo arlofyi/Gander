@@ -91,7 +91,7 @@ class ComponentsTest {
                     state = ActionPanelState.DEFAULT,
                     hint = "studio-pc renders the pages for you.",
                     mode = FileAction.PREVIEW,
-                    railCaption = "Work on studio-pc",
+                    railCaption = "Runs on studio-pc",
                     defaultTag = "Default",
                     modifier = Modifier.testTag("panel"),
                     onClick = { clicks++ },
@@ -99,7 +99,7 @@ class ComponentsTest {
             }
         }
         composeRule.onNodeWithText("Default").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Work on studio-pc").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Runs on studio-pc").assertIsDisplayed()
         composeRule.onNodeWithTag("panel").assertIsEnabled().performClick()
         assertEquals(1, clicks)
     }
@@ -133,7 +133,7 @@ class ComponentsTest {
                     Banner(BannerTone.WARN, "Relayed through Tailscale.", title = "Relayed")
                     Banner(BannerTone.BAD, "Nothing was shared")
                     Tag("Default", Modifier.testTag("tag"))
-                    WorkRail(FileAction.FETCH, "Work on this phone")
+                    WorkRail(FileAction.FETCH, "Runs on this device")
                     LensMark(modifier = Modifier.testTag("lens"))
                 }
             }
@@ -143,7 +143,7 @@ class ComponentsTest {
         composeRule.onNodeWithText("Relayed").assertIsDisplayed()
         composeRule.onNodeWithText("Nothing was shared").assertIsDisplayed()
         composeRule.onNodeWithTag("tag").assertHasNoClickAction()
-        composeRule.onNodeWithContentDescription("Work on this phone").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Runs on this device").assertIsDisplayed()
         composeRule.onNodeWithTag("lens").assertIsDisplayed()
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,9 +27,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -42,10 +47,16 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 
 /**
  * One of the three Preview / Fetch / Stream choices of the file sheet: a radio row that says which
- * device does the work. The chosen row is lifted onto `surface` with a 2 dp ink edge and expands to
- * show the work rail; the others rest on `surface-2`. An unavailable row stays in the list with its
- * [notes] (the reason, always at full contrast) and cannot be chosen. The "Suggested" [suggestedTag]
- * is ink, never orange; orange is kept for the run button when Stream is chosen.
+ * device does the work. Three looks that cannot be mistaken for each other:
+ *
+ * - an available row rests on `surface-1` with a hairline;
+ * - the chosen row is the `surface-3` tint with a 2 dp ink edge and expands to show the work rail;
+ * - an unavailable row is sunk to the `bg` colour with a dashed hairline, its title in `text-3` and a
+ *   greyed radio, and keeps its [notes] (the reason, in `text-2`: never dimmed by alpha, so it stays
+ *   readable) in place. It cannot be chosen.
+ *
+ * The "Suggested" [suggestedTag] is ink, never orange; orange is kept for the run button when Stream
+ * is chosen.
  *
  * It is a single accessibility node (`Role.RadioButton`, selected, enabled), so TalkBack reads the
  * title, the hint and why a row is off together.
@@ -69,9 +80,9 @@ internal fun ModeOptionRow(
     val chosen = selected && enabled
     val container by animateColorAsState(
         targetValue = when {
-            !enabled -> Color.Transparent
-            selected -> c.surface
-            else -> c.surface2
+            !enabled -> c.bg
+            chosen -> c.surface3
+            else -> c.surface
         },
         animationSpec = motion.fastEffectsSpec(),
         label = "option-container",
@@ -79,19 +90,23 @@ internal fun ModeOptionRow(
     val edge by animateColorAsState(
         targetValue = when {
             chosen -> c.primary
-            !enabled -> c.line
+            enabled -> c.line
             else -> Color.Transparent
         },
         animationSpec = motion.fastEffectsSpec(),
         label = "option-edge",
     )
-    val dim = if (enabled) 1f else 0.5f
+    val dash = c.outline
+    val titleColor = if (enabled) c.text else c.text3
+    // text-3 is 4.1:1 on surface-3, so the chosen row's detail and rail caption step up to text-2.
+    val detailColor = if (enabled) c.text2 else c.text3
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(GanderShape.Panel)
             .background(container)
             .border(if (chosen) 2.dp else 1.dp, edge, GanderShape.Panel)
+            .then(if (enabled) Modifier else Modifier.dashedEdge(dash, GanderShape.Panel))
             .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -99,13 +114,18 @@ internal fun ModeOptionRow(
     ) {
         Box(
             modifier = Modifier
-                .alpha(dim)
                 .size(40.dp)
                 .clip(GanderShape.Tile)
-                .background(if (chosen) c.surface3 else c.surface),
+                .background(
+                    when {
+                        !enabled -> Color.Transparent
+                        chosen -> c.surface
+                        else -> c.surface2
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = if (enabled) c.text else c.text3, modifier = Modifier.size(24.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -116,8 +136,7 @@ internal fun ModeOptionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = c.text,
-                    modifier = Modifier.alpha(dim),
+                    color = titleColor,
                 )
                 if (suggestedTag != null && enabled) Tag(suggestedTag)
                 Spacer(Modifier.weight(1f))
@@ -128,8 +147,7 @@ internal fun ModeOptionRow(
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = c.text2,
-                    modifier = Modifier.alpha(dim),
+                    color = detailColor,
                 )
             }
             notes.forEach { note ->
@@ -138,8 +156,9 @@ internal fun ModeOptionRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(note.icon, contentDescription = null, tint = c.text, modifier = Modifier.padding(top = 3.dp).size(16.dp))
-                    Text(text = note.text, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                    val noteColor = if (enabled) c.text else c.text2
+                    Icon(note.icon, contentDescription = null, tint = noteColor, modifier = Modifier.padding(top = 3.dp).size(16.dp))
+                    Text(text = note.text, style = MaterialTheme.typography.bodyMedium, color = noteColor)
                 }
             }
             if (railCaption != null) {
@@ -151,6 +170,7 @@ internal fun ModeOptionRow(
                     WorkRail(
                         mode = mode,
                         caption = railCaption,
+                        captionColor = c.text2,
                         singleLine = false,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -158,6 +178,20 @@ internal fun ModeOptionRow(
             }
         }
     }
+}
+
+/** A 1 dp dashed hairline around [shape], drawn inside the bounds so a clip does not cut it. */
+private fun Modifier.dashedEdge(color: Color, shape: CornerBasedShape): Modifier = drawBehind {
+    val width = 1.dp.toPx()
+    val inset = width / 2f
+    val radius = (shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f)
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - width, size.height - width),
+        cornerRadius = CornerRadius(radius, radius),
+        style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+    )
 }
 
 /** The 24 dp radio at the end of a row: a ring, and an ink dot that springs in when chosen. */

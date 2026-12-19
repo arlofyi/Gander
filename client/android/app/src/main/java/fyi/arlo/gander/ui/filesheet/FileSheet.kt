@@ -78,7 +78,6 @@ import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.icon
 import fyi.arlo.gander.ui.components.rememberGanderHaptics
-import fyi.arlo.gander.ui.shell.isTabletDevice
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -503,7 +502,7 @@ private fun ChooseSection(state: FileSheetUiState, selection: ModeSelection, mod
 @Composable
 fun FileAction.railCaption(host: String): String = when (this) {
     FileAction.PREVIEW -> stringResource(R.string.rail_preview, host)
-    FileAction.FETCH -> stringResource(if (isTabletDevice()) R.string.rail_fetch_tablet else R.string.rail_fetch_phone)
+    FileAction.FETCH -> stringResource(R.string.rail_fetch)
     FileAction.STREAM -> stringResource(R.string.rail_stream, host)
 }
 
