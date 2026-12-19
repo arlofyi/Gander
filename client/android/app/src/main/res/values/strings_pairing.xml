@@ -39,6 +39,12 @@
     <string name="pairing_waiting_warning">Did someone tell you to do this, or ask you to read this code to them? Stop and cancel.</string>
     <string name="pairing_cancel">Cancel</string>
 
+    <!-- Step indicator -->
+    <string name="pairing_step_of">Step %1$d of %2$d</string>
+    <string name="pairing_step_find">Find the computer</string>
+    <string name="pairing_step_approve">Approve on the computer</string>
+    <string name="pairing_step_done">Paired</string>
+
     <!-- Done -->
     <string name="pairing_done_title">%1$s is paired</string>
     <string name="pairing_done_body">This phone can now reach the folders you share with it from that computer.</string>

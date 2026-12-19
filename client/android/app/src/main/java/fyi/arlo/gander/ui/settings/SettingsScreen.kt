@@ -1,10 +1,10 @@
 package fyi.arlo.gander.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -59,7 +58,6 @@ import fyi.arlo.gander.R
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -114,7 +112,7 @@ fun SettingsScreen(
     onOpenStorage: () -> Unit,
     onOpenHost: (hostId: String) -> Unit,
     modifier: Modifier = Modifier,
-    updatesRow: @Composable () -> Unit = {},
+    updatesRow: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -212,7 +210,7 @@ fun SettingsContent(
     onExport: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     /** Settings > About & updates (self-update); drawn under About. */
-    updatesRow: @Composable () -> Unit = {},
+    updatesRow: (@Composable () -> Unit)? = null,
 ) {
     val settings = state.settings
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -227,148 +225,138 @@ fun SettingsContent(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         if (!state.loaded) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(innerPadding)) {
-            item { SectionHeader(R.string.settings_section_downloads) }
+        LazyColumn(Modifier.fillMaxSize().padding(innerPadding), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                SettingRow(
-                    title = stringResource(R.string.settings_cellular_title),
-                    value = cellularLabel(settings.cellularWarnBytes),
-                    tag = SettingsTags.CELLULAR,
-                    onClick = { dialog = SettingsDialog.Cellular },
-                )
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_verify_title),
-                    value = verifyLabel(settings.verify),
-                    tag = SettingsTags.VERIFY,
-                    onClick = { dialog = SettingsDialog.Verify },
-                )
-            }
-
-            item { SectionHeader(R.string.settings_section_storage) }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_cache_title),
-                    value = formatFileSize(settings.cacheCapBytes),
-                    tag = SettingsTags.CACHE_CAP,
-                    onClick = { dialog = SettingsDialog.CacheCap },
-                )
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_storage_open),
-                    value = stringResource(R.string.settings_storage_open_summary),
-                    tag = SettingsTags.STORAGE,
-                    onClick = onOpenStorage,
-                )
-            }
-
-            item { SectionHeader(R.string.settings_section_opening) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_remembered_title)) },
-                    supportingContent = if (state.defaultActions.isEmpty()) {
-                        { Text(stringResource(R.string.settings_remembered_empty)) }
-                    } else {
-                        null
-                    },
-                    trailingContent = if (state.defaultActions.isNotEmpty()) {
-                        {
-                            TextButton(onClick = onResetAllDefaultActions, modifier = Modifier.testTag(SettingsTags.RESET_ALL)) {
-                                Text(stringResource(R.string.settings_remembered_reset_all))
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                )
-            }
-            items(state.defaultActions.size) { index ->
-                val row = state.defaultActions[index]
-                DefaultActionItem(
-                    row = row,
-                    onChange = { onDefaultAction(row.ext, it) },
-                    onReset = { onResetDefaultAction(row.ext) },
-                )
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_stream_types_title),
-                    value = pluralStringResource(
-                        R.plurals.settings_stream_types_count,
-                        settings.streamOnlyTypes.size,
-                        settings.streamOnlyTypes.size,
-                    ),
-                    tag = SettingsTags.STREAM_TYPES,
-                    onClick = { dialog = SettingsDialog.StreamTypes },
-                )
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.settings_files_app_title),
-                    summary = stringResource(R.string.settings_files_app_summary),
-                    checked = settings.filesAppEnabled,
-                    tag = SettingsTags.FILES_APP,
-                    onChange = onToggleFilesApp,
-                )
-            }
-
-            item { SectionHeader(R.string.settings_section_security) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_lock_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_lock_summary)) },
-                    trailingContent = { Switch(checked = settings.appLockEnabled, onCheckedChange = null) },
-                    modifier = Modifier
-                        .toggleable(
-                            value = settings.appLockEnabled,
-                            role = Role.Switch,
-                            onValueChange = onToggleLock,
-                        )
-                        .testTag(SettingsTags.LOCK),
-                )
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_lock_after_title),
-                    value = lockMinutesLabel(settings.appLockMinutes),
-                    tag = SettingsTags.LOCK_MINUTES,
-                    enabled = settings.appLockEnabled,
-                    onClick = { dialog = SettingsDialog.LockMinutes },
-                )
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.settings_diagnostics_title),
-                    value = stringResource(
-                        if (state.export == DiagnosticsExport.Working) {
-                            R.string.settings_diagnostics_working
-                        } else {
-                            R.string.settings_diagnostics_summary
-                        },
-                    ),
-                    tag = SettingsTags.EXPORT,
-                    enabled = state.export != DiagnosticsExport.Working,
-                    onClick = onExport,
-                )
-            }
-
-            item { SectionHeader(R.string.settings_section_computers) }
-            if (state.hosts.isEmpty()) {
-                item {
-                    ListItem(headlineContent = { Text(stringResource(R.string.settings_computers_empty)) })
+                SettingsGroup(title = stringResource(R.string.settings_section_downloads)) {
+                    SettingRow(
+                        title = stringResource(R.string.settings_cellular_title),
+                        value = cellularLabel(settings.cellularWarnBytes),
+                        tag = SettingsTags.CELLULAR,
+                        onClick = { dialog = SettingsDialog.Cellular },
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_verify_title),
+                        value = verifyLabel(settings.verify),
+                        tag = SettingsTags.VERIFY,
+                        onClick = { dialog = SettingsDialog.Verify },
+                    )
                 }
             }
-            items(state.hosts.size) { index ->
-                HostRow(state.hosts[index], onClick = { onOpenHost(state.hosts[index].id) })
-            }
-
-            item { SectionHeader(R.string.settings_section_about) }
             item {
-                ListItem(headlineContent = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) })
+                SettingsGroup(title = stringResource(R.string.settings_section_storage)) {
+                    SettingRow(
+                        title = stringResource(R.string.settings_cache_title),
+                        value = formatFileSize(settings.cacheCapBytes),
+                        tag = SettingsTags.CACHE_CAP,
+                        onClick = { dialog = SettingsDialog.CacheCap },
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_storage_open),
+                        value = stringResource(R.string.settings_storage_open_summary),
+                        tag = SettingsTags.STORAGE,
+                        onClick = onOpenStorage,
+                    )
+                }
             }
-            item { updatesRow() }
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_opening)) {
+                    SettingsRow(
+                        title = stringResource(R.string.settings_remembered_title),
+                        supporting = if (state.defaultActions.isEmpty()) stringResource(R.string.settings_remembered_empty) else null,
+                        trailing = if (state.defaultActions.isNotEmpty()) {
+                            {
+                                TextButton(onClick = onResetAllDefaultActions, modifier = Modifier.testTag(SettingsTags.RESET_ALL)) {
+                                    Text(stringResource(R.string.settings_remembered_reset_all), color = GanderTheme.colors.text)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    state.defaultActions.forEach { row ->
+                        GroupDivider()
+                        DefaultActionItem(
+                            row = row,
+                            onChange = { onDefaultAction(row.ext, it) },
+                            onReset = { onResetDefaultAction(row.ext) },
+                        )
+                    }
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_stream_types_title),
+                        value = pluralStringResource(
+                            R.plurals.settings_stream_types_count,
+                            settings.streamOnlyTypes.size,
+                            settings.streamOnlyTypes.size,
+                        ),
+                        tag = SettingsTags.STREAM_TYPES,
+                        onClick = { dialog = SettingsDialog.StreamTypes },
+                    )
+                    GroupDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_files_app_title),
+                        summary = stringResource(R.string.settings_files_app_summary),
+                        checked = settings.filesAppEnabled,
+                        tag = SettingsTags.FILES_APP,
+                        onChange = onToggleFilesApp,
+                    )
+                }
+            }
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_security)) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_lock_title),
+                        summary = stringResource(R.string.settings_lock_summary),
+                        checked = settings.appLockEnabled,
+                        tag = SettingsTags.LOCK,
+                        onChange = onToggleLock,
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_lock_after_title),
+                        value = lockMinutesLabel(settings.appLockMinutes),
+                        tag = SettingsTags.LOCK_MINUTES,
+                        enabled = settings.appLockEnabled,
+                        onClick = { dialog = SettingsDialog.LockMinutes },
+                    )
+                    GroupDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_diagnostics_title),
+                        value = stringResource(
+                            if (state.export == DiagnosticsExport.Working) {
+                                R.string.settings_diagnostics_working
+                            } else {
+                                R.string.settings_diagnostics_summary
+                            },
+                        ),
+                        tag = SettingsTags.EXPORT,
+                        enabled = state.export != DiagnosticsExport.Working,
+                        onClick = onExport,
+                    )
+                }
+            }
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_computers)) {
+                    if (state.hosts.isEmpty()) {
+                        SettingsRow(title = stringResource(R.string.settings_computers_empty))
+                    }
+                    state.hosts.forEachIndexed { index, host ->
+                        if (index > 0) GroupDivider()
+                        HostRow(host, onClick = { onOpenHost(host.id) })
+                    }
+                }
+            }
+            item {
+                SettingsGroup(title = stringResource(R.string.settings_section_about)) {
+                    SettingsRow(title = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
+                    if (updatesRow != null) {
+                        GroupDivider()
+                        updatesRow()
+                    }
+                }
+            }
         }
     }
 
@@ -423,37 +411,28 @@ fun SettingsContent(
 
 private enum class SettingsDialog { Cellular, Verify, CacheCap, LockMinutes, StreamTypes }
 
-@Composable
-private fun SectionHeader(title: Int) {
-    fyi.arlo.gander.ui.components.SectionHeader(stringResource(title))
-}
-
-/** A settings row (M3 list item with supporting text): title, its current value in muted text. */
+/** A settings row that opens a choice or another screen: title, its current value under it, a chevron. */
 @Composable
 private fun SettingRow(title: String, value: String?, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp)) },
-        supportingContent = value?.let { text -> { Text(text, color = GanderTheme.colors.text3) } },
-        trailingContent = { Icon(GanderIcons.Chevron, contentDescription = null, tint = GanderTheme.colors.text3) },
-        colors = ListItemDefaults.colors(containerColor = GanderTheme.colors.bg),
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .clickable(enabled = enabled, onClick = onClick)
-            .testTag(tag),
+    SettingsRow(
+        title = title,
+        supporting = value,
+        trailing = { RowChevron() },
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.testTag(tag),
     )
 }
 
 /** A settings row with a switch: title, a muted sentence, the whole row toggles (one TalkBack stop). */
 @Composable
 private fun SwitchRow(title: String, summary: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp)) },
-        supportingContent = { Text(summary, color = GanderTheme.colors.text3) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-        colors = ListItemDefaults.colors(containerColor = GanderTheme.colors.bg),
-        modifier = Modifier
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .testTag(tag),
+    SettingsRow(
+        title = title,
+        supporting = summary,
+        checked = checked,
+        onToggle = onChange,
+        modifier = Modifier.testTag(tag),
     )
 }
 
@@ -541,13 +520,15 @@ private fun StreamTypesDialog(types: Set<String>, onSave: (String) -> Unit, onRe
 @Composable
 private fun DefaultActionItem(row: DefaultActionRow, onChange: (FileAction) -> Unit, onReset: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
-    ListItem(
-        headlineContent = { Text(".${row.ext}") },
-        supportingContent = { Text(row.action.label()) },
-        trailingContent = {
+    SettingsRow(
+        title = ".${row.ext}",
+        supporting = row.action.label(),
+        trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    TextButton(onClick = { menuOpen = true }) { Text(stringResource(R.string.settings_remembered_change)) }
+                    TextButton(onClick = { menuOpen = true }) {
+                        Text(stringResource(R.string.settings_remembered_change), color = GanderTheme.colors.text)
+                    }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         for (action in FileAction.entries) {
                             DropdownMenuItem(
@@ -561,7 +542,11 @@ private fun DefaultActionItem(row: DefaultActionRow, onChange: (FileAction) -> U
                     }
                 }
                 IconButton(onClick = onReset) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.settings_remembered_reset, row.ext))
+                    Icon(
+                        GanderIcons.Close,
+                        contentDescription = stringResource(R.string.settings_remembered_reset, row.ext),
+                        tint = GanderTheme.colors.text2,
+                    )
                 }
             }
         },
@@ -572,23 +557,19 @@ private fun DefaultActionItem(row: DefaultActionRow, onChange: (FileAction) -> U
 @Composable
 private fun HostRow(host: PairedHost, onClick: () -> Unit) {
     val seen = host.lastSeenAtMillis
-    ListItem(
-        headlineContent = { Text(host.name) },
-        supportingContent = {
-            Column {
-                host.pairedAs?.let { Text(stringResource(R.string.host_paired_as, it)) }
-                Text(
-                    if (seen != null) {
-                        stringResource(R.string.host_last_seen, relativeTimeText(seen))
-                    } else {
-                        stringResource(R.string.host_never_seen)
-                    },
-                )
-            }
-        },
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .testTag(SettingsTags.host(host.id)),
+    val paired = host.pairedAs?.let { stringResource(R.string.host_paired_as, it) }
+    val lastSeen = if (seen != null) {
+        stringResource(R.string.host_last_seen, relativeTimeText(seen))
+    } else {
+        stringResource(R.string.host_never_seen)
+    }
+    SettingsRow(
+        title = host.name,
+        supporting = listOfNotNull(paired, lastSeen).joinToString("\n"),
+        leadingIcon = GanderIcons.Desktop,
+        trailing = { RowChevron() },
+        onClick = onClick,
+        modifier = Modifier.testTag(SettingsTags.host(host.id)),
     )
 }
 

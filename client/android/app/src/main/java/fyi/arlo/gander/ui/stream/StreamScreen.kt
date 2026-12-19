@@ -1,9 +1,16 @@
 package fyi.arlo.gander.ui.stream
 
+import android.os.Build
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +74,7 @@ import fyi.arlo.gander.R
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderProgress
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
 import fyi.arlo.gander.ui.shell.isExpandedWidth
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -204,9 +215,14 @@ fun StreamScreenContent(
     onBack: () -> Unit,
     onFetchSaved: (Entry) -> Unit,
     modifier: Modifier = Modifier,
+    /** Hide the toolbar after a few seconds of streaming; the tests and screenshots keep it on screen. */
+    autoHideChrome: Boolean = true,
+    /** A fixed elapsed time for the toolbar (screenshots); null counts from when the stream went live. */
+    elapsedSeconds: Long? = null,
 ) {
     val phase = state.session.phase
     val density = LocalDensity.current
+    val haptics = rememberGanderHaptics()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var keyboardOpen by rememberSaveable { mutableStateOf(false) }
     var textBoxOpen by rememberSaveable { mutableStateOf(false) }
@@ -245,35 +261,45 @@ fun StreamScreenContent(
         if (phase.isLive()) askEnd = true else leaveNow()
     }
 
-    Column(
+    // The toolbar floats over the picture and steps aside after a few seconds of streaming (the
+    // accessibility-recommended timeout, never while TalkBack explores by touch); it stays while the
+    // keyboard bar, a dialog or a banner is up, and a grab bar at the top brings it back.
+    val context = LocalContext.current
+    val accessibility = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    val touchExploring = accessibility?.isTouchExplorationEnabled == true
+    val hideAfterMs = remember(accessibility) {
+        // Android 10 and up say how long people who asked for more time need controls to stay (TalkBack, Switch Access).
+        if (accessibility != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            accessibility.getRecommendedTimeoutMillis(CHROME_VISIBLE_MS.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+        } else {
+            CHROME_VISIBLE_MS
+        }
+    }
+    var chromeShown by rememberSaveable { mutableStateOf(true) }
+    var interactions by remember { mutableIntStateOf(0) }
+    val holdChrome = !autoHideChrome || phase != StreamPhase.Streaming || keyboardOpen || textBoxOpen ||
+        systemKeyboard || askEnd || summary != null || touchExploring
+    LaunchedEffect(holdChrome) { if (holdChrome) chromeShown = true }
+    LaunchedEffect(chromeShown, holdChrome, interactions) {
+        if (chromeShown && !holdChrome) {
+            delay(hideAfterMs)
+            chromeShown = false
+        }
+    }
+    val showChrome = chromeShown || holdChrome
+    var chromeHeightPx by remember { mutableIntStateOf(0) }
+    var liveSince by rememberSaveable { mutableLongStateOf(-1L) }
+    LaunchedEffect(phase == StreamPhase.Streaming) {
+        if (phase == StreamPhase.Streaming && liveSince < 0) liveSince = SystemClock.elapsedRealtime()
+    }
+    val expanded = isExpandedWidth()
+
+    Box(
         modifier = modifier.fillMaxSize().background(Immersive.StreamBackdrop).statusBarsPadding().navigationBarsPadding(),
     ) {
-        StreamTopBar(
-            title = state.title,
-            subtitle = stringResource(R.string.stream_title_on_host, state.hostName),
-            mode = state.mode,
-            zoomed = state.isZoomed,
-            keyboardOpen = keyboardOpen,
-            onLeave = { if (phase.isLive()) askEnd = true else leaveNow() },
-            onToggleMode = {
-                controls.setMode(if (state.mode == ControlMode.DIRECT) ControlMode.TRACKPAD else ControlMode.DIRECT)
-            },
-            onResetZoom = controls::resetZoom,
-            live = phase == StreamPhase.Streaming,
-            audio = state.session.audio,
-            onToggleMute = { controls.setMuted(!state.session.audio.muted) },
-            onToggleKeyboard = {
-                keyboardOpen = !keyboardOpen
-                if (!keyboardOpen) {
-                    textBoxOpen = false
-                    systemKeyboard = false
-                }
-            },
-        )
         Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .clipToBounds()
                 .onSizeChanged { viewSize = it },
         ) {
@@ -288,7 +314,9 @@ fun StreamScreenContent(
                         banner = banner,
                         host = state.hostName,
                         app = state.session.app?.name,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = with(density) { chromeHeightPx.toDp() } + 16.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
                         onPick = controls::pickWindow,
                         front = state.session.front,
                         onBringToFront = controls::bringToFront,
@@ -307,7 +335,7 @@ fun StreamScreenContent(
                         onToggleFunctionRow = controls::toggleFunctionRow,
                         onType = { textBoxOpen = !textBoxOpen; systemKeyboard = false },
                         onSystemKeyboard = { systemKeyboard = !systemKeyboard; textBoxOpen = false },
-                        oneRow = isExpandedWidth(),
+                        oneRow = expanded,
                         clipboard = state.session.clipboard,
                         onPasteToComputer = controls::pasteToComputer,
                         onCopyFromComputer = controls::copyFromComputer,
@@ -318,6 +346,51 @@ fun StreamScreenContent(
                 onText = controls::typed,
                 onKey = { code -> controls.pressKey(code, emptySet()) },
             )
+        }
+        AnimatedVisibility(
+            visible = showChrome,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = slideInVertically(GanderTheme.motion.defaultSpatialSpec()) { -it } + fadeIn(GanderTheme.motion.defaultEffectsSpec()),
+            exit = slideOutVertically(GanderTheme.motion.defaultSpatialSpec()) { -it } + fadeOut(GanderTheme.motion.defaultEffectsSpec()),
+        ) {
+            val elapsed = rememberElapsedSeconds(liveSince, elapsedSeconds)
+            StreamTopBar(
+                title = state.title,
+                subtitle = stringResource(R.string.stream_title_on_host, state.hostName),
+                mode = state.mode,
+                zoomed = state.isZoomed,
+                keyboardOpen = keyboardOpen,
+                onLeave = { if (phase.isLive()) askEnd = true else leaveNow() },
+                onToggleMode = {
+                    controls.setMode(if (state.mode == ControlMode.DIRECT) ControlMode.TRACKPAD else ControlMode.DIRECT)
+                },
+                onResetZoom = controls::resetZoom,
+                live = phase == StreamPhase.Streaming,
+                sessionActive = phase.isLive(),
+                elapsedSeconds = elapsed,
+                stacked = !expanded,
+                audio = state.session.audio,
+                onToggleMute = { controls.setMuted(!state.session.audio.muted) },
+                onToggleKeyboard = {
+                    keyboardOpen = !keyboardOpen
+                    if (!keyboardOpen) {
+                        textBoxOpen = false
+                        systemKeyboard = false
+                    }
+                },
+                onInteract = { interactions++ },
+                modifier = Modifier
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp)
+                    .onSizeChanged { chromeHeightPx = it.height },
+            )
+        }
+        AnimatedVisibility(
+            visible = !showChrome,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = fadeIn(GanderTheme.motion.defaultEffectsSpec()),
+            exit = fadeOut(GanderTheme.motion.fastEffectsSpec()),
+        ) {
+            StreamChromeHandle(onShow = { chromeShown = true })
         }
     }
 
@@ -336,8 +409,8 @@ fun StreamScreenContent(
         EndStreamDialog(
             app = state.session.app?.name,
             host = state.hostName,
-            onLeaveOpen = { askEnd = false; controls.end(closeApp = false) },
-            onCloseApp = { askEnd = false; controls.end(closeApp = true) },
+            onLeaveOpen = { askEnd = false; haptics.confirm(); controls.end(closeApp = false) },
+            onCloseApp = { askEnd = false; haptics.confirm(); controls.end(closeApp = true) },
             onKeepStreaming = { askEnd = false },
         )
     }
@@ -539,4 +612,20 @@ private fun LiveTypingField(onText: (String) -> Unit, onKey: (String) -> Unit) {
     )
 }
 
+/** Seconds since the stream went live, ticking once a second while the toolbar that shows it is on screen. */
+@Composable
+private fun rememberElapsedSeconds(liveSince: Long, fixed: Long?): Long {
+    if (fixed != null) return fixed
+    val now by produceState(initialValue = SystemClock.elapsedRealtime(), liveSince) {
+        while (true) {
+            delay(1_000)
+            value = SystemClock.elapsedRealtime()
+        }
+    }
+    return if (liveSince < 0) 0 else ((now - liveSince) / 1_000).coerceAtLeast(0)
+}
+
 private const val RESIZE_SETTLE_MS = 500L
+
+/** How long the toolbar stays after the last touch before TalkBack's recommended timeout is applied (spec: 3 s). */
+private const val CHROME_VISIBLE_MS = 3_000L

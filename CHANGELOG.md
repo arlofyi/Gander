@@ -271,6 +271,32 @@
   exploration is on) and a tap on the picture brings them back; the sheet closes before Preview
   opens on a phone. Reduced motion snaps the move and cross-fades. Viewers drawn on their own keep
   their bars, so the viewer tests are unchanged.
+- A6 file sheet: the Preview / Fetch / Stream choice is three radio rows that say which device does
+  the work (the chosen row shows the work rail, the suggested one carries an ink "Suggested" tag),
+  and one full-width button at the foot runs the choice: "Preview", "Fetch 2 MB", "Open saved copy"
+  or "Stream from <computer>", in orange only for Stream. Choosing gives a haptic tick and runs
+  nothing; the button runs it. The header shows the file's real thumbnail (the sheet brings its own
+  thumbnail scope), and size, pages or duration and date are one tabular line instead of a
+  table. The tablet detail pane uses the same rows and button. Downloads: a running fetch shows its
+  size, speed-smoothed time left and tabular figures; a fetch that finishes while the screen is open
+  springs its check in with a ring and a confirming haptic.
+- A8 stream viewer: the top bar became a floating pill over the picture (`surface` at 88 %): End in
+  red, the live dot with the elapsed time in tabular figures, then zoom reset, mute and the keyboard
+  bar, every control a 48 dp target. Direct touch / Trackpad is rebuilt with both titles in full:
+  a second pill under the first on a phone, in the same pill on a tablet. The picture now uses the
+  height the bar took. After three seconds of streaming (the accessibility-recommended time, never
+  while TalkBack explores by touch) the toolbar slides away and a grab bar at the top brings it
+  back; it stays while the keyboard bar, a dialog or a banner is up. Ending the stream gives a
+  confirming haptic. Tests and screenshots pass `autoHideChrome = false`.
+- A9 pairing, settings, storage, about, lock and licences: pairing shows "Step 2 of 3" as three ink
+  segments above the screen, the code is large in both flows, and a finished pairing springs its
+  check in with a ring and a confirming haptic. Settings, Storage and About are grouped cards of
+  56 dp rows under Label headers in `text-3`; headers, row titles and dividers now share one left
+  edge (headers were at 20 dp and rows at 16 dp). About leads with the version, puts a waiting
+  update in a teal panel, and has a new "Open-source licences" row opening `LicencesScreen`
+  (route `settings/licences`) with the Inter and JetBrains Mono licence texts from
+  `assets/licenses/`. The lock screen is the Lens, the name, one sentence and one button, with the
+  downloads note at the foot.
 
 ## 0.1.1 - 2026-11-03
 
