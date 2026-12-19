@@ -15,13 +15,9 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/docs.yml"
+  # Every pull request runs it: it is a required check on main, and a check skipped by a path
+  # filter would never report, leaving the pull request waiting.
   pull_request:
-    paths:
-      - "**/*.md"
-      - "xtask/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:

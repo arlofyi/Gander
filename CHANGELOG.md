@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### CI
+
+- host-windows: `gander-stream`'s `build.rs` exports the GPU-selection symbols from every test
+  and example, but the Linux-only `linux_gst` test and `portal_probe` example linked nothing from
+  the crate on Windows, so `link.exe` failed (LNK2001 `NvOptimusEnablement`). Both now keep the
+  symbols linked there; the `linux_gst` suite moved to `tests/linux_gst/suite.rs`.
+- host-linux: `real_monitor_reports_this_computer` skips on a machine with no desktop session
+  (the CI runner has neither GNOME ScreenSaver nor a logind session) instead of panicking.
+- client-android and docs run on every pull request (no path filter), so they can be required
+  checks on `main`.
+
 ### Docs
 
 - ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in
