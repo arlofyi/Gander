@@ -34,6 +34,12 @@
   per day, problems tinted and still marked by icon and words, and an empty result that offers to
   clear the filter. With no devices the page shows one empty state with the one Add a device
   action.
+- host-ui: the Network page is three plain sections (Listening on, Connected now, Connectivity
+  check). Every problem is a tinted card that says what is wrong with the fix right under it; the
+  checks that pass are one quiet list, and a running check shows a teal spinner. The Windows
+  Firewall line only appears on Windows. Settings uses the new dropdown for the theme and the
+  clipboard direction (no more `ComboBox`), a one-line description under the title, and names
+  your desktop instead of Windows for the theme on Linux.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the
