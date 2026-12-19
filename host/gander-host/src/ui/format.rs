@@ -146,8 +146,8 @@ pub fn identity_line(identity: Option<(&str, &str)>) -> String {
 pub fn relay_text(path: Option<RelayState>) -> &'static str {
     match path {
         Some(RelayState::Direct) => "direct",
-        Some(RelayState::PeerRelay) => "through a peer relay",
-        Some(RelayState::Derp) => "through a DERP relay (slow: a few Mbit/s)",
+        Some(RelayState::PeerRelay) => "through a relay",
+        Some(RelayState::Derp) => "through a relay server (slow: a few Mbit/s)",
         None => "unknown",
     }
 }

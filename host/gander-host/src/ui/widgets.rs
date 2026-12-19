@@ -549,6 +549,52 @@ pub fn setting_row(
         .response
 }
 
+/// The widest a setting's description grows, so a long sentence wraps at a readable measure
+/// instead of running to the controls (spec rulebook 11: at most about 60 characters).
+const SETTING_DESC_WIDTH: f32 = 460.0;
+
+/// One row of a settings card (see [`group_card`]): an icon column that is always 20 px wide, so
+/// the titles line up whether or not a row has an icon, then the title (body strong) with its
+/// description (`text_2`, wrapped at a readable measure), and the control on the right. A hairline
+/// above every row but the first. 48 high, 52 or more with a description. One card holds a whole
+/// section; rows are separated by hairlines, not by gaps.
+pub fn setting_line(
+    ui: &mut Ui,
+    first: bool,
+    icon: Option<Icon>,
+    title: &str,
+    desc: &str,
+    control: impl FnOnce(&mut Ui),
+) {
+    let p = pal(ui);
+    group_row_with(
+        ui,
+        first,
+        desc.is_empty(),
+        |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                let (cell, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+                if let Some(icon) = icon {
+                    glyphs::paint(ui.painter(), cell, icon, p.text_2);
+                }
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_max_width(ui.available_width().min(SETTING_DESC_WIDTH));
+                    ui.label(theme::body_strong(ui, title).color(p.text_1));
+                    if !desc.is_empty() {
+                        ui.add(
+                            egui::Label::new(theme::label(ui, desc).color(p.text_2))
+                                .wrap_mode(egui::TextWrapMode::Wrap),
+                        );
+                    }
+                });
+            });
+        },
+        control,
+    );
+}
+
 /// A block of text on the left that wraps, and widgets on the right, side by side in the space
 /// left. The right side's width is remembered from the previous frame (egui lays out in one pass),
 /// so the left side wraps where the right side begins. `centre`: the right side is centred on the

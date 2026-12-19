@@ -110,6 +110,16 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): Network puts the problem first. "Needs attention" is the top of the page
+  and holds every failed check and a relayed device, each with what to do; "See details" on Home
+  lands on it. What works follows (the sockets, how devices are identified, who is connected, the
+  checks that passed). The Adapter and Interface rows, which repeated "Tailscale" three times, are
+  one row, "Devices are identified by"; the interface name is on hover. "relayed (DERP)" is
+  "relayed" (a relay server is explained on hover and in the problem card).
+- host-ui (review round 1): Settings is one card per section with hairlines between its rows
+  (General, Updates, Listener, Streaming, Storage) and an icon column that is 20 px wide on every
+  row, so every title starts at the same edge. A description wraps at a readable measure instead of
+  running to the controls; the Port line is short enough not to wrap under the field.
 - host-ui (review round 1): Activity is a timeline of sentences, not a dump. Each event reads as
   the sentence Home uses ("Pixel 9 downloaded Quarterly review.pptx", "from Documents") with its
   time as `14:29` under a heading per day ("Today", "Yesterday", "Sat 31 Oct", "9 Dec 2025"); the

@@ -204,7 +204,8 @@ pub fn home_row(ui: &mut egui::Ui, cx: &mut Cx<'_>) -> bool {
     true
 }
 
-/// The "Updates" section of Settings.
+/// The "Updates" section of Settings: one card with the switch and the version, and under it
+/// what the last check found.
 pub fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     let v = cx.data.updates.clone();
     if !v.supported {
@@ -212,13 +213,16 @@ pub fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     }
     widgets::section(ui, "Updates");
     if v.managed_by_build {
-        widgets::setting_row(
-            ui,
-            Some(Icon::Refresh),
-            "Check for updates",
-            &format!("Gander {}. {MANAGED_BY_BUILD}", v.running),
-            |_| {},
-        );
+        widgets::group_card(ui, |ui| {
+            widgets::setting_line(
+                ui,
+                true,
+                Some(Icon::Refresh),
+                "Check for updates",
+                &format!("Gander {}. {MANAGED_BY_BUILD}", v.running),
+                |_| {},
+            );
+        });
         return;
     }
     let desc = format!(
@@ -226,27 +230,39 @@ pub fn section(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
          asking. {}",
         last_check_text(&v, cx.data.offset)
     );
-    widgets::setting_row(ui, Some(Icon::Refresh), "Check for updates", &desc, |ui| {
-        let mut on = v.consent == Some(true);
-        if widgets::toggle(ui, &mut on, "Check for updates").changed() {
-            let _ = cx.ctrl.set_update_checks(on);
-        }
+    widgets::group_card(ui, |ui| {
+        widgets::setting_line(
+            ui,
+            true,
+            Some(Icon::Refresh),
+            "Check for updates",
+            &desc,
+            |ui| {
+                let mut on = v.consent == Some(true);
+                if widgets::toggle(ui, &mut on, "Check for updates").changed() {
+                    let _ = cx.ctrl.set_update_checks(on);
+                }
+            },
+        );
+        widgets::setting_line(
+            ui,
+            false,
+            Some(Icon::Info),
+            "Version",
+            &format!("This computer runs Gander {}.", v.running),
+            |ui| {
+                if ui.add_enabled(!v.checking, Btn::new("Check now")).clicked() {
+                    cx.ctrl.check_updates_now();
+                }
+            },
+        );
     });
-    widgets::setting_row(
-        ui,
-        None,
-        "Version",
-        &format!("This computer runs Gander {}.", v.running),
-        |ui| {
-            if ui.add_enabled(!v.checking, Btn::new("Check now")).clicked() {
-                cx.ctrl.check_updates_now();
-            }
-        },
-    );
     if let Some(e) = &v.manual_error {
+        ui.add_space(8.0);
         widgets::infobar(ui, Bar::Danger, Icon::Error, "The check failed", e);
     }
     if let Some(a) = &v.available {
+        ui.add_space(8.0);
         let mut body = a.notes.clone();
         if let Some(p) = phase_text(&v.phase) {
             if !body.is_empty() {
