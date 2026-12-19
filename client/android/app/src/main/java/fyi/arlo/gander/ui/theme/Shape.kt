@@ -54,6 +54,15 @@ object GanderSpacing {
     /** Content width of the phone layouts when they are shown on a tablet. */
     val ReadableMaxWidth = 600.dp
 
-    /** Width of the folder pane in the tablet's two-pane browser. */
-    val ListPaneWidth = 440.dp
+    /** Width of the folder pane in the two-pane browser: Medium windows (600 to 839 dp wide). */
+    val ListPaneMedium = 360.dp
+
+    /** Width of the folder pane in the two-pane browser: Expanded windows (840 dp and wider). */
+    val ListPaneExpanded = 400.dp
+
+    /** The detail pane never gets narrower than this; below it the browser stays one pane. */
+    val DetailPaneMin = 280.dp
+
+    /** Width of the tablet navigation rail: wide enough for "Downloads" and "Computers" at the label size. */
+    val RailWidth = 96.dp
 }

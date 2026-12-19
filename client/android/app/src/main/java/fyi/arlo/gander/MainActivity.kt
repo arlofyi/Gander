@@ -26,6 +26,7 @@ import fyi.arlo.gander.ui.navigation.GanderNavHost
 import fyi.arlo.gander.ui.navigation.Routes
 import fyi.arlo.gander.ui.preview.PreviewRoutes
 import fyi.arlo.gander.ui.shell.GanderAppShell
+import fyi.arlo.gander.ui.shell.LocalWindowHeightClass
 import fyi.arlo.gander.ui.shell.LocalWindowWidthClass
 import fyi.arlo.gander.ui.shell.navigateTop
 import fyi.arlo.gander.ui.shell.shellChrome
@@ -68,6 +69,7 @@ class MainActivity : FragmentActivity() {
             GanderTheme {
                 CompositionLocalProvider(
                     LocalWindowWidthClass provides windowSize.widthSizeClass,
+                    LocalWindowHeightClass provides windowSize.heightSizeClass,
                     LocalDeviceAuthenticator provides authenticator,
                 ) {
                     AppLockGate(

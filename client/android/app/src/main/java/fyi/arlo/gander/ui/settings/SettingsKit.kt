@@ -24,13 +24,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.ui.components.RowDivider
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 
 // The grouped list of Settings, Storage and About (design document 5.3): a Label header in `text-3`
-// over a `surface-1` card of 56 dp rows with hairlines between them. The card sits 16 dp from the
+// over a `surface-1` card of 56 dp rows with hairlines between them. The card sits 16 dp (24 dp from Medium width) from the
 // screen edge and the row text 16 dp inside it, so the header starts at the same 32 dp as the row
 // titles: one left edge down the whole page.
 
@@ -52,7 +53,7 @@ internal fun SettingsGroup(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = GanderSpacing.Gutter, vertical = 8.dp)) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = screenGutter(), vertical = 8.dp)) {
         if (title != null) GroupHeader(title, trailing)
         Surface(shape = GanderShape.Card, color = GanderTheme.colors.surface, modifier = Modifier.fillMaxWidth()) {
             Column(content = content)

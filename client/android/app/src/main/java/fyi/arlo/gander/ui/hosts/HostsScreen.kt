@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,8 +78,8 @@ import fyi.arlo.gander.ui.components.itemMotion
 import fyi.arlo.gander.ui.components.Shimmer
 import fyi.arlo.gander.ui.components.StatusKind
 import fyi.arlo.gander.ui.components.StatusLine
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
-import fyi.arlo.gander.ui.shell.LocalWindowWidthClass
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -151,7 +153,11 @@ fun HostsContent(
     onOpenDetails: (hostId: String) -> Unit = {},
 ) {
     val c = GanderTheme.colors
-    val gutter = if (LocalWindowWidthClass.current == WindowWidthSizeClass.Compact) GanderSpacing.Gutter else GanderSpacing.GutterTablet
+    val gutter = screenGutter()
+    // The bar's title and icons sit 16 dp in from the edge; on a tablet the cards are 24 dp in, so the
+    // bar takes the difference as an inset (inside its own container, so a scrolled bar stays one band).
+    val inset = gutter - GanderSpacing.Gutter
+    val barInsets = TopAppBarDefaults.windowInsets.add(WindowInsets(left = inset, right = inset))
     // The large title collapses into the bar as the cards scroll, and comes back at the top.
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -180,6 +186,7 @@ fun HostsContent(
                     titleContentColor = c.text,
                     actionIconContentColor = c.text2,
                 ),
+                windowInsets = barInsets,
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -192,6 +199,15 @@ fun HostsContent(
                     containerColor = c.primary,
                     contentColor = c.onPrimary,
                     shape = MaterialTheme.shapes.large,
+                    // 3 dp, not the stock 6: the platform's light sits above the window, so a taller
+                    // lift throws the shadow far below a button at the foot of a tall tablet window
+                    // and leaves a pale gap between the button and its shadow.
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 3.dp,
+                        pressedElevation = 1.dp,
+                        focusedElevation = 3.dp,
+                        hoveredElevation = 4.dp,
+                    ),
                     modifier = Modifier.testTag(HostsTags.ADD),
                 )
             }
@@ -279,7 +295,7 @@ private fun HostsSkeleton() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = screenGutter(), vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         repeat(2) {

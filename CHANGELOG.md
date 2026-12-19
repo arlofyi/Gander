@@ -297,6 +297,20 @@
   (route `settings/licences`) with the Inter and JetBrains Mono licence texts from
   `assets/licenses/`. The lock screen is the Lens, the name, one sentence and one button, with the
   downloads note at the foot.
+- A10 tablet layout: the navigation rail (96 dp, so "Computers" and "Downloads" have room) and
+  the two-pane browser start at Medium width (600 dp) instead of Expanded (840 dp), unless the
+  window is a phone on its side (Medium wide but under 480 dp high). The list pane is 360 dp at
+  Medium and 400 dp at Expanded; the detail pane keeps at least 280 dp, so the bottom of the
+  Medium range (a small tablet at 600 to 728 dp) keeps one pane with the rail and the file sheet,
+  and a tablet in portrait (800 dp) gets both panes. Choosing another file changes the detail pane
+  with a fade and a 24 dp slide (a 100 ms cross-fade with reduced motion). The screen margin is
+  24 dp from Medium width on Computers, shared folders, Settings, Storage and About, and the large
+  title lines up with the cards. Downloads joins the 600 dp reading width. The add-a-computer
+  button lifts 3 dp instead of 6: on a tall window the platform's light threw the stock shadow far
+  below it and left a pale gap between the button and its shadow. The detail pane's title shares
+  the content's left edge. The screenshot set now draws the tablet variants inside the app shell
+  (rail, reading width, list beside detail) and adds Medium-width (800 dp) and small-tablet (600 dp)
+  shots of Computers, the browser with and without a file chosen, and Settings.
 
 ## 0.1.1 - 2026-11-03
 

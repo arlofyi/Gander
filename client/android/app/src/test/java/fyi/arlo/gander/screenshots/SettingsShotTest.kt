@@ -6,6 +6,7 @@ import fyi.arlo.gander.core.data.fetch.FileKey
 import fyi.arlo.gander.core.data.update.UpdateOffer
 import fyi.arlo.gander.core.data.update.UpdateState
 import fyi.arlo.gander.testing.SampleData
+import fyi.arlo.gander.ui.navigation.Routes
 import fyi.arlo.gander.ui.settings.DefaultActionRow
 import fyi.arlo.gander.ui.settings.HostDetailsContent
 import fyi.arlo.gander.ui.settings.HostDetailsUiState
@@ -35,18 +36,20 @@ class SettingsShotTest : ScreenshotTest() {
             defaultActions = listOf(DefaultActionRow("pdf", FileAction.PREVIEW), DefaultActionRow("zip", FileAction.FETCH)),
             loaded = true,
         )
-        shoot("settings", "main") {
-            SettingsContent(
-                state = ui,
-                updatesRow = {
-                    SettingsRow(
-                        title = "About & updates",
-                        supporting = "Gander 0.2.0",
-                        trailing = { RowChevron() },
-                        onClick = {},
-                    )
-                },
-            )
+        shoot("settings", "main", Variant.WITH_MEDIUM + Variant.NARROW_LIGHT) { variant ->
+            Shelled(Routes.SETTINGS, variant) {
+                SettingsContent(
+                    state = ui,
+                    updatesRow = {
+                        SettingsRow(
+                            title = "About & updates",
+                            supporting = "Gander 0.2.0",
+                            trailing = { RowChevron() },
+                            onClick = {},
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -82,29 +85,33 @@ class SettingsShotTest : ScreenshotTest() {
                 ),
             ),
         )
-        shoot("storage", "main") {
-            StorageContent(
-                state = ui,
-                onBack = {},
-                onOpenFile = {},
-                onShowDownloads = {},
-                onKeepOffline = { _, _ -> },
-                onRemove = {},
-                onClearUnpinned = {},
-                onClearDerived = {},
-            )
+        shoot("storage", "main") { variant ->
+            Shelled(Routes.STORAGE, variant) {
+                StorageContent(
+                    state = ui,
+                    onBack = {},
+                    onOpenFile = {},
+                    onShowDownloads = {},
+                    onKeepOffline = { _, _ -> },
+                    onRemove = {},
+                    onClearUnpinned = {},
+                    onClearDerived = {},
+                )
+            }
         }
-        shoot("storage", "empty") {
-            StorageContent(
-                state = StorageUiState(loaded = true),
-                onBack = {},
-                onOpenFile = {},
-                onShowDownloads = {},
-                onKeepOffline = { _, _ -> },
-                onRemove = {},
-                onClearUnpinned = {},
-                onClearDerived = {},
-            )
+        shoot("storage", "empty") { variant ->
+            Shelled(Routes.STORAGE, variant) {
+                StorageContent(
+                    state = StorageUiState(loaded = true),
+                    onBack = {},
+                    onOpenFile = {},
+                    onShowDownloads = {},
+                    onKeepOffline = { _, _ -> },
+                    onRemove = {},
+                    onClearUnpinned = {},
+                    onClearDerived = {},
+                )
+            }
         }
     }
 
@@ -132,8 +139,8 @@ class SettingsShotTest : ScreenshotTest() {
             sha256 = "00",
             signerSha256 = "00",
         )
-        fun about(name: String, state: UpdateState, activity: UpdateActivity = UpdateActivity.Idle) = shoot("about", name) {
-            AboutUpdatesContent(aboutState(state, activity))
+        fun about(name: String, state: UpdateState, activity: UpdateActivity = UpdateActivity.Idle) = shoot("about", name) { variant ->
+            Shelled(Routes.SETTINGS, variant) { AboutUpdatesContent(aboutState(state, activity)) }
         }
         about("up-to-date", UpdateState(consent = true, lastCheckMillis = now - 3_600_000), UpdateActivity.UpToDate)
         about("offer", UpdateState(consent = true, offer = offer, lastCheckMillis = now - 600_000))

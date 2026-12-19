@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,7 +14,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import fyi.arlo.gander.ui.shell.GanderAppShell
+import fyi.arlo.gander.ui.shell.LocalWindowHeightClass
 import fyi.arlo.gander.ui.shell.LocalWindowWidthClass
+import fyi.arlo.gander.ui.shell.shellChrome
+import fyi.arlo.gander.ui.shell.usesTabletLayout
 import fyi.arlo.gander.ui.theme.GanderTheme
 import java.io.File
 import java.util.TimeZone
@@ -31,11 +36,34 @@ enum class Variant(
     val qualifiers: String,
     val dark: Boolean,
     val width: WindowWidthSizeClass,
+    val height: WindowHeightSizeClass,
 ) {
-    PHONE_LIGHT("phone-light", "w411dp-h891dp-xxhdpi", dark = false, width = WindowWidthSizeClass.Compact),
-    PHONE_DARK("phone-dark", "w411dp-h891dp-xxhdpi", dark = true, width = WindowWidthSizeClass.Compact),
-    TABLET_LIGHT("tablet-light", "w840dp-h1200dp-xhdpi", dark = false, width = WindowWidthSizeClass.Expanded),
-    TABLET_DARK("tablet-dark", "w840dp-h1200dp-xhdpi", dark = true, width = WindowWidthSizeClass.Expanded),
+    PHONE_LIGHT("phone-light", "w411dp-h891dp-xxhdpi", dark = false, WindowWidthSizeClass.Compact, WindowHeightSizeClass.Medium),
+    PHONE_DARK("phone-dark", "w411dp-h891dp-xxhdpi", dark = true, WindowWidthSizeClass.Compact, WindowHeightSizeClass.Medium),
+    TABLET_LIGHT("tablet-light", "w840dp-h1200dp-xhdpi", dark = false, WindowWidthSizeClass.Expanded, WindowHeightSizeClass.Expanded),
+    TABLET_DARK("tablet-dark", "w840dp-h1200dp-xhdpi", dark = true, WindowWidthSizeClass.Expanded, WindowHeightSizeClass.Expanded),
+
+    /** A tablet in portrait: Medium width with room for the rail and both panes. */
+    MEDIUM_LIGHT("medium-light", "w800dp-h1280dp-xhdpi", dark = false, WindowWidthSizeClass.Medium, WindowHeightSizeClass.Expanded),
+    MEDIUM_DARK("medium-dark", "w800dp-h1280dp-xhdpi", dark = true, WindowWidthSizeClass.Medium, WindowHeightSizeClass.Expanded),
+
+    /** The bottom of the Medium range (a small tablet, a foldable): the rail, one pane. */
+    NARROW_LIGHT("narrow-light", "w600dp-h960dp-xhdpi", dark = false, WindowWidthSizeClass.Medium, WindowHeightSizeClass.Expanded),
+    ;
+
+    /** True when the app draws its tablet layout (rail) in this variant. */
+    val tablet: Boolean get() = usesTabletLayout(width, height)
+
+    companion object {
+        /** Phone and tablet, light and dark: what every screen is shot in. */
+        val STANDARD = listOf(PHONE_LIGHT, PHONE_DARK, TABLET_LIGHT, TABLET_DARK)
+
+        /** [STANDARD] plus the Medium-width tablet in light and dark. */
+        val WITH_MEDIUM = STANDARD + listOf(MEDIUM_LIGHT, MEDIUM_DARK)
+
+        /** The tablet widths only, the narrow one included: what the two-pane screens are shot in. */
+        val TABLETS = listOf(TABLET_LIGHT, TABLET_DARK, MEDIUM_LIGHT, MEDIUM_DARK, NARROW_LIGHT)
+    }
 }
 
 /**
@@ -64,7 +92,7 @@ abstract class ScreenshotTest {
     protected fun shoot(
         screen: String,
         state: String,
-        variants: List<Variant> = Variant.entries,
+        variants: List<Variant> = Variant.STANDARD,
         /** Virtual time to let pass before the capture: a delayed skeleton appears after 300 ms. */
         settleMillis: Long = 0,
         content: @Composable (Variant) -> Unit,
@@ -73,7 +101,10 @@ abstract class ScreenshotTest {
             RuntimeEnvironment.setQualifiers(variant.qualifiers)
             composeRule.activity.setContent {
                 GanderTheme(darkTheme = variant.dark, dynamicColor = false) {
-                    CompositionLocalProvider(LocalWindowWidthClass provides variant.width) {
+                    CompositionLocalProvider(
+                        LocalWindowWidthClass provides variant.width,
+                        LocalWindowHeightClass provides variant.height,
+                    ) {
                         Box(Modifier.fillMaxSize().background(GanderTheme.colors.bg)) { content(variant) }
                     }
                 }
@@ -85,5 +116,18 @@ abstract class ScreenshotTest {
             }
             composeRule.onRoot().captureRoboImage(File("src/test/screenshots/$screen/$state-${variant.label}.png").path)
         }
+    }
+
+    /**
+     * [content] as the real app draws it on [route]: inside the app shell (navigation rail, reading
+     * width) in the tablet variants, bare on the phone (its bottom bar belongs to the shell shot).
+     */
+    @Composable
+    protected fun Shelled(route: String, variant: Variant, content: @Composable () -> Unit) {
+        if (!variant.tablet) {
+            content()
+            return
+        }
+        GanderAppShell(chrome = shellChrome(route), downloadsBusy = false, onNavigate = {}, content = content)
     }
 }

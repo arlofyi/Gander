@@ -60,8 +60,8 @@ import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.TypeTile
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
-import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 import fyi.arlo.gander.core.data.fetch.CachedFile
 import fyi.arlo.gander.ui.browser.formatFileSize
@@ -282,7 +282,7 @@ private fun LegendItem(color: Color, text: String) {
 @Composable
 private fun ClearUnpinned(state: StorageUiState, onClearAll: () -> Unit) {
     Column(
-        Modifier.padding(horizontal = GanderSpacing.Gutter, vertical = 8.dp),
+        Modifier.padding(horizontal = screenGutter(), vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         GanderButton(

@@ -49,8 +49,8 @@ import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.settings.RowChevron
 import fyi.arlo.gander.ui.settings.SettingsGroup
 import fyi.arlo.gander.ui.settings.SettingsRow
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
-import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 import kotlinx.coroutines.launch
 import java.io.File
@@ -166,7 +166,7 @@ fun AboutUpdatesContent(
                 )
             }
             Column(
-                Modifier.padding(horizontal = GanderSpacing.Gutter, vertical = 8.dp),
+                Modifier.padding(horizontal = screenGutter(), vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 state.visibleOffer?.let { offer -> OfferPanel(offer, ui, onInstall, onLater) }

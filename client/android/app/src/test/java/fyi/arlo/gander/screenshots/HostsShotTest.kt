@@ -8,18 +8,26 @@ import fyi.arlo.gander.testing.SampleData
 import fyi.arlo.gander.ui.hosts.HostCard
 import fyi.arlo.gander.ui.hosts.HostsContent
 import fyi.arlo.gander.ui.hosts.HostsUiState
+import fyi.arlo.gander.ui.navigation.Routes
 import org.junit.Test
 
 class HostsShotTest : ScreenshotTest() {
-    private fun show(state: String, ui: HostsUiState, settleMillis: Long = 0) = shoot("hosts", state, settleMillis = settleMillis) {
-        HostsContent(
-            state = ui,
-            onOpenHost = {},
-            onAddHost = {},
-            onRefresh = {},
-            onRename = { _, _ -> },
-            onForget = {},
-        )
+    private fun show(
+        state: String,
+        ui: HostsUiState,
+        settleMillis: Long = 0,
+        variants: List<Variant> = Variant.STANDARD,
+    ) = shoot("hosts", state, variants, settleMillis) { variant ->
+        Shelled(Routes.HOSTS, variant) {
+            HostsContent(
+                state = ui,
+                onOpenHost = {},
+                onAddHost = {},
+                onRefresh = {},
+                onRename = { _, _ -> },
+                onForget = {},
+            )
+        }
     }
 
     private val now = System.currentTimeMillis()
@@ -31,7 +39,8 @@ class HostsShotTest : ScreenshotTest() {
         val nas = SampleData.host(name = "home-nas", id = "other-host-id-2")
         show(
             "list",
-            HostsUiState(
+            variants = Variant.WITH_MEDIUM + Variant.NARROW_LIGHT,
+            ui = HostsUiState(
                 loaded = true,
                 privateNetworkUp = true,
                 cards = listOf(

@@ -49,7 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -95,7 +94,7 @@ import fyi.arlo.gander.ui.components.PairingIdentity
 import fyi.arlo.gander.ui.components.PairingIdentityPair
 import fyi.arlo.gander.ui.components.ResultBadge
 import fyi.arlo.gander.ui.components.SasCode
-import fyi.arlo.gander.ui.shell.isExpandedWidth
+import fyi.arlo.gander.ui.shell.isTabletDevice
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -519,7 +518,7 @@ private fun ConnectingContent(state: AddHostUiState.Connecting, actions: AddHost
 private fun thisDevice(): PairingIdentity {
     val context = LocalContext.current
     val name = remember(context) { DeviceInfo.fromSystem(context, BuildConfig.VERSION_NAME).name }
-    val tablet = isExpandedWidth() || LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val tablet = isTabletDevice()
     return PairingIdentity(
         icon = if (tablet) GanderIcons.Tablet else GanderIcons.Phone,
         name = name,

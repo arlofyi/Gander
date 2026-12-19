@@ -76,10 +76,9 @@ import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ChipStyle
 import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderProgress
-import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.icon
 import fyi.arlo.gander.ui.components.rememberGanderHaptics
-import fyi.arlo.gander.ui.shell.isExpandedWidth
+import fyi.arlo.gander.ui.shell.isTabletDevice
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -238,11 +237,7 @@ fun FileDetailContent(state: FileSheetUiState, actions: FileSheetActions, modifi
                 .testTag(FileSheetTags.PANE),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            GanderTopBar(
-                title = state.entry.name,
-                subtitle = locationLine(state),
-                modifier = Modifier.statusBarsPadding().padding(start = 2.dp),
-            )
+            PaneTitle(state, Modifier.statusBarsPadding().padding(horizontal = PANE_GUTTER))
             EntryGlyph(
                 entry = state.entry,
                 path = state.target.path,
@@ -266,6 +261,29 @@ fun FileDetailContent(state: FileSheetUiState, actions: FileSheetActions, modifi
             )
             RememberSection(state, actions, Modifier.padding(horizontal = PANE_GUTTER - 12.dp))
         }
+    }
+}
+
+/** The pane's title block: the name and where it lives, on the same left edge as everything below it. */
+@Composable
+private fun PaneTitle(state: FileSheetUiState, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = state.entry.name,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 2,
+            overflow = TextOverflow.MiddleEllipsis,
+        )
+        Text(
+            text = locationLine(state),
+            style = MaterialTheme.typography.bodySmall,
+            color = GanderTheme.colors.text3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -485,7 +503,7 @@ private fun ChooseSection(state: FileSheetUiState, selection: ModeSelection, mod
 @Composable
 fun FileAction.railCaption(host: String): String = when (this) {
     FileAction.PREVIEW -> stringResource(R.string.rail_preview, host)
-    FileAction.FETCH -> stringResource(if (isExpandedWidth()) R.string.rail_fetch_tablet else R.string.rail_fetch_phone)
+    FileAction.FETCH -> stringResource(if (isTabletDevice()) R.string.rail_fetch_tablet else R.string.rail_fetch_phone)
     FileAction.STREAM -> stringResource(R.string.rail_stream, host)
 }
 

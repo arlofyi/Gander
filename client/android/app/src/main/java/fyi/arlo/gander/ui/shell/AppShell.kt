@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -28,15 +29,18 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -53,9 +57,38 @@ import fyi.arlo.gander.ui.theme.LensMark
  */
 val LocalWindowWidthClass = staticCompositionLocalOf { WindowWidthSizeClass.Compact }
 
-/** True on a tablet in landscape (and other expanded widths): two panes and a navigation rail. */
+/** The window's height class. Medium by default; only a phone turned on its side reports Compact. */
+val LocalWindowHeightClass = staticCompositionLocalOf { WindowHeightSizeClass.Medium }
+
+/**
+ * Whether a window of this size gets the tablet layout: a navigation rail instead of the bottom bar
+ * and, in the browser, a list beside the file's details. Expanded widths always do (a tablet in
+ * landscape, a large foldable open). Medium widths (a tablet in portrait, a foldable, a phone
+ * turned on its side) do unless the window is also short: a phone on its side is 360 dp high and
+ * has no room for a rail and two panes.
+ */
+fun usesTabletLayout(width: WindowWidthSizeClass, height: WindowHeightSizeClass): Boolean = when (width) {
+    WindowWidthSizeClass.Expanded -> true
+    WindowWidthSizeClass.Medium -> height != WindowHeightSizeClass.Compact
+    else -> false
+}
+
+/** True when the tablet layout applies ([usesTabletLayout]): a navigation rail and, in the browser, two panes. */
+@Composable
+fun isTabletLayout(): Boolean = usesTabletLayout(LocalWindowWidthClass.current, LocalWindowHeightClass.current)
+
+/** True on an Expanded width (a tablet in landscape, a large foldable open). */
 @Composable
 fun isExpandedWidth(): Boolean = LocalWindowWidthClass.current == WindowWidthSizeClass.Expanded
+
+/** True on a tablet-sized screen (shortest side 600 dp or more), whatever the window currently is. */
+@Composable
+fun isTabletDevice(): Boolean = LocalConfiguration.current.smallestScreenWidthDp >= 600
+
+/** The screen margin: 16 dp on a phone, 24 dp from Medium width up (design document 3.5). */
+@Composable
+fun screenGutter(): Dp =
+    if (LocalWindowWidthClass.current == WindowWidthSizeClass.Compact) GanderSpacing.Gutter else GanderSpacing.GutterTablet
 
 /** Test tags of the app shell. */
 object ShellTags {
@@ -93,8 +126,8 @@ data class ShellChrome(
 )
 
 /**
- * Phone: the content above an M3 bottom navigation bar. Tablet ([isExpandedWidth]): a navigation
- * rail with the Lens mark beside the content. The selection indicator is `secondaryContainer`
+ * Phone: the content above an M3 bottom navigation bar. Tablet ([isTabletLayout], from Medium
+ * width up): a navigation rail with the Lens mark beside the content. The selection indicator is `secondaryContainer`
  * (accent-container); [downloadsBusy] puts the teal dot on Downloads while fetches run.
  */
 @Composable
@@ -104,7 +137,7 @@ fun GanderAppShell(
     onNavigate: (TopDestination) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    if (isExpandedWidth()) {
+    if (isTabletLayout()) {
         Row(Modifier.fillMaxSize()) {
             if (chrome.rail) {
                 ShellRail(chrome.selected, downloadsBusy, onNavigate)
@@ -176,7 +209,7 @@ private fun ShellRail(selected: TopDestination?, downloadsBusy: Boolean, onNavig
     val c = GanderTheme.colors
     NavigationRail(
         containerColor = c.surface2,
-        modifier = Modifier.testTag(ShellTags.RAIL),
+        modifier = Modifier.width(GanderSpacing.RailWidth).testTag(ShellTags.RAIL),
         header = {
             LensMark(size = 34.dp, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
         },
@@ -234,7 +267,7 @@ fun shellChrome(route: String?): ShellChrome {
         selected = if (immersive) null else selected,
         bottomBar = topLevel,
         rail = !immersive && r != Routes.ADD_HOST,
-        readableWidth = !immersive && r != Routes.BROWSER && r != Routes.HOSTS && r != Routes.DOWNLOADS,
+        readableWidth = !immersive && r != Routes.BROWSER && r != Routes.HOSTS,
     )
 }
 

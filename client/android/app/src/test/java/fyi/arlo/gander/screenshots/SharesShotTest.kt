@@ -6,11 +6,14 @@ import fyi.arlo.gander.core.net.protocol.Permission
 import fyi.arlo.gander.testing.SampleData
 import fyi.arlo.gander.ui.browser.SharesContent
 import fyi.arlo.gander.ui.browser.SharesUiState
+import fyi.arlo.gander.ui.navigation.Routes
 import org.junit.Test
 
 class SharesShotTest : ScreenshotTest() {
-    private fun show(state: String, ui: SharesUiState, settleMillis: Long = 0) = shoot("shares", state, settleMillis = settleMillis) {
-        SharesContent(ui, onBack = {}, onOpenShare = {}, onRefresh = {})
+    private fun show(state: String, ui: SharesUiState, settleMillis: Long = 0) = shoot("shares", state, settleMillis = settleMillis) { variant ->
+        Shelled(Routes.SHARES, variant) {
+            SharesContent(ui, onBack = {}, onOpenShare = {}, onRefresh = {})
+        }
     }
 
     @Test

@@ -67,6 +67,7 @@ import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.SectionHeader
 import fyi.arlo.gander.ui.components.TypeTile
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -135,6 +136,7 @@ fun SharesContent(
     rowScope: ShareRowScope? = null,
 ) {
     var pulled by remember { mutableStateOf(false) }
+    val gutter = screenGutter()
     val searching = everywhere?.active == true && everywhereActions != null
     LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
 
@@ -212,7 +214,7 @@ fun SharesContent(
                             Banner(
                                 tone = BannerTone.WARN,
                                 icon = GanderIcons.Cloud,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp),
                             ) {
                                 CachedChip(cachedAt, Modifier.padding(bottom = 4.dp))
                                 Text(stringResource(R.string.cached_hint), style = MaterialTheme.typography.bodyMedium)
@@ -227,21 +229,21 @@ fun SharesContent(
                             Banner(
                                 tone = BannerTone.BAD,
                                 text = error.text(),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = gutter, vertical = 4.dp),
                             )
                         }
                     }
                     item {
                         SectionHeader(
                             stringResource(R.string.shares_section),
-                            padding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+                            padding = PaddingValues(start = gutter + 4.dp, end = gutter + 4.dp, top = 6.dp, bottom = 6.dp),
                         )
                     }
                     items(state.shares, key = { it.id }) { share ->
                         ShareCard(
                             share,
                             onClick = { onOpenShare(share.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp).then(itemMotion()),
+                            modifier = Modifier.padding(horizontal = gutter).then(itemMotion()),
                         )
                     }
                     item {
@@ -249,7 +251,7 @@ fun SharesContent(
                             stringResource(R.string.shares_footer, state.hostName),
                             style = MaterialTheme.typography.bodySmall,
                             color = GanderTheme.colors.text3,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = gutter + 4.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -319,7 +321,7 @@ private fun SharesSkeleton() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = screenGutter(), vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         repeat(3) {
