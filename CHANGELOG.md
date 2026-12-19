@@ -43,6 +43,28 @@
   in ink and Stop as the on-live button instead of a full-orange strip (Home shows the live card
   instead of the band). The kill-switch and paused notice is a warning bar. Content is centred at
   most 960 px wide.
+- host-ui: the Shares page in the new look. Each folder in the list shows its path in the mono
+  caption with the middle shortened (both ends of a path matter), a 2 px ink bar marks the
+  chosen share; the name and folder, the options and the search settings are grouped rows with
+  hairlines, the Stream default is the new dropdown, the permission matrix has 32 px rows with
+  centred ticks, and Stop sharing is a quiet red link whose confirmation names the folder. With
+  nothing shared the page shows one empty state with the one Share a folder action; the dialog
+  has the 12 px radius, the e3 shadow and the scrim. The whole-drive warning also fires for the
+  home folder on Linux and says "home folder" there. New in `ui/widgets.rs`: `danger_link`,
+  `grid_row`, `field`, `group_card`, `group_row`, `group_row_with` and `Desc`.
+- host-ui: the Devices page has a card per device with a glyph tile, the name, a status dot with its
+  words (orange only while it streams), the network address in the mono caption beside how it
+  arrives (direct or relayed), and a quiet red Revoke whose confirmation names the device;
+  revoked devices are one muted list. Activity is a timeline: times in tabular figures, a band
+  per day, problems tinted and still marked by icon and words, and an empty result that offers to
+  clear the filter. With no devices the page shows one empty state with the one Add a device
+  action.
+- host-ui: the Network page is three plain sections (Listening on, Connected now, Connectivity
+  check). Every problem is a tinted card that says what is wrong with the fix right under it; the
+  checks that pass are one quiet list, and a running check shows a teal spinner. The Windows
+  Firewall line only appears on Windows. Settings uses the new dropdown for the theme and the
+  clipboard direction (no more `ComboBox`), a one-line description under the title, and names
+  your desktop instead of Windows for the theme on Linux.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

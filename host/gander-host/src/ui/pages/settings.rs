@@ -44,7 +44,12 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.cap_mib = s.cache_cap_mib;
         st.loaded = true;
     }
-    widgets::page_header(ui, "Settings", "", |_| {});
+    widgets::page_header(
+        ui,
+        "Settings",
+        "Start-up, appearance, listening and storage on this computer.",
+        |_| {},
+    );
     if let Some(problem) = &s.previews_problem {
         widgets::infobar(
             ui,
@@ -99,22 +104,26 @@ fn general(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             }
         },
     );
+    let system = if cfg!(windows) {
+        "Windows"
+    } else {
+        "your desktop"
+    };
     widgets::setting_row(
         ui,
         Some(Icon::Window),
         "Theme",
-        "Light, dark, or the same as Windows.",
+        &format!("Light, dark, or the same as {system}."),
         |ui| {
-            let mut choice = s.theme;
-            egui::ComboBox::from_id_salt("theme")
-                .selected_text(choice.label())
-                .width(170.0)
-                .show_ui(ui, |ui| {
-                    for c in ThemeChoice::ALL {
-                        ui.selectable_value(&mut choice, c, c.label());
-                    }
-                });
-            if choice != s.theme {
+            // Wide enough for "Use system setting".
+            ui.spacing_mut().combo_width = 192.0;
+            let labels = ThemeChoice::ALL.map(ThemeChoice::label);
+            let mut idx = ThemeChoice::ALL
+                .iter()
+                .position(|c| *c == s.theme)
+                .unwrap_or(0);
+            if widgets::dropdown(ui, "theme", s.theme.label(), &labels, &mut idx).changed() {
+                let choice = ThemeChoice::ALL[idx];
                 match cx.ctrl.set_theme(choice) {
                     Ok(()) => cx.out.theme = Some(choice),
                     Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
@@ -141,7 +150,7 @@ fn listener(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             report(st, cx.ctrl.set_port(p), "Port saved");
         }
         ui.add(
-            widgets::text_field(&mut st.port_text)
+            widgets::field(&mut st.port_text)
                 .desired_width(70.0)
                 .font(egui::TextStyle::Monospace),
         );
@@ -176,19 +185,17 @@ fn streaming(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             clipboard_description(s.clipboard)
         ),
         |ui| {
-            let mut mode = s.clipboard;
-            egui::ComboBox::from_id_salt("clipboard")
-                .selected_text(mode.label())
-                .width(170.0)
-                .show_ui(ui, |ui| {
-                    for m in ClipboardMode::ALL {
-                        ui.selectable_value(&mut mode, m, m.label());
-                    }
-                });
-            if mode != s.clipboard {
+            ui.spacing_mut().combo_width = 192.0;
+            let labels = ClipboardMode::ALL.map(ClipboardMode::label);
+            let mut idx = ClipboardMode::ALL
+                .iter()
+                .position(|m| *m == s.clipboard)
+                .unwrap_or(0);
+            if widgets::dropdown(ui, "clipboard", s.clipboard.label(), &labels, &mut idx).changed()
+            {
                 report(
                     st,
-                    cx.ctrl.set_clipboard_mode(mode),
+                    cx.ctrl.set_clipboard_mode(ClipboardMode::ALL[idx]),
                     "Clipboard setting saved",
                 );
             }
@@ -248,7 +255,7 @@ fn storage(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     );
     widgets::setting_row(
         ui,
-        None,
+        Some(Icon::Storage),
         "Cache limit",
         "Applies after Gander restarts. Old entries are dropped first.",
         |ui| {
@@ -256,7 +263,8 @@ fn storage(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             if ui.add_enabled(can, Btn::new("Save limit")).clicked() {
                 report(st, cx.ctrl.set_cache_cap_mib(st.cap_mib), "Limit saved");
             }
-            ui.add(
+            ui.add_sized(
+                [120.0, 32.0],
                 egui::DragValue::new(&mut st.cap_mib)
                     .range(MIN_CACHE_CAP_MIB..=1_048_576)
                     .speed(32.0)
@@ -308,7 +316,8 @@ mod tests {
             },
             (ctrl, State::default(), Outbox::default()),
         );
-        h.set_size(egui::vec2(700.0, 800.0));
+        // Tall enough for the whole page: the last rows are clicked in the tests.
+        h.set_size(egui::vec2(700.0, 1000.0));
         h
     }
 
@@ -456,6 +465,18 @@ mod tests {
             h.query_by_label_contains("The phone can copy text from this computer")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn the_theme_row_names_this_platforms_own_setting() {
+        let mut h = harness(Arc::new(DemoController::empty()));
+        h.run();
+        let want = if cfg!(windows) {
+            "the same as Windows"
+        } else {
+            "the same as your desktop"
+        };
+        assert!(h.query_by_label_contains(want).is_some());
     }
 
     #[test]

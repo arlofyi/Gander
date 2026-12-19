@@ -4,16 +4,18 @@
 //! connectivity self-check: Windows Firewall Block rules that name Gander and Tailscale Shields Up
 //! (pairing spec, "Windows Firewall" and "Shields Up").
 //!
-//! The check only reports. Removing a Block rule needs elevation and is not done from here.
+//! Every problem is a card with what is wrong and, next to it, what to do. Checks that pass are
+//! one quiet list below. The check only reports. Removing a Block rule needs elevation and is not
+//! done from here.
 
-use egui::{Align, Layout, Vec2};
+use egui::{Margin, Stroke};
 use gander_core::protocol::host::{RelayState, TrustAdapterKind};
 
 use super::Cx;
 use crate::ui::format;
 use crate::ui::glyphs::{self, Icon};
 use crate::ui::theme::{self, pal};
-use crate::ui::widgets::{self, Bar, Btn, Dot};
+use crate::ui::widgets::{self, Bar, Btn, Desc, Dot, group_card, group_row, group_row_with};
 
 /// Draws the Network page.
 pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
@@ -25,8 +27,17 @@ pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         "Gander only listens on this computer and on your private network, never on the internet.",
         |ui| {
             if running {
-                ui.label("Checking\u{2026}");
-                ui.spinner();
+                // The only thing on the page that moves: a teal spinner while the check runs.
+                egui::Frame::new()
+                    .inner_margin(Margin {
+                        top: 6,
+                        ..Margin::ZERO
+                    })
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(theme::body(ui, "Checking\u{2026}").color(pal(ui).text_2));
+                        ui.add(egui::Spinner::new().size(16.0).color(pal(ui).accent));
+                    });
             } else if ui
                 .add(Btn::new("Check again").icon(Icon::Refresh))
                 .clicked()
@@ -60,10 +71,8 @@ pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
                     ),
                 );
             }
-            ui.columns(2, |cols| {
-                listening(&mut cols[0], cx);
-                connected(&mut cols[1], cx);
-            });
+            listening(ui, cx);
+            connected(ui, cx);
             self_check(ui, cx);
         });
 }
@@ -71,162 +80,247 @@ pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
 fn listening(ui: &mut egui::Ui, cx: &Cx<'_>) {
     let p = pal(ui);
     let net = &cx.data.network;
-    widgets::card(ui, |ui| {
-        ui.label(theme::semi(ui, "Listening on", theme::BODY, p.text_1));
-        ui.add_space(2.0);
+    widgets::section(ui, "Listening on");
+    group_card(ui, |ui| {
         if net.bound.is_empty() {
-            ui.label(theme::text("Nothing is bound.", theme::BODY, p.danger));
+            group_row_with(
+                ui,
+                true,
+                true,
+                |ui| {
+                    ui.label(theme::body_strong(ui, "Nothing is bound.").color(p.danger));
+                },
+                |_| {},
+            );
         }
-        for a in &net.bound {
-            ui.horizontal(|ui| {
-                ui.label(theme::mono_at(format::socket(*a), 12.0, p.text_1));
-                ui.label(theme::text(
-                    format::address_scope(a.ip()),
-                    theme::LABEL,
-                    p.text_3,
-                ));
-            });
+        for (n, a) in net.bound.iter().enumerate() {
+            group_row_with(
+                ui,
+                n == 0,
+                true,
+                |ui| {
+                    // Centres the 16 px mono line in the 20 px a title line takes.
+                    ui.spacing_mut().interact_size.y = 20.0;
+                    ui.horizontal(|ui| {
+                        ui.label(theme::mono(ui, format::socket(*a)).color(p.text_1));
+                    });
+                },
+                |ui| {
+                    ui.label(theme::label(ui, format::address_scope(a.ip())).color(p.text_3));
+                },
+            );
         }
-        ui.add_space(4.0);
-        let adapter = match net.adapter {
-            TrustAdapterKind::Tailscale => {
-                "Adapter: Tailscale. Devices are identified by their tailnet login."
-            }
-            TrustAdapterKind::Generic => {
-                "Adapter: generic private network. Devices are identified by their token only."
-            }
+        let (adapter, adapter_note) = match net.adapter {
+            TrustAdapterKind::Tailscale => (
+                "Tailscale",
+                "Devices are identified by their tailnet login.",
+            ),
+            TrustAdapterKind::Generic => (
+                "Generic private network",
+                "Devices are identified by their token only.",
+            ),
         };
-        ui.label(theme::text(adapter, theme::LABEL, p.text_2));
-        let interface = net.interface.as_deref().map_or_else(
-            || "Interface: none found".to_owned(),
-            |i| format!("Interface: {i}"),
+        group_row(
+            ui,
+            net.bound.is_empty(),
+            "Adapter",
+            Desc::Text(adapter_note),
+            |ui| {
+                ui.label(theme::body_strong(ui, adapter).color(p.text_1));
+            },
         );
-        ui.label(theme::text(interface, theme::LABEL, p.text_2));
+        group_row(ui, false, "Interface", Desc::None, |ui| {
+            match net.interface.as_deref() {
+                Some(i) => ui.label(theme::mono(ui, i).color(p.text_1)),
+                None => ui.label(theme::body(ui, "none found").color(p.text_3)),
+            };
+        });
     });
 }
 
 fn connected(ui: &mut egui::Ui, cx: &Cx<'_>) {
     let p = pal(ui);
     let net = &cx.data.network;
-    widgets::card(ui, |ui| {
-        ui.label(theme::semi(ui, "Connected now", theme::BODY, p.text_1));
-        ui.add_space(2.0);
+    widgets::section(ui, "Connected now");
+    let mut relayed = false;
+    group_card(ui, |ui| {
         if net.peers.is_empty() {
-            ui.label(theme::text(
-                "No device is connected.",
-                theme::BODY,
-                p.text_2,
-            ));
+            group_row_with(
+                ui,
+                true,
+                true,
+                |ui| {
+                    ui.label(theme::body(ui, "No device is connected.").color(p.text_2));
+                },
+                |_| {},
+            );
         }
-        let mut relayed = false;
-        for peer in &net.peers {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                glyphs::icon(ui, Icon::Phone, 14.0, p.text_2);
-                ui.label(theme::semi(ui, &peer.device_name, 12.5, p.text_1));
-                ui.label(theme::mono_at(peer.address.to_string(), 11.5, p.text_3));
-                let dot = match peer.path {
-                    Some(RelayState::Direct) => Dot::Ok,
-                    None => Dot::Off,
-                    Some(_) => {
-                        relayed = true;
-                        Dot::Warn
-                    }
-                };
-                let short = match peer.path {
-                    Some(RelayState::Direct) => "direct",
-                    Some(RelayState::PeerRelay) => "relayed (peer relay)",
-                    Some(RelayState::Derp) => "relayed (DERP)",
-                    None => "path unknown",
-                };
-                widgets::status(ui, dot, short, theme::LABEL)
-                    .on_hover_text(format::relay_text(peer.path));
-            });
-        }
-        if relayed {
-            ui.add_space(4.0);
-            ui.label(theme::text(
-                "A relay carries only a few Mbit/s. Browsing and previews work; streaming will be \
-                 blurry. A direct path usually appears within a minute; if it never does, a router \
-                 or firewall is blocking UDP.",
-                theme::LABEL,
-                p.text_2,
-            ));
+        for (n, peer) in net.peers.iter().enumerate() {
+            let dot = match peer.path {
+                Some(RelayState::Direct) => Dot::Ok,
+                None => Dot::Off,
+                Some(_) => {
+                    relayed = true;
+                    Dot::Warn
+                }
+            };
+            let short = match peer.path {
+                Some(RelayState::Direct) => "direct",
+                Some(RelayState::PeerRelay) => "relayed (peer relay)",
+                Some(RelayState::Derp) => "relayed (DERP)",
+                None => "path unknown",
+            };
+            group_row_with(
+                ui,
+                n == 0,
+                false,
+                |ui| {
+                    ui.spacing_mut().interact_size.y = 20.0;
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        glyphs::icon(ui, Icon::Phone, 16.0, p.text_2);
+                        ui.label(theme::body_strong(ui, &peer.device_name).color(p.text_1));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        // The status dot sits under the icon, its words under the name.
+                        ui.add_space(6.0);
+                        widgets::status(ui, dot, short, theme::LABEL)
+                            .on_hover_text(format::relay_text(peer.path));
+                        ui.add_space(12.0);
+                        ui.label(theme::mono(ui, peer.address.to_string()).color(p.text_3));
+                    });
+                },
+                |_| {},
+            );
         }
     });
+    if relayed {
+        ui.add_space(8.0);
+        problem_card(
+            ui,
+            Bar::Warn,
+            "A relay carries only a few Mbit/s",
+            "Browsing and previews work; streaming will be blurry.",
+            "A direct path usually appears within a minute. If it never does, a router or \
+             firewall is blocking UDP.",
+        );
+    }
 }
 
-/// One row of the connectivity check: a status icon, a title and what to do.
-fn check_row(ui: &mut egui::Ui, bar: Bar, title: &str, detail: &str) {
+/// A problem: the tinted card says what is wrong and, under it, what to do.
+fn problem_card(ui: &mut egui::Ui, bar: Bar, title: &str, what: &str, fix: &str) {
     let p = pal(ui);
-    let (icon, color) = match bar {
-        Bar::Ok => (Icon::OkCircle, p.success),
-        Bar::Danger => (Icon::Error, p.danger),
-        Bar::Warn => (Icon::Warn, p.warning),
-        Bar::Neutral => (Icon::Info, p.text_2),
-        Bar::Info => (Icon::Info, p.accent),
-        Bar::Live => (Icon::Preview, p.live_text),
+    let (fill, tint, icon) = match bar {
+        Bar::Danger => (p.danger_c, p.danger, Icon::Error),
+        _ => (p.warning_c, p.warning, Icon::Warn),
     };
     egui::Frame::new()
-        .fill(p.surface_1)
-        .stroke(egui::Stroke::new(1.0_f32, p.line))
-        .corner_radius(6)
-        .inner_margin(egui::Margin::symmetric(14, 10))
+        .fill(fill)
+        .stroke(Stroke::new(1.0_f32, theme::mix(fill, tint, 0.22)))
+        .corner_radius(10)
+        .inner_margin(Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
-                glyphs::icon(ui, icon, 18.0, color);
-                ui.allocate_ui_with_layout(
-                    Vec2::new(ui.available_width(), 0.0),
-                    Layout::top_down(Align::Min),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(theme::text(title, 13.5, p.text_1));
-                        if !detail.is_empty() {
-                            ui.label(theme::text(detail, theme::LABEL, p.text_2));
-                        }
-                    },
-                );
+                ui.spacing_mut().item_spacing.x = 12.0;
+                ui.vertical(|ui| {
+                    // The icon centres on the title's 20 px line.
+                    ui.add_space(1.0);
+                    glyphs::icon(ui, icon, 18.0, tint);
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(theme::body_strong(ui, title).color(p.text_1));
+                    if !what.is_empty() {
+                        ui.label(theme::body(ui, what).color(p.text_1));
+                    }
+                    if !fix.is_empty() {
+                        ui.add_space(4.0);
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.label(theme::body_strong(ui, "Fix").color(p.text_1));
+                            ui.vertical(|ui| {
+                                ui.label(theme::body(ui, fix).color(p.text_1));
+                            });
+                        });
+                    }
+                });
             });
         });
-    ui.add_space(4.0);
 }
 
-fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
+/// One result of the connectivity check.
+struct Check {
+    bar: Bar,
+    title: String,
+    what: String,
+    fix: String,
+}
+
+impl Check {
+    fn new(bar: Bar, title: impl Into<String>, what: impl Into<String>) -> Self {
+        Self {
+            bar,
+            title: title.into(),
+            what: what.into(),
+            fix: String::new(),
+        }
+    }
+
+    fn fix(mut self, fix: impl Into<String>) -> Self {
+        self.fix = fix.into();
+        self
+    }
+
+    fn is_problem(&self) -> bool {
+        matches!(self.bar, Bar::Danger | Bar::Warn)
+    }
+}
+
+/// What the connectivity check found, problems first.
+fn checks(cx: &Cx<'_>) -> Vec<Check> {
     let net = &cx.data.network;
     let check = &net.self_check;
-    widgets::section(ui, "Connectivity check");
+    let mut out = Vec::new();
     if net.interface.is_none() {
-        check_row(
-            ui,
-            Bar::Danger,
-            "No private network found",
-            "Only this computer can connect. Start Tailscale (or your VPN) and Gander picks the \
-             address up within a few seconds.",
+        out.push(
+            Check::new(
+                Bar::Danger,
+                "No private network found",
+                "Only this computer can connect.",
+            )
+            .fix(
+                "Start Tailscale (or your VPN). Gander picks the address up within a few seconds.",
+            ),
         );
     }
     if !check.done && !check.running {
-        check_row(ui, Bar::Neutral, "Not run yet", "Click Check again.");
-        return;
+        out.push(Check::new(
+            Bar::Neutral,
+            "Not run yet",
+            "Click Check again.",
+        ));
+        return out;
     }
     if !check.done {
-        return;
+        return out;
     }
     match check.shields_up {
-        Some(true) => check_row(
-            ui,
-            Bar::Danger,
-            "Tailscale Shields Up is on",
-            "Tailscale is blocking every incoming connection, so no phone can reach this computer \
-             over your tailnet. Turn on \"Allow incoming connections\" in the Tailscale menu.",
+        Some(true) => out.push(
+            Check::new(
+                Bar::Danger,
+                "Tailscale Shields Up is on",
+                "Tailscale is blocking every incoming connection, so no phone can reach this \
+                 computer over your tailnet.",
+            )
+            .fix("Turn on \"Allow incoming connections\" in the Tailscale menu."),
         ),
-        Some(false) => check_row(
-            ui,
+        Some(false) => out.push(Check::new(
             Bar::Ok,
             "Incoming connections are allowed",
             "Tailscale \"Shields Up\" is off.",
-        ),
+        )),
         None => {}
     }
     for rule in &check.blocking_rules {
@@ -240,30 +334,85 @@ fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
             Some(17) => "UDP",
             _ => "any protocol",
         };
-        check_row(
-            ui,
-            Bar::Danger,
-            &format!("A Windows Firewall rule blocks Gander: {}", rule.name),
-            &format!(
-                "Inbound Block rule for {proto} on {profiles}. A Block rule overrides every Allow \
-                 rule, so devices cannot connect. Remove it in Windows Defender Firewall with \
-                 Advanced Security (Inbound Rules)."
-            ),
+        out.push(
+            Check::new(
+                Bar::Danger,
+                format!("A Windows Firewall rule blocks Gander: {}", rule.name),
+                format!(
+                    "Inbound Block rule for {proto} on {profiles}. A Block rule overrides every \
+                     Allow rule, so devices cannot connect."
+                ),
+            )
+            .fix("Remove it in Windows Defender Firewall with Advanced Security (Inbound Rules)."),
         );
     }
-    if check.blocking_rules.is_empty() {
-        check_row(ui, Bar::Ok, "No Windows Firewall rule blocks Gander", "");
+    // The firewall check reads the Windows Firewall: say nothing about it elsewhere.
+    if check.blocking_rules.is_empty() && cfg!(windows) {
+        out.push(Check::new(
+            Bar::Ok,
+            "No Windows Firewall rule blocks Gander",
+            "",
+        ));
     }
     for e in &check.errors {
-        check_row(ui, Bar::Warn, "The check could not finish", e);
+        out.push(Check::new(
+            Bar::Warn,
+            "The check could not finish",
+            e.as_str(),
+        ));
     }
     if !check.has_problems() && check.errors.is_empty() {
         let detail = match check.shields_up {
             Some(false) => "Nothing on this computer stops your devices from connecting.",
             _ => "Tailscale's incoming-connections setting could not be read.",
         };
-        check_row(ui, Bar::Ok, "No problems found", detail);
+        out.push(Check::new(Bar::Ok, "No problems found", detail));
     }
+    out
+}
+
+fn self_check(ui: &mut egui::Ui, cx: &Cx<'_>) {
+    let p = pal(ui);
+    widgets::section(ui, "Connectivity check");
+    let all = checks(cx);
+    let (problems, passed): (Vec<&Check>, Vec<&Check>) = all.iter().partition(|c| c.is_problem());
+    for c in &problems {
+        problem_card(ui, c.bar, &c.title, &c.what, &c.fix);
+        ui.add_space(8.0);
+    }
+    if passed.is_empty() {
+        return;
+    }
+    group_card(ui, |ui| {
+        for (n, c) in passed.iter().enumerate() {
+            let (icon, color) = match c.bar {
+                Bar::Ok => (Icon::OkCircle, p.success),
+                _ => (Icon::Info, p.text_2),
+            };
+            group_row_with(
+                ui,
+                n == 0,
+                c.what.is_empty(),
+                |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.vertical(|ui| {
+                            ui.add_space(2.0);
+                            glyphs::icon(ui, icon, 16.0, color);
+                        });
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.label(theme::body_strong(ui, &c.title).color(p.text_1));
+                            if !c.what.is_empty() {
+                                ui.label(theme::label(ui, &c.what).color(p.text_2));
+                            }
+                        });
+                    });
+                },
+                |_| {},
+            );
+        }
+    });
 }
 
 #[cfg(test)]
@@ -356,6 +505,40 @@ mod tests {
         h.run_steps(3); // the spinner repaints forever
         assert!(h.query_by_label("Checking\u{2026}").is_some());
         assert!(h.query_by_label("Check again").is_none());
+    }
+
+    #[test]
+    fn every_problem_carries_its_fix_beside_it() {
+        let mut h = harness(Arc::new(DemoController::sample()));
+        h.run();
+        // Shields Up, the firewall rule and the relayed phone: three problems, three fixes.
+        assert_eq!(h.query_all_by_label("Fix").count(), 3);
+        assert!(
+            h.query_by_label_contains("Turn on \"Allow incoming connections\"")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_firewall_line_is_only_for_windows() {
+        let ctrl = Arc::new(DemoController::empty());
+        ctrl.edit_network(|n| {
+            n.self_check = SelfCheckView {
+                running: false,
+                done: true,
+                blocking_rules: Vec::new(),
+                shields_up: Some(false),
+                errors: Vec::new(),
+            }
+        });
+        let mut h = harness(ctrl);
+        h.run();
+        assert_eq!(
+            h.query_by_label("No Windows Firewall rule blocks Gander")
+                .is_some(),
+            cfg!(windows)
+        );
+        assert!(h.query_by_label("No problems found").is_some());
     }
 
     #[test]
