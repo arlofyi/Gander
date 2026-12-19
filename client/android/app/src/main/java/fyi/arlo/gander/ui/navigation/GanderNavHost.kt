@@ -1,6 +1,8 @@
 package fyi.arlo.gander.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +97,7 @@ object Routes {
  * "Preview instead") can navigate too. [onShowDownloads] opens Downloads from the Storage
  * screen (WP-28); [downloads] draws the Downloads destination.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun GanderNavHost(
     graph: AppGraph,
@@ -124,23 +128,31 @@ fun GanderNavHost(
         )
     }
     val transitions = rememberNavTransitions()
-    NavHost(
-        navController = navController,
-        startDestination = Routes.HOSTS,
-        modifier = modifier,
-        enterTransition = transitions.enter,
-        exitTransition = transitions.exit,
-        popEnterTransition = transitions.popEnter,
-        popExitTransition = transitions.popExit,
-    ) {
-        hostsGraph(graph, navController)
-        browserGraph(graph, navController, fileActions, onFetchSelected, onZipFolder)
-        pairingGraph(graph, navController)
-        previewGraph(graph, navController, fileActions)
-        streamGraph(graph, navController, fileActions)
-        settingsGraph(graph, navController, onShowDownloads)
-        updatesGraph(graph, navController)
-        composable(Routes.DOWNLOADS) { downloads?.invoke() }
+    val thumbHandoff = remember { ThumbHandoff() }
+    // The shared-element layer: a file's thumbnail grows into its preview (and back).
+    SharedTransitionLayout(modifier = modifier) {
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides this,
+            LocalThumbHandoff provides thumbHandoff,
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOSTS,
+                enterTransition = transitions.enter,
+                exitTransition = transitions.exit,
+                popEnterTransition = transitions.popEnter,
+                popExitTransition = transitions.popExit,
+            ) {
+                hostsGraph(graph, navController)
+                browserGraph(graph, navController, fileActions, onFetchSelected, onZipFolder)
+                pairingGraph(graph, navController)
+                previewGraph(graph, navController, fileActions)
+                streamGraph(graph, navController, fileActions)
+                settingsGraph(graph, navController, onShowDownloads)
+                updatesGraph(graph, navController)
+                composable(Routes.DOWNLOADS) { downloads?.invoke() }
+            }
+        }
     }
     placeholder?.let { action -> ActionPlaceholderDialog(action) { placeholder = null } }
 }

@@ -103,6 +103,11 @@ private fun PagesPager(
             viewModel.onPageSettled(page)
         }
     }
+    // The thumbnail under the viewer is the first page; it must not show behind another one.
+    val hero = LocalPreviewHero.current
+    LaunchedEffect(pagerState, hero) {
+        snapshotFlow { pagerState.currentPage }.collect { page -> hero?.visible = page == 0 }
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth
         LaunchedEffect(widthPx, viewModel) { viewModel.onViewport(widthPx) }

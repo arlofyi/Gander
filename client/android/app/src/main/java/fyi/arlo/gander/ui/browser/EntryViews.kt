@@ -96,6 +96,8 @@ fun EntryGlyph(
     path: String? = null,
     shape: Shape = GanderShape.Tile,
     glyphSize: Dp = 24.dp,
+    /** The picture is the element that grows into the viewer (rows and tiles of the browser only). */
+    sharedElement: Boolean = false,
 ) {
     val kind = remember(entry) { glyphKind(entry) }
     val c = GanderTheme.colors
@@ -113,7 +115,7 @@ fun EntryGlyph(
             modifier = Modifier.size(glyphSize),
             tint = if (folder) c.text else c.text2,
         )
-        if (path != null) EntryThumbnail(entry, path, size, Modifier.fillMaxSize(), shape)
+        if (path != null) EntryThumbnail(entry, path, size, Modifier.fillMaxSize(), shape, sharedElement)
     }
 }
 
@@ -200,7 +202,7 @@ fun EntryRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EntryGlyph(entry, path = display.path)
+        EntryGlyph(entry, path = display.path, sharedElement = true)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 entry.name,
@@ -288,6 +290,7 @@ fun EntryGridCell(
                 shape = RoundedCornerShape(0.dp),
                 glyphSize = 32.dp,
                 modifier = Modifier.fillMaxSize(),
+                sharedElement = true,
             )
             if (EntryFlag.CLOUD_ONLY in entry.flags) {
                 Surface(

@@ -38,6 +38,9 @@ import fyi.arlo.gander.core.data.thumbs.thumbVersion
 import fyi.arlo.gander.core.data.thumbs.wantsThumbnail
 import fyi.arlo.gander.core.net.ThumbPriority
 import fyi.arlo.gander.core.net.protocol.Entry
+import fyi.arlo.gander.ui.navigation.LocalThumbHandoff
+import fyi.arlo.gander.ui.navigation.rememberSharedThumbModifier
+import fyi.arlo.gander.ui.navigation.thumbSharedKey
 import fyi.arlo.gander.ui.theme.GanderShape
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -126,30 +129,46 @@ internal fun EntryThumbnail(
     modifier: Modifier = Modifier,
     /** The picture is clipped to the same shape as the tile it sits in (the row tile's radius 12). */
     shape: Shape = GanderShape.Tile,
+    /**
+     * Take part in the thumbnail-to-preview transition: once loaded, the picture is the shared
+     * element the viewer grows from, and the browser tells the viewer which cached picture it was.
+     * Only the rows and tiles of the browser do; the file sheet's header does not.
+     */
+    sharedElement: Boolean = false,
 ) {
     val scope = LocalThumbnailScope.current ?: return
     if (!entry.wantsThumbnail()) return
     val sizePx = rememberThumbSizePx(scope, size)
     val context = LocalPlatformContext.current
-    val request = remember(scope.hostId, scope.shareId, entry.share, path, entry.mtime, entry.size, sizePx, context) {
+    val ref = remember(scope.hostId, scope.shareId, entry.share, path, entry.mtime, entry.size, sizePx) {
+        thumbRefOf(scope, entry, path, sizePx)
+    }
+    val request = remember(ref, context) {
         ImageRequest.Builder(context)
-            .forThumb(thumbRefOf(scope, entry, path, sizePx), ThumbPriority.VISIBLE)
+            .forThumb(ref, ThumbPriority.VISIBLE)
             .crossfade(true)
             .build()
     }
     var loaded by remember(request) { mutableStateOf(false) }
     val surface = MaterialTheme.colorScheme.surfaceVariant
+    val handoff = LocalThumbHandoff.current
+    val sharedKey = thumbSharedKey(ref.hostId, ref.shareId, path)
+    val shared = rememberSharedThumbModifier(if (sharedElement && loaded) sharedKey else null)
     AsyncImage(
         model = request,
         contentDescription = null,
         imageLoader = scope.imageLoader ?: SingletonImageLoader.get(context),
         modifier = modifier
+            .then(shared)
             .clip(shape)
             // Opaque once loaded, so a transparent PNG does not show the glyph through it.
             .then(if (loaded) Modifier.background(surface).testTag(ThumbnailTags.loaded(path)) else Modifier),
         contentScale = ContentScale.Crop,
         onLoading = { loaded = false },
-        onSuccess = { loaded = true },
+        onSuccess = {
+            loaded = true
+            if (sharedElement) handoff?.note(sharedKey, ref.cacheKey())
+        },
         onError = { loaded = false },
     )
 }

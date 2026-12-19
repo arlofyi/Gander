@@ -264,6 +264,13 @@
   selection tints to `surface-3`. Loading is one delayed skeleton (no progress bar beside it), the
   empty folder can be pulled to refresh, and a long press and a pull give a haptic tick. No inline
   font sizes remain in these screens.
+- A7 thumbnail to preview: a file's thumbnail in the browser grows into its viewer as a shared
+  element (and shrinks back on Back), and the viewer opens with that cached picture as its first
+  frame at the picture's own proportions, with the progress card over it. The viewer's bars fade
+  out after 3 seconds (longer when an accessibility service asks for more time, never while touch
+  exploration is on) and a tap on the picture brings them back; the sheet closes before Preview
+  opens on a phone. Reduced motion snaps the move and cross-fades. Viewers drawn on their own keep
+  their bars, so the viewer tests are unchanged.
 
 ## 0.1.1 - 2026-11-03
 
