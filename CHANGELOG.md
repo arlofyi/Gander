@@ -238,6 +238,12 @@
   Material 3 type scale with tabular figures, the new shape and spacing tokens, Gander's own motion
   scheme (springs, or snap and 100 ms fades with reduced motion), a launch splash (the Lens on `bg`)
   and a JVM contrast test over the token table. The accent tokens were renamed `live` first.
+- A2 component kit: selection (chips, list rows, segmented control, the browser's selection bar,
+  the nav indicator) is ink and tone instead of orange; sticky keys are ink and 48 dp; buttons are
+  pills with an animated press colour; the suggested action panel is a plain card with an ink tag;
+  banners, status and the live label keep orange for "someone is looking" only; progress, pinned
+  files and the scan frame use the teal accent. New `Skeleton.kt` (shimmer, delayed skeleton rows)
+  and `Haptics.kt`. Components no longer carry inline font sizes.
 
 ## 0.1.1 - 2026-11-03
 

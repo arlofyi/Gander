@@ -232,7 +232,7 @@ fun StorageContent(
 
 private const val ALL = ""
 
-/** Used of the limit, then a meter split into kept offline (orange), other saved files (ink) and caches (outline). */
+/** Used of the limit, then a meter split into kept offline (teal), other saved files (ink) and caches (outline). */
 @Composable
 private fun Summary(state: StorageUiState) {
     val c = GanderTheme.colors
@@ -256,13 +256,13 @@ private fun Summary(state: StorageUiState) {
                 .clip(RoundedCornerShape(5.dp))
                 .background(c.surface3),
         ) {
-            val parts = listOf(state.pinnedBytes to c.live, otherBytes to c.primary, state.derivedBytes to c.outline)
+            val parts = listOf(state.pinnedBytes to c.accent, otherBytes to c.primary, state.derivedBytes to c.outline)
             parts.forEach { (bytes, color) ->
                 val fraction = (bytes / cap).coerceIn(0f, 1f)
                 if (fraction > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
             }
         }
-        LegendItem(c.live, stringResource(R.string.storage_kept, formatFileSize(state.pinnedBytes)))
+        LegendItem(c.accent, stringResource(R.string.storage_kept, formatFileSize(state.pinnedBytes)))
         LegendItem(c.primary, stringResource(R.string.storage_legend_other, formatFileSize(otherBytes)))
         LegendItem(c.outline, stringResource(R.string.storage_legend_derived, formatFileSize(state.derivedBytes)))
         if (state.pinnedOverCap) {
@@ -337,7 +337,7 @@ private fun FileRow(file: CachedFile, onOpen: () -> Unit, onKeepOffline: (Boolea
         leading = { TypeTile(glyphKindForName(file.name).icon(), saved = true) },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Keep offline: a pin, orange (selection colour) when on.
+                // Keep offline: a pin, teal when on.
                 IconToggleButton(
                     checked = file.pinned,
                     onCheckedChange = onKeepOffline,
@@ -346,7 +346,7 @@ private fun FileRow(file: CachedFile, onOpen: () -> Unit, onKeepOffline: (Boolea
                     Icon(
                         GanderIcons.Pin,
                         contentDescription = stringResource(R.string.fetch_keep_offline),
-                        tint = if (file.pinned) c.liveText else c.text3,
+                        tint = if (file.pinned) c.accent else c.text3,
                     )
                 }
                 IconButton(onClick = onRemove, modifier = Modifier.testTag(StorageTags.remove(file.name))) {

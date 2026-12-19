@@ -19,7 +19,7 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 import fyi.arlo.gander.ui.theme.isReducedMotion
 
 /**
- * The 4 dp progress bar: `surface-3` track, ink indicator. [fraction] null is indeterminate, the
+ * The 4 dp progress bar: `surface-3` track, teal `accent` indicator. [fraction] null is indeterminate, the
  * only looping animation in the app (design document section 7); with reduced motion it is a
  * static partial bar, and the text next to it says what is happening.
  */
@@ -34,7 +34,7 @@ fun GanderProgress(fraction: Float?, modifier: Modifier = Modifier) {
         LinearProgressIndicator(
             progress = { fraction.coerceIn(0f, 1f) },
             modifier = bar,
-            color = c.primary,
+            color = c.accent,
             trackColor = c.surface3,
             strokeCap = StrokeCap.Round,
             gapSize = 0.dp,
@@ -46,12 +46,12 @@ fun GanderProgress(fraction: Float?, modifier: Modifier = Modifier) {
                 .background(c.surface3)
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate },
         ) {
-            Box(Modifier.fillMaxWidth(STATIC_FRACTION).fillMaxHeight().background(c.primary))
+            Box(Modifier.fillMaxWidth(STATIC_FRACTION).fillMaxHeight().background(c.accent))
         }
     } else {
         LinearProgressIndicator(
             modifier = bar,
-            color = c.primary,
+            color = c.accent,
             trackColor = c.surface3,
             strokeCap = StrokeCap.Round,
             gapSize = 0.dp,

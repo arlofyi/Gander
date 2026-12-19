@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.core.data.actions.FileAction
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
@@ -30,7 +29,7 @@ enum class ActionPanelState {
     /** `surface-2` panel. */
     AVAILABLE,
 
-    /** The suggested action: `live-container` fill, 2 dp live outline and a "Default" tag. */
+    /** The suggested action: `surface-1` fill, a 1 dp outline and a "Suggested" tag in ink. */
     DEFAULT,
 
     /** Outline only, content at 50 %, the reason line at full contrast. */
@@ -78,8 +77,8 @@ fun ActionPanel(
             border = null
         }
         ActionPanelState.DEFAULT -> {
-            container = c.liveContainer
-            border = BorderStroke(2.dp, c.live)
+            container = c.surface
+            border = BorderStroke(1.dp, c.outline)
         }
         ActionPanelState.UNAVAILABLE -> {
             container = Color.Transparent
@@ -112,7 +111,11 @@ fun ActionPanel(
                     .size(if (compact) 32.dp else 40.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(shape = MaterialTheme.shapes.medium, color = c.surface, contentColor = c.text) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (state == ActionPanelState.DEFAULT) c.surface2 else c.surface,
+                    contentColor = c.text,
+                ) {
                     Box(Modifier.size(if (compact) 32.dp else 40.dp), contentAlignment = Alignment.Center) {
                         Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 18.dp else 24.dp))
                     }
@@ -122,8 +125,8 @@ fun ActionPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 14.sp else 16.sp),
-                        color = if (state == ActionPanelState.DEFAULT) c.onLiveContainer else c.text,
+                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        color = c.text,
                         modifier = Modifier.alpha(dim),
                     )
                     if (state == ActionPanelState.DEFAULT && defaultTag != null) Tag(defaultTag)
@@ -131,7 +134,7 @@ fun ActionPanel(
                 if (hint != null) {
                     Text(
                         text = hint,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = c.text2,
                         modifier = Modifier.alpha(dim),
                     )
@@ -145,7 +148,7 @@ fun ActionPanel(
                         Icon(note.icon, contentDescription = null, tint = c.text, modifier = Modifier.padding(top = 1.dp).size(16.dp))
                         Text(
                             text = note.text,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = c.text,
                         )
                     }

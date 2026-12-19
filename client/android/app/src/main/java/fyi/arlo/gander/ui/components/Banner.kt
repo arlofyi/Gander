@@ -30,7 +30,7 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 /** The banner tones (design document section 8): neutral info, warn, bad, ok and live. */
 enum class BannerTone { INFO, WARN, BAD, OK, LIVE }
 
-/** Container, rule and icon colours of a [BannerTone]. Text is always `text` (or on-live on a live fill). */
+/** Container, rule and icon colours of a [BannerTone]. Text is always `text`. */
 data class BannerColors(val container: Color, val content: Color, val icon: Color, val rule: Color?)
 
 @Composable
@@ -41,7 +41,7 @@ fun BannerTone.colors(): BannerColors {
         BannerTone.WARN -> BannerColors(c.warnContainer, c.text, c.warn, c.warn)
         BannerTone.BAD -> BannerColors(c.badContainer, c.text, c.bad, c.bad)
         BannerTone.OK -> BannerColors(c.okContainer, c.text, c.ok, null)
-        BannerTone.LIVE -> BannerColors(c.live, c.onLive, c.onLive, null)
+        BannerTone.LIVE -> BannerColors(c.liveContainer, c.text, c.liveText, c.live)
     }
 }
 
@@ -55,7 +55,7 @@ fun BannerTone.defaultIcon(): ImageVector = when (this) {
 }
 
 /**
- * A tinted container with a 3 dp left rule in the status colour (warn and bad), an icon, and a
+ * A tinted container with a 3 dp left rule in the status colour (warn, bad and live), an icon, and a
  * sentence. [content] is the body below the optional bold [title]; actions (a text button) go there too.
  */
 @Composable

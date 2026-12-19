@@ -277,7 +277,7 @@ private fun ChooseContent(actions: AddHostActions) {
     }
 }
 
-/** Mockup 05: the camera with the orange reticle, screenshots blocked, the way out to typing the address. */
+/** Mockup 05: the camera with the teal reticle, screenshots blocked, the way out to typing the address. */
 @Composable
 private fun ScanContent(state: AddHostUiState.Scan, actions: AddHostActions) {
     val context = LocalContext.current
@@ -369,10 +369,10 @@ private fun ScanContent(state: AddHostUiState.Scan, actions: AddHostActions) {
     }
 }
 
-/** The four orange corners of the viewfinder (orange marks focus, design document 3.3). */
+/** The four teal corners of the viewfinder (teal marks focus). */
 @Composable
 private fun Reticle(modifier: Modifier = Modifier) {
-    val live = GanderTheme.colors.live
+    val corner = GanderTheme.colors.accent
     Canvas(modifier = modifier.size(240.dp)) {
         val w = 4.dp.toPx()
         val arm = 44.dp.toPx()
@@ -387,11 +387,11 @@ private fun Reticle(modifier: Modifier = Modifier) {
             Triple(Offset(max - 2 * r, max - 2 * r), 0f, Pair(-1f, -1f)),
             Triple(Offset(inset, max - 2 * r), 90f, Pair(1f, -1f)),
         ).forEach { (topLeft, start, dir) ->
-            drawArc(live, start, 90f, false, topLeft, Size(2 * r, 2 * r), style = stroke)
+            drawArc(corner, start, 90f, false, topLeft, Size(2 * r, 2 * r), style = stroke)
             val cx = if (dir.first > 0) inset else max
             val cy = if (dir.second > 0) inset else max
-            drawLine(live, Offset(cx + dir.first * r, cy), Offset(cx + dir.first * arm, cy), w, StrokeCap.Round)
-            drawLine(live, Offset(cx, cy + dir.second * r), Offset(cx, cy + dir.second * arm), w, StrokeCap.Round)
+            drawLine(corner, Offset(cx + dir.first * r, cy), Offset(cx + dir.first * arm, cy), w, StrokeCap.Round)
+            drawLine(corner, Offset(cx, cy + dir.second * r), Offset(cx, cy + dir.second * arm), w, StrokeCap.Round)
         }
     }
 }

@@ -246,7 +246,7 @@ fun UpdatesSettingsRow(graph: AppGraph, onClick: () -> Unit) {
                 } else {
                     stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)
                 },
-                color = if (offer != null) GanderTheme.colors.live else GanderTheme.colors.text3,
+                color = if (offer != null) GanderTheme.colors.accent else GanderTheme.colors.text3,
             )
         },
         trailingContent = { Icon(GanderIcons.Chevron, contentDescription = null, tint = GanderTheme.colors.text3) },

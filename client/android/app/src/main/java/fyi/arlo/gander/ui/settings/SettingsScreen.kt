@@ -492,7 +492,7 @@ private fun <T> ChoiceDialog(
                         RadioButton(
                             selected = value == selected,
                             onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = GanderTheme.colors.live, unselectedColor = GanderTheme.colors.outline),
+                            colors = RadioButtonDefaults.colors(selectedColor = GanderTheme.colors.primary, unselectedColor = GanderTheme.colors.outline),
                         )
                         Spacer(Modifier.width(16.dp))
                         Text(label, style = MaterialTheme.typography.bodyLarge)

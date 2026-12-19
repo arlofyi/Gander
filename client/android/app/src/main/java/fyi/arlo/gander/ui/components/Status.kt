@@ -107,7 +107,7 @@ fun LiveIndicator(text: String, modifier: Modifier = Modifier) {
         StatusDot(StatusKind.LIVE)
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = GanderTheme.type.captionNumeric.copy(fontWeight = FontWeight.SemiBold),
             color = GanderTheme.colors.liveText,
             maxLines = 1,
         )
