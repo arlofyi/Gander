@@ -3,7 +3,9 @@
 <resources>
     <!-- Top bar -->
     <string name="stream_title_on_host">on %1$s</string>
-    <string name="stream_leave">Leave stream</string>
+    <string name="stream_end">End</string>
+    <string name="stream_leave_short">Close</string>
+    <string name="stream_show_controls">Show stream controls</string>
     <string name="stream_mode_direct">Direct touch</string>
     <string name="stream_mode_trackpad">Trackpad</string>
     <string name="stream_mode_switch">Touch mode: %1$s. Tap to switch.</string>

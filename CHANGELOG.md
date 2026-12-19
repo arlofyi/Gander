@@ -259,6 +259,14 @@
   table. The tablet detail pane uses the same rows and button. Downloads: a running fetch shows its
   size, speed-smoothed time left and tabular figures; a fetch that finishes while the screen is open
   springs its check in with a ring and a confirming haptic.
+- A8 stream viewer: the top bar became a floating pill over the picture (`surface` at 88 %): End in
+  red, the live dot with the elapsed time in tabular figures, then zoom reset, mute and the keyboard
+  bar, every control a 48 dp target. Direct touch / Trackpad is rebuilt with both titles in full:
+  a second pill under the first on a phone, in the same pill on a tablet. The picture now uses the
+  height the bar took. After three seconds of streaming (the accessibility-recommended time, never
+  while TalkBack explores by touch) the toolbar slides away and a grab bar at the top brings it
+  back; it stays while the keyboard bar, a dialog or a banner is up. Ending the stream gives a
+  confirming haptic. Tests and screenshots pass `autoHideChrome = false`.
 
 ## 0.1.1 - 2026-11-03
 
