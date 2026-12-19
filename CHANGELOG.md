@@ -10,6 +10,10 @@
   symbols linked there; the `linux_gst` suite moved to `tests/linux_gst/suite.rs`.
 - host-linux: `real_monitor_reports_this_computer` skips on a machine with no desktop session
   (the CI runner has neither GNOME ScreenSaver nor a logind session) instead of panicking.
+- Tests that had never run in CI (an earlier failure stopped `cargo test`): the index test marks
+  `.hidden` with the hidden attribute on Windows (Windows hides by attribute, not by a leading
+  dot); the worker's wall-clock test raises the memory cap so the 1 GB picture cannot hit it
+  first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
 - client-android and docs run on every pull request (no path filter), so they can be required
   checks on `main`.
 
