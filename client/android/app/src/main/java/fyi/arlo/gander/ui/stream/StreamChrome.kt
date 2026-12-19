@@ -352,7 +352,7 @@ private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit)
                 onClick = { onPick(index) },
                 shape = GanderShape.Panel,
                 color = c.surface2,
-                border = if (chosen) BorderStroke(2.dp, c.accent) else null,
+                border = if (chosen) BorderStroke(2.dp, c.live) else null,
                 modifier = Modifier.fillMaxWidth().testTag(StreamTags.pick(index)),
             ) {
                 Row(

@@ -137,7 +137,7 @@ fun GanderIconButton(
                         .offset(x = 2.dp, y = (-2).dp)
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(GanderTheme.colors.accent),
+                        .background(GanderTheme.colors.live),
                 )
             }
         }
@@ -224,7 +224,7 @@ fun TypeTile(
 
 /**
  * A full-bleed list row (not a card): [leading], a primary line, optional secondary lines and a
- * [trailing] slot, at least 64 dp tall. [selected] uses `accent-container`, [dimmed] draws the
+ * [trailing] slot, at least 64 dp tall. [selected] uses `live-container`, [dimmed] draws the
  * row at 48 % (unavailable offline).
  */
 @Composable
@@ -251,7 +251,7 @@ fun ListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.background(c.accentContainer) else Modifier)
+            .then(if (selected) Modifier.background(c.liveContainer) else Modifier)
             .then(click)
             .semantics { if (selected) this.selected = true }
             .heightIn(min = minHeight)
@@ -340,7 +340,7 @@ data class SegmentOption(val label: String, val icon: ImageVector? = null, val m
 
 /**
  * The outlined two- or three-way segmented control (Direct / Trackpad, A to Z / Z to A). The
- * selected segment is `accent-container` (selection colour). Each segment is a labelled button.
+ * selected segment is `live-container` (selection colour). Each segment is a labelled button.
  */
 @Composable
 fun Segmented(
@@ -363,7 +363,7 @@ fun Segmented(
                 Row(
                     modifier = option.modifier
                         .height(36.dp)
-                        .background(if (on) c.accentContainer else Color.Transparent)
+                        .background(if (on) c.liveContainer else Color.Transparent)
                         .clickable(role = Role.Tab) { onSelect(index) }
                         .semantics {
                             selected = on
@@ -373,7 +373,7 @@ fun Segmented(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val tint = if (on) c.onAccentContainer else c.text2
+                    val tint = if (on) c.onLiveContainer else c.text2
                     if (option.icon != null) Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
                     Text(
                         option.label,

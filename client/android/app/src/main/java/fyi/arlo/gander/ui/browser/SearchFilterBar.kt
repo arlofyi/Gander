@@ -265,7 +265,7 @@ private fun <T> MenuChip(
 @Composable
 private fun CheckSlot(on: Boolean) {
     if (on) {
-        Icon(GanderIcons.Check, contentDescription = null, tint = GanderTheme.colors.accent)
+        Icon(GanderIcons.Check, contentDescription = null, tint = GanderTheme.colors.live)
     } else {
         Spacer(Modifier.size(24.dp))
     }

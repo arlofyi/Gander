@@ -46,8 +46,8 @@ fun KeyCap(
 ) {
     val c = GanderTheme.colors
     val on = latched == true
-    val container = if (on) c.accent else c.surface
-    val content = if (on) c.onAccent else c.text
+    val container = if (on) c.live else c.surface
+    val content = if (on) c.onLive else c.text
     val edge = c.line
     val interaction = if (latched != null) {
         Modifier.toggleable(value = on, role = Role.Switch, onValueChange = { onClick() })

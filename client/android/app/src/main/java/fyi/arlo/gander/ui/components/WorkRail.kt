@@ -64,12 +64,12 @@ fun WorkRailGlyph(
     mode: FileAction,
     modifier: Modifier = Modifier,
     strokeColor: Color = GanderTheme.colors.text2,
-    accent: Color = GanderTheme.colors.accent,
+    liveColor: Color = GanderTheme.colors.live,
     pageFill: Color = GanderTheme.colors.surface,
 ) {
     Canvas(modifier = modifier.size(width = 58.dp, height = 18.dp)) {
         val u = size.width / 58f
-        drawRail(mode, u, strokeColor, accent, pageFill)
+        drawRail(mode, u, strokeColor, liveColor, pageFill)
     }
 }
 

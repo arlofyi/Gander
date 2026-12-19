@@ -90,7 +90,7 @@ data class ShellChrome(
 /**
  * Phone: the content above an M3 bottom navigation bar. Tablet ([isExpandedWidth]): a navigation
  * rail with the Lens mark beside the content. The selection indicator is `secondaryContainer`
- * (accent-container); [downloadsBusy] puts the orange dot on Downloads while fetches run.
+ * (live-container); [downloadsBusy] puts the orange dot on Downloads while fetches run.
  */
 @Composable
 fun GanderAppShell(
@@ -149,9 +149,9 @@ private fun ShellBottomBar(selected: TopDestination?, downloadsBusy: Boolean, on
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = c.onAccentContainer,
+                    selectedIconColor = c.onLiveContainer,
                     selectedTextColor = c.text,
-                    indicatorColor = c.accentContainer,
+                    indicatorColor = c.liveContainer,
                     unselectedIconColor = c.text2,
                     unselectedTextColor = c.text2,
                 ),
@@ -185,9 +185,9 @@ private fun ShellRail(selected: TopDestination?, downloadsBusy: Boolean, onNavig
                         )
                     },
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = c.onAccentContainer,
+                        selectedIconColor = c.onLiveContainer,
                         selectedTextColor = c.text,
-                        indicatorColor = c.accentContainer,
+                        indicatorColor = c.liveContainer,
                         unselectedIconColor = c.text2,
                         unselectedTextColor = c.text2,
                     ),
@@ -202,7 +202,7 @@ private fun ShellRail(selected: TopDestination?, downloadsBusy: Boolean, onNavig
 private fun NavIcon(destination: TopDestination, downloadsBusy: Boolean) {
     BadgedBox(
         badge = {
-            if (destination == TopDestination.DOWNLOADS && downloadsBusy) Badge(containerColor = GanderTheme.colors.accent)
+            if (destination == TopDestination.DOWNLOADS && downloadsBusy) Badge(containerColor = GanderTheme.colors.live)
         },
     ) {
         Icon(destination.icon, contentDescription = null)

@@ -310,16 +310,16 @@ private fun BrowserTopBar(state: BrowserUiState, actions: BrowserActions) {
                 navigationIcon = GanderIcons.Close,
                 navigationDescription = stringResource(R.string.selection_clear),
                 onNavigate = actions.onClearSelection,
-                containerColor = c.accentContainer,
-                contentColor = c.onAccentContainer,
-                subtitleColor = c.onAccentContainer,
-                modifier = Modifier.background(c.accentContainer).statusBarsPadding(),
+                containerColor = c.liveContainer,
+                contentColor = c.onLiveContainer,
+                subtitleColor = c.onLiveContainer,
+                modifier = Modifier.background(c.liveContainer).statusBarsPadding(),
             ) {
                 GanderIconButton(
                     icon = GanderIcons.Check,
                     contentDescription = stringResource(R.string.selection_all),
                     onClick = actions.onSelectAll,
-                    tint = c.onAccentContainer,
+                    tint = c.onLiveContainer,
                 )
             }
         }
@@ -442,7 +442,7 @@ private fun BrowserTabs(state: BrowserUiState, actions: BrowserActions) {
         indicator = {
             TabRowDefaults.PrimaryIndicator(
                 modifier = Modifier.tabIndicatorOffset(state.tab.ordinal, matchContentSize = true),
-                color = c.accent,
+                color = c.live,
                 width = androidx.compose.ui.unit.Dp.Unspecified,
                 height = 3.dp,
             )
@@ -599,7 +599,7 @@ private fun SortSheet(state: BrowserUiState, actions: BrowserActions, onDismiss:
                     RadioButton(
                         selected = on,
                         onClick = null,
-                        colors = RadioButtonDefaults.colors(selectedColor = c.accent, unselectedColor = c.outline),
+                        colors = RadioButtonDefaults.colors(selectedColor = c.live, unselectedColor = c.outline),
                     )
                     Text(stringResource(sortLabel(field)), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp))
                 }

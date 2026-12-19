@@ -37,7 +37,7 @@ enum class ChipStyle {
     /** Filled `surface-3`: an allowed permission, a fact about a file. */
     FILLED,
 
-    /** `accent-container`: selected filter, cached state. */
+    /** `live-container`: selected filter, cached state. */
     SELECTED,
 
     /** Outlined in `warn`: relayed, metered. */
@@ -58,7 +58,7 @@ private fun ChipStyle.colors(): ChipColors {
     return when (this) {
         ChipStyle.OUTLINED -> ChipColors(Color.Transparent, c.text2, c.outline)
         ChipStyle.FILLED -> ChipColors(c.surface3, c.text, null)
-        ChipStyle.SELECTED -> ChipColors(c.accentContainer, c.onAccentContainer, null)
+        ChipStyle.SELECTED -> ChipColors(c.liveContainer, c.onLiveContainer, null)
         ChipStyle.WARN -> ChipColors(Color.Transparent, c.warn, c.warn)
         ChipStyle.OK -> ChipColors(c.okContainer, c.ok, null)
         ChipStyle.NOT_ALLOWED -> ChipColors(Color.Transparent, c.text2, c.outline)
@@ -141,7 +141,7 @@ fun ChoiceChip(
     )
 }
 
-/** The small uppercase tag ("DEFAULT"): orange fill, on-accent text. [neutral] draws it in `surface-3`. */
+/** The small uppercase tag ("DEFAULT"): orange fill, on-live text. [neutral] draws it in `surface-3`. */
 @Composable
 fun Tag(text: String, modifier: Modifier = Modifier, neutral: Boolean = false) {
     val c = GanderTheme.colors
@@ -149,8 +149,8 @@ fun Tag(text: String, modifier: Modifier = Modifier, neutral: Boolean = false) {
         // Drawn in capitals, announced and found by tests as written.
         modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
         shape = GanderShape.Tag,
-        color = if (neutral) c.surface3 else c.accent,
-        contentColor = if (neutral) c.text2 else c.onAccent,
+        color = if (neutral) c.surface3 else c.live,
+        contentColor = if (neutral) c.text2 else c.onLive,
     ) {
         Text(
             text = text.uppercase(),

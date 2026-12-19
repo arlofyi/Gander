@@ -30,7 +30,7 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 /** The banner tones (design document section 8): neutral info, warn, bad, ok and live. */
 enum class BannerTone { INFO, WARN, BAD, OK, LIVE }
 
-/** Container, rule and icon colours of a [BannerTone]. Text is always `text` (or on-accent when live). */
+/** Container, rule and icon colours of a [BannerTone]. Text is always `text` (or on-live on a live fill). */
 data class BannerColors(val container: Color, val content: Color, val icon: Color, val rule: Color?)
 
 @Composable
@@ -41,7 +41,7 @@ fun BannerTone.colors(): BannerColors {
         BannerTone.WARN -> BannerColors(c.warnContainer, c.text, c.warn, c.warn)
         BannerTone.BAD -> BannerColors(c.badContainer, c.text, c.bad, c.bad)
         BannerTone.OK -> BannerColors(c.okContainer, c.text, c.ok, null)
-        BannerTone.LIVE -> BannerColors(c.accent, c.onAccent, c.onAccent, null)
+        BannerTone.LIVE -> BannerColors(c.live, c.onLive, c.onLive, null)
     }
 }
 

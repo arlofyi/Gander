@@ -167,7 +167,7 @@ fun EntryRow(
                     Modifier
                 },
             )
-            .background(if (highlight) c.accentContainer else Color.Transparent)
+            .background(if (highlight) c.liveContainer else Color.Transparent)
             .semantics { selected = display.selected || display.highlighted }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .heightIn(min = 64.dp)
@@ -231,7 +231,7 @@ fun EntryGridCell(
             .alpha(if (entry.isOpenable()) 1f else 0.48f)
             .semantics(mergeDescendants = true) { selected = display.selected || display.highlighted }
             .clip(GanderShape.TileLarge)
-            .background(if (highlight) c.accentContainer else c.surface2)
+            .background(if (highlight) c.liveContainer else c.surface2)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(

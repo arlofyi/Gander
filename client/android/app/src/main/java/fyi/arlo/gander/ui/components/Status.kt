@@ -51,7 +51,7 @@ fun StatusKind.color(): Color {
         StatusKind.OFFLINE, StatusKind.CHECKING -> c.text3
         StatusKind.WARN -> c.warn
         StatusKind.BAD -> c.bad
-        StatusKind.LIVE -> c.accentText
+        StatusKind.LIVE -> c.liveText
     }
 }
 
@@ -59,7 +59,7 @@ fun StatusKind.color(): Color {
 @Composable
 fun StatusDot(kind: StatusKind, modifier: Modifier = Modifier, size: Dp = 8.dp) {
     val c = GanderTheme.colors
-    val color = if (kind == StatusKind.LIVE) c.accent else kind.color()
+    val color = if (kind == StatusKind.LIVE) c.live else kind.color()
     val halo = size + 6.dp
     Canvas(modifier = modifier.size(if (kind == StatusKind.LIVE) halo else size)) {
         val r = size.toPx() / 2f
@@ -96,7 +96,7 @@ fun StatusLine(
     }
 }
 
-/** The LIVE label: orange dot with a halo and bold `accent-text` ("LIVE · 02:41"). */
+/** The LIVE label: orange dot with a halo and bold `live-text` ("LIVE · 02:41"). */
 @Composable
 fun LiveIndicator(text: String, modifier: Modifier = Modifier) {
     Row(
@@ -108,7 +108,7 @@ fun LiveIndicator(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = GanderTheme.colors.accentText,
+            color = GanderTheme.colors.liveText,
             maxLines = 1,
         )
     }

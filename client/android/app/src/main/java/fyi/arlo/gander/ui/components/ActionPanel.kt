@@ -30,7 +30,7 @@ enum class ActionPanelState {
     /** `surface-2` panel. */
     AVAILABLE,
 
-    /** The suggested action: `accent-container` fill, 2 dp accent outline and a "Default" tag. */
+    /** The suggested action: `live-container` fill, 2 dp live outline and a "Default" tag. */
     DEFAULT,
 
     /** Outline only, content at 50 %, the reason line at full contrast. */
@@ -78,8 +78,8 @@ fun ActionPanel(
             border = null
         }
         ActionPanelState.DEFAULT -> {
-            container = c.accentContainer
-            border = BorderStroke(2.dp, c.accent)
+            container = c.liveContainer
+            border = BorderStroke(2.dp, c.live)
         }
         ActionPanelState.UNAVAILABLE -> {
             container = Color.Transparent
@@ -123,7 +123,7 @@ fun ActionPanel(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 14.sp else 16.sp),
-                        color = if (state == ActionPanelState.DEFAULT) c.onAccentContainer else c.text,
+                        color = if (state == ActionPanelState.DEFAULT) c.onLiveContainer else c.text,
                         modifier = Modifier.alpha(dim),
                     )
                     if (state == ActionPanelState.DEFAULT && defaultTag != null) Tag(defaultTag)

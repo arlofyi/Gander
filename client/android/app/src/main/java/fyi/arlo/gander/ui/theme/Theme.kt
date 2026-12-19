@@ -22,7 +22,7 @@ val LocalGanderTypography = staticCompositionLocalOf { DefaultGanderTypography }
 
 /**
  * The tokens mapped onto Material 3 roles (design document 9.1). Orange is `tertiary` (the raw
- * accent) and `secondaryContainer` (selection: nav indicator, selected chips, segmented buttons);
+ * live accent) and `secondaryContainer` (selection: nav indicator, selected chips, segmented buttons);
  * commands are ink (`primary`).
  */
 fun ganderColorScheme(c: GanderColors): ColorScheme {
@@ -32,15 +32,15 @@ fun ganderColorScheme(c: GanderColors): ColorScheme {
         onPrimary = c.onPrimary,
         primaryContainer = c.surface3,
         onPrimaryContainer = c.text,
-        inversePrimary = c.accent,
-        secondary = c.accentText,
+        inversePrimary = c.live,
+        secondary = c.liveText,
         onSecondary = c.surface,
-        secondaryContainer = c.accentContainer,
-        onSecondaryContainer = c.onAccentContainer,
-        tertiary = c.accent,
-        onTertiary = c.onAccent,
-        tertiaryContainer = c.accentContainer,
-        onTertiaryContainer = c.onAccentContainer,
+        secondaryContainer = c.liveContainer,
+        onSecondaryContainer = c.onLiveContainer,
+        tertiary = c.live,
+        onTertiary = c.onLive,
+        tertiaryContainer = c.liveContainer,
+        onTertiaryContainer = c.onLiveContainer,
         background = c.bg,
         onBackground = c.text,
         surface = c.bg,
