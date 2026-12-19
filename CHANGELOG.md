@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- Android: folders with more than a few dozen entries showed "Gander can't reach <computer>" although
+  the host had answered. The response body was read on the main thread after `Call.await()`
+  resumed there; when the body was not yet buffered, Android threw `NetworkOnMainThreadException`,
+  which the client mapped to a connectivity error. API calls, previews and thumbnails now read
+  their bodies on `Dispatchers.IO`.
+
 ### Docs
 
 - ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in
