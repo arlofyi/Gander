@@ -69,7 +69,7 @@ Same names on both platforms. Contrast ratios are WCAG 2.x against `bg` unless n
 | `surface-2` | `#eef1f3` | `#1b2529` | Sidebar, nav bar, inputs, hover |
 | `surface-3` | `#e3e8eb` | `#233035` | Pressed, selected row, chips, tonal buttons |
 | `line` | `#d5dce0` | `#2a373d` | Hairlines (decorative) |
-| `outline` | `#7d8b93` | `#607178` | Control edges, 3:1 for UI on `bg`, `surface-1` and `surface-2` (3.2 / 3.7, 3.5 / 3.4, 3.1 / 3.1) |
+| `outline` | `#7b8990` | `#607178` | Control edges, 3:1 for UI on `bg`, `surface-1` and `surface-2` (3.3 / 3.7, 3.6 / 3.4, 3.2 / 3.1) |
 | `text-1` | `#142026` | `#e8eef0` | Titles, body (15.3 / 15.8) |
 | `text-2` | `#4a5a63` | `#a9b6bc` | Secondary (6.6 / 8.9) |
 | `text-3` | `#61707a` | `#7d8b92` | Metadata, captions, the floor for text (4.7 / 5.3) |
@@ -78,7 +78,7 @@ Same names on both platforms. Contrast ratios are WCAG 2.x against `bg` unless n
 | `accent` | `#23708a` | `#6cb7cf` | Focus ring, links, progress, info (5.2 / 8.2) |
 | `accent-container` | `#dcecf1` | `#16323b` | Info banners, selected-nav tint |
 | `live` | `#e2682a` | `#f07a3a` | Live fill: tray beak, pill, live dot, Stream chosen |
-| `on-live` | `#1d2a30` | `#0e1417` | Text on a live fill (4.4 at semibold 13+ / 6.7). Never white |
+| `on-live` | `#142026` | `#0e1417` | Text on a live fill (4.9 / 6.7). Never white |
 | `live-text` | `#c2501a` | `#f07a3a` | Orange as text: 16 px semibold+, or on `surface-1` (4.7) |
 | `live-container` | `#fbe3d6` | `#3a2114` | Live banner background |
 | `success` | `#1f7a4d` | `#4cc38a` | (4.9 / 8.4) |

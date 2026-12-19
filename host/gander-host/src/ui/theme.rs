@@ -156,7 +156,7 @@ pub const LIGHT: Palette = Palette {
     surface_2: rgb(0xeef1f3),
     surface_3: rgb(0xe3e8eb),
     line: rgb(0xd5dce0),
-    outline: rgb(0x7d8b93),
+    outline: rgb(0x7b8990),
     text_1: rgb(0x142026),
     text_2: rgb(0x4a5a63),
     text_3: rgb(0x61707a),
@@ -165,7 +165,7 @@ pub const LIGHT: Palette = Palette {
     accent: rgb(0x23708a),
     accent_container: rgb(0xdcecf1),
     live: rgb(0xe2682a),
-    on_live: rgb(0x1d2a30),
+    on_live: rgb(0x142026),
     live_text: rgb(0xc2501a),
     live_container: rgb(0xfbe3d6),
     success: rgb(0x1f7a4d),
@@ -830,7 +830,7 @@ mod tests {
         );
         at_least("dark live_text on bg", DARK.live_text, DARK.bg, 6.6);
         // Ink on the live fill, never white.
-        at_least("light on_live", LIGHT.on_live, LIGHT.live, 4.4);
+        at_least("light on_live", LIGHT.on_live, LIGHT.live, 4.5);
         at_least("dark on_live", DARK.on_live, DARK.live, 6.7);
         // Banner text stays readable on its container.
         for p in [&LIGHT, &DARK] {

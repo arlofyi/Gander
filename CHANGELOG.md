@@ -19,9 +19,11 @@
   reduced animation (GNOME `enable-animations`, Windows `SPI_GETCLIENTAREAANIMATION`). Ten new
   icons, and the toast, flyout and pill code moved to `ui/overlays.rs`.
 - host-ui: the `outline` token (control edges, switch tracks, field borders) now reaches 3:1
-  against `bg`, `surface-1` and `surface-2` in both themes (light `#7d8b93`, dark `#607178`; it was
-  2.77:1 on `bg` in light and 2.83:1 on `surface-1` in dark). A test pins it, and the spec table
-  (`docs/design/2026-12-19-slate-and-signal.md` 3.1) carries the new values and ratios.
+  against `bg`, `surface-1` and `surface-2` in both themes (light `#7b8990`, dark `#607178`; it was
+  2.77:1 on `bg` in light and 2.83:1 on `surface-1` in dark), and the light `on-live` (ink on the
+  orange) is `#142026`, 4.9:1 instead of 4.4:1. Both match the Android client's token table. A test
+  pins them, and the spec table (`docs/design/2026-12-19-slate-and-signal.md` 3.1) carries the new
+  values and ratios.
 - host-ui: the Gander and Add a device windows draw their own 40 px title bar (`ui/chrome.rs`)
   instead of the system's: the Lens, "Gander" and the computer's name on the left, Minimise,
   Maximise or Restore (not on Add a device) and Close on the right (Close turns red on hover).
