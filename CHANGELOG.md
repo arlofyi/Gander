@@ -56,6 +56,15 @@
   both themes with the breathing orange dot, "Pixel 9 is viewing PowerPoint", the elapsed time
   and Stop, as wide as its sentence. The screenshots of the three keep their alpha channel
   (`ui::raster::Backdrop::Transparent`), and the tray flyout has a second one while a device streams.
+- host-ui: Add a device is a two-column ceremony (`ui/pages/add_device.rs`). The QR code sits in a
+  white, round card on the left (pure black on pure white in both themes, never tinted, drawn at
+  a whole number of points per module so the modules stay crisp) with three numbered steps and,
+  for a phone without a camera, the address to type in large mono beside it. A request shows who
+  is asking (device, platform, network identity) next to the six-digit code, large, mono and in
+  its two groups of three, with the warning, Deny and Allow below. After Allow the window shows a
+  green check, "Device approved" and the device's name. The window is 640 px tall (it was 600) so
+  the footer is not scrolled away; `cargo run -p gander-host -- --ui-smoke` writes a new
+  `add-device-approved` screenshot.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

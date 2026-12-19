@@ -636,7 +636,7 @@ impl GanderApp {
     fn draw_add_device(&mut self, ctx: &egui::Context) {
         let builder = ViewportBuilder::default()
             .with_title("Add a device")
-            .with_inner_size([720.0, 600.0])
+            .with_inner_size([720.0, 640.0])
             .with_min_inner_size([560.0, 480.0])
             .with_decorations(false)
             .with_icon(window_icon());
