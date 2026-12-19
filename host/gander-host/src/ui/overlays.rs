@@ -525,13 +525,14 @@ fn flyout_content(
         });
         ui.add_space(10.0);
         let (dot, text) = status_line(data);
-        // "Ready" only when nothing stands between a device and this computer.
-        let (dot, text) = if dot == Dot::Ok && data.network.self_check.has_problems() {
-            (Dot::Warn, "Devices may not be able to connect".to_owned())
-        } else if dot == Dot::Ok {
-            (dot, format!("Ready \u{b7} {}", lower_first(&text)))
-        } else {
-            (dot, text)
+        // "Ready" only when nothing stands between a device and this computer; the flyout has
+        // room to say what a problem is.
+        let (dot, text) = match (pages::home::blocker(data), dot) {
+            (Some(pages::home::Blocker::Firewall), _) => {
+                (Dot::Warn, "Devices may not be able to connect".to_owned())
+            }
+            (None, Dot::Ok) => (dot, format!("Ready \u{b7} {}", lower_first(&text))),
+            _ => (dot, text),
         };
         let chip = vec2(ui.available_width(), 28.0);
         let (rect, _) = ui.allocate_exact_size(chip, Sense::hover());

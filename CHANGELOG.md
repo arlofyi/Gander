@@ -110,6 +110,17 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): the sidebar status follows the worst state, in the order Home's heading
+  does: "Paused", "Not reachable yet", "Needs attention", and only then the green "Listening on
+  Tailscale". It no longer says "Listening" while Home says "Needs attention". The status block
+  wraps inside the fixed 232 px sidebar, so a long line (no private network) no longer widens it
+  and clips the page. A paused listener is one "Paused" heading on Home with its countdown and
+  Resume now (the one filled button there) instead of two banners and three countdowns; the
+  firewall warning waits while paused; other pages show one bar with Resume now. The kill-switch
+  bar says what ended and has Dismiss only. Home says "Gander is ready" only for a host that can
+  be used (a private network, a shared folder, a paired device); a new host says "Finish setting
+  up" with the next step as the page's one filled button. Add a device in the sidebar is a
+  secondary button: the page owns the one filled button of a screen.
 - Android: folders with more than a few dozen entries showed "Gander can't reach <computer>" although
   the host had answered. The response body was read on the main thread after `Call.await()`
   resumed there; when the body was not yet buffered, Android threw `NetworkOnMainThreadException`,

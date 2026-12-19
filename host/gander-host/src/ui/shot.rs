@@ -49,6 +49,10 @@ pub enum Shot {
     HomeLive,
     /// Home on a host with nothing set up yet (the setup checklist).
     HomeFirstRun,
+    /// Home while no private network is found (the long status in the sidebar).
+    HomeOffline,
+    /// The Devices page with nothing paired (the empty state).
+    DevicesEmpty,
     /// The Add a device window with the QR code.
     AddDeviceQr,
     /// The Add a device window with a request waiting for Allow or Deny.
@@ -69,14 +73,16 @@ pub enum Shot {
 
 impl Shot {
     /// Every screenshot, in the order they are written.
-    pub const ALL: [Shot; 18] = [
+    pub const ALL: [Shot; 20] = [
         Shot::Page(Page::Home),
         Shot::HomeLive,
         Shot::HomeFirstRun,
+        Shot::HomeOffline,
         Shot::Page(Page::Shares),
         Shot::ShareDialog,
         Shot::Page(Page::Devices),
         Shot::DevicesLive,
+        Shot::DevicesEmpty,
         Shot::AddDeviceQr,
         Shot::AddDevicePending,
         Shot::AddDeviceApproved,
@@ -96,6 +102,8 @@ impl Shot {
             Shot::Page(Page::Home) => "home",
             Shot::HomeLive => "home-live",
             Shot::HomeFirstRun => "home-first-run",
+            Shot::HomeOffline => "home-offline",
+            Shot::DevicesEmpty => "devices-empty",
             Shot::Page(Page::Shares) => "shares",
             Shot::Page(Page::Devices) => "devices",
             Shot::Page(Page::Activity) => "activity",
@@ -122,6 +130,8 @@ impl Shot {
             | Shot::DevicesLive
             | Shot::HomeLive
             | Shot::HomeFirstRun
+            | Shot::HomeOffline
+            | Shot::DevicesEmpty
             | Shot::Kill => (1040, 700),
             Shot::AddDeviceQr => (720, 640),
             Shot::AddDevicePending => (720, 520),
@@ -213,7 +223,7 @@ fn toasts() -> ToastQueue {
 
 /// Renders one screenshot, light or `dark`.
 pub fn render(shot: Shot, dark: bool) -> Image {
-    let ctrl = Arc::new(if shot == Shot::HomeFirstRun {
+    let ctrl = Arc::new(if matches!(shot, Shot::HomeFirstRun | Shot::DevicesEmpty) {
         DemoController::empty()
     } else {
         DemoController::sample_at(fixed_now())
@@ -244,6 +254,10 @@ pub fn render(shot: Shot, dark: bool) -> Image {
         Shot::Kill => {
             ctrl.pause_listener(Duration::from_secs(592));
         }
+        Shot::HomeOffline => ctrl.edit_network(|n| {
+            n.interface = None;
+            n.bound.retain(|a| a.ip().is_loopback());
+        }),
         _ => {}
     }
     if shot == Shot::HomeLive {
@@ -323,8 +337,11 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::DevicesLive => {
                 windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
             }
-            Shot::HomeLive | Shot::HomeFirstRun => {
+            Shot::HomeLive | Shot::HomeFirstRun | Shot::HomeOffline => {
                 windows::main_window(ctx, Page::Home, &mut states, &mut cx);
+            }
+            Shot::DevicesEmpty => {
+                windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
             }
             Shot::Kill => {
                 windows::main_window(ctx, Page::Home, &mut states, &mut cx);

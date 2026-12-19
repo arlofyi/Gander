@@ -204,13 +204,13 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         return;
     }
     let p = pal(ui);
-    let incomplete = setup_steps(cx.data).iter().any(|s| !s.done);
     let (dot, title, sub) = match blocker(cx.data) {
+        // The one place that says "Paused", with its countdown and the way out.
         Some(Blocker::Paused) => (
             Dot::Off,
             "Paused",
             format!(
-                "No device can connect for another {}. Resume it from the banner above or the tray.",
+                "No device can connect and pairing is closed. Listening again in {}.",
                 format::countdown(cx.data.status.paused_for.unwrap_or_default())
             ),
         ),
@@ -229,9 +229,11 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             "Gander is listening, but your devices may not be able to reach it. Fix this first."
                 .to_owned(),
         ),
-        None if incomplete => (
-            Dot::Ok,
-            "Gander is ready",
+        // "Ready" is earned: a private network, a shared folder and a paired device. Starting at
+        // sign-in is a comfort, listed below, that does not stop anything working.
+        None if !can_be_used(cx.data) => (
+            Dot::Off,
+            "Finish setting up",
             "Finish the steps below, then open Gander on your phone.".to_owned(),
         ),
         None => (
@@ -244,6 +246,13 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         ui.spacing_mut().item_spacing.x = 12.0;
         widgets::status_dot(ui, dot, 34.0);
         ui.label(theme::display(ui, title).color(p.text_1));
+        if blocker(cx.data) == Some(Blocker::Paused) {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add(Btn::new("Resume now").kind(Kind::Primary)).clicked() {
+                    cx.ctrl.resume_listener();
+                }
+            });
+        }
     });
     ui.add_space(2.0);
     ui.scope(|ui| {
@@ -251,6 +260,13 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         ui.add(egui::Label::new(theme::body(ui, sub).color(p.text_2)).wrap());
     });
     ui.add_space(16.0);
+}
+
+/// Whether a device could use this computer now: a private network, a shared folder and a paired
+/// device. The fourth setup step, starting at sign-in, does not count.
+pub fn can_be_used(data: &UiData) -> bool {
+    let steps = setup_steps(data);
+    steps[..3].iter().all(|s| s.done)
 }
 
 fn live_hero(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &StreamSessionView) {
@@ -319,7 +335,9 @@ fn live_hero(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &StreamSessionView) {
 /// A warning under the hero when the self-check found something that stops devices connecting.
 fn problems(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     let check = &cx.data.network.self_check;
-    if !check.has_problems() {
+    // A paused listener says "Paused" and nothing else: a firewall warning on top of it would be
+    // a second message about a state the owner cannot act on until it resumes.
+    if !check.has_problems() || cx.data.status.paused_for.is_some() {
         return;
     }
     let mut what = Vec::new();
@@ -379,11 +397,18 @@ fn setup(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             p.text_2,
         );
     });
+    // The next thing to do is the page's one filled button (unless a paused listener already has
+    // Resume now there).
+    let next = if blocker(cx.data) == Some(Blocker::Paused) {
+        None
+    } else {
+        steps.iter().position(|s| !s.done)
+    };
     widgets::card_with(ui, Margin::ZERO, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let last = steps.len() - 1;
         for (i, step) in steps.iter().enumerate() {
-            ui.push_id(i, |ui| step_row(ui, step, i < last, cx));
+            ui.push_id(i, |ui| step_row(ui, step, i < last, next == Some(i), cx));
         }
     });
 }
@@ -436,7 +461,7 @@ fn setup_done(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     );
 }
 
-fn step_row(ui: &mut egui::Ui, step: &Step, rule_below: bool, cx: &mut Cx<'_>) {
+fn step_row(ui: &mut egui::Ui, step: &Step, rule_below: bool, primary: bool, cx: &mut Cx<'_>) {
     let p = pal(ui);
     egui::Frame::new()
         .inner_margin(Margin::symmetric(16, 10))
@@ -469,8 +494,15 @@ fn step_row(ui: &mut egui::Ui, step: &Step, rule_below: bool, cx: &mut Cx<'_>) {
                             StepKind::Autostart => "Turn on start at sign-in",
                             _ => step.action,
                         };
+                        let kind = if primary {
+                            Kind::Primary
+                        } else {
+                            Kind::Secondary
+                        };
                         if !step.done
-                            && ui.add(Btn::new(step.action).compact().name(name)).clicked()
+                            && ui
+                                .add(Btn::new(step.action).kind(kind).compact().name(name))
+                                .clicked()
                         {
                             act(step.kind, cx);
                         }
@@ -1215,12 +1247,35 @@ mod tests {
     }
 
     #[test]
-    fn a_paused_host_is_not_called_ready() {
+    fn a_paused_host_is_not_called_ready_and_has_one_way_out() {
         let ctrl = sample();
         ctrl.pause_listener(std::time::Duration::from_secs(592));
-        let h = harness(ctrl);
+        let mut h = harness(Arc::clone(&ctrl));
         h.get_by_label("Paused");
         h.get_by_label_contains("9:52");
+        assert!(h.query_by_label("Gander is ready").is_none());
+        // The firewall card waits: a paused listener is the only message.
+        assert!(
+            h.query_by_label("Devices may not be able to connect")
+                .is_none()
+        );
+        h.get_by_label("Resume now").click();
+        h.run();
+        assert!(ctrl.calls().contains(&Call::Resume));
+    }
+
+    #[test]
+    fn ready_is_claimed_for_a_usable_host_and_not_for_a_new_one() {
+        // A network, a share and a device: ready, even though start at sign-in is still open.
+        let ctrl = healthy();
+        ctrl.edit_settings(|s| s.autostart.enabled = false);
+        let h = harness(ctrl);
+        h.get_by_label("Gander is ready");
+        h.get_by_label("Start at sign-in: not done");
+        // A host with a network and nothing else is not.
+        let h = harness(Arc::new(DemoController::empty()));
+        h.get_by_label("Finish setting up");
+        assert!(h.query_by_label("Gander is ready").is_none());
     }
 
     #[test]

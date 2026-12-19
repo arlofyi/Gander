@@ -478,6 +478,11 @@ impl DemoController {
     pub fn edit_network(&self, f: impl FnOnce(&mut NetworkView)) {
         f(&mut self.lock().network);
     }
+
+    /// Mutates the settings view (tests).
+    pub fn edit_settings(&self, f: impl FnOnce(&mut SettingsView)) {
+        f(&mut self.lock().settings);
+    }
 }
 
 fn closed_pairing(reason: Option<CloseReason>) -> PairingView {

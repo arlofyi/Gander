@@ -125,7 +125,7 @@ pub fn main_window(
         }))
         .show(ctx, |ui| nav(ui, page, cx, &mut out));
     page_layer(ctx, true, |ui| {
-        kill_band(ui, states, cx);
+        kill_band(ui, page, states, cx);
         match page {
             Page::Home => pages::home::show(ui, &mut states.home, cx),
             Page::Shares => pages::shares::show(ui, &mut states.shares, cx),
@@ -241,8 +241,9 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
         }
         if ui
             .add(
+                // Secondary, not filled: the page owns the one primary action of a screen.
                 Btn::new("Add a device")
-                    .kind(Kind::Primary)
+                    .kind(Kind::Secondary)
                     .icon(Icon::Plus)
                     .full_width(),
             )
@@ -253,11 +254,19 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
     });
 }
 
-/// The block at the top of the sidebar: a status dot and line, and the address devices connect
-/// to in mono. While someone is looking it carries the breathing live dot.
+/// The block at the top of the sidebar: a status dot and line, and under it the address devices
+/// connect to in mono (or, with no private network, what that means). While someone is looking it
+/// carries the breathing live dot. The sidebar is a fixed 232 px: every line wraps or is cut inside
+/// the block, so a long status never widens the sidebar or pushes the page.
 fn status_block(ui: &mut egui::Ui, data: &UiData) {
     let p = pal(ui);
     let (dot, text) = status_line(data);
+    // The countdown belongs to Home's "Paused" heading, beside Resume now: one place, not three.
+    let text = if dot == Dot::Off && data.status.paused_for.is_some() {
+        "Paused".to_owned()
+    } else {
+        text
+    };
     let address = data
         .network
         .bound
@@ -275,20 +284,50 @@ fn status_block(ui: &mut egui::Ui, data: &UiData) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 widgets::status_dot(ui, dot, 16.0);
-                let rt = if dot == Dot::Live {
-                    theme::semi(ui, &text, theme::LABEL, p.text_1)
-                } else {
-                    theme::label(ui, &text).color(p.text_1)
-                };
-                ui.add(egui::Label::new(rt).wrap());
+                // What is left of the row after the dot: the sentence wraps inside it.
+                let room = ui.available_width();
+                ui.allocate_ui_with_layout(
+                    Vec2::new(room, 0.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.set_width(room);
+                        let rt = if dot == Dot::Live {
+                            theme::semi(ui, &text, theme::LABEL, p.text_1)
+                        } else {
+                            theme::label(ui, &text).color(p.text_1)
+                        };
+                        ui.add(egui::Label::new(rt).wrap());
+                    },
+                );
             });
-            if let Some(a) = address {
+            // The address is one token and is cut if it must be; a sentence wraps.
+            if let Some(a) = &address {
                 ui.horizontal(|ui| {
                     ui.add_space(20.0);
                     ui.add(
                         egui::Label::new(theme::mono(ui, a).color(p.text_3))
                             .truncate()
                             .selectable(false),
+                    );
+                });
+            } else if data.network.interface.is_none() {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(20.0);
+                    let room = ui.available_width();
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(room, 0.0),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(room);
+                            ui.add(
+                                egui::Label::new(
+                                    theme::label(ui, "Only this computer can connect.")
+                                        .color(p.text_3),
+                                )
+                                .wrap()
+                                .selectable(false),
+                            );
+                        },
                     );
                 });
             }
@@ -381,8 +420,12 @@ pub(super) fn lower_first(text: &str) -> String {
     }
 }
 
-/// The status line under the computer's name, in the nav and the tray flyout.
+/// The status line under the computer's name, in the nav and the tray flyout. It follows the
+/// worst state, in the order Home's heading does ([`pages::home::blocker`]): a paused listener, no
+/// private network, a problem the connectivity check found, and only then the good news. The
+/// sidebar never says "Listening" in green while Home says "Needs attention".
 pub fn status_line(data: &UiData) -> (Dot, String) {
+    use pages::home::Blocker;
     let status = &data.status;
     if let Some(s) = &status.stream {
         let by = if s.audio {
@@ -392,26 +435,24 @@ pub fn status_line(data: &UiData) -> (Dot, String) {
         };
         return (Dot::Live, format!("{by} by {}", s.device_name));
     }
-    if let Some(left) = status.paused_for {
-        return (
-            Dot::Off,
-            format!("Paused \u{b7} {} left", format::countdown(left)),
-        );
-    }
-    let net = &data.network;
-    if net.interface.is_none() {
-        return (
-            Dot::Warn,
-            "Only this computer: no private network".to_owned(),
-        );
-    }
-    match net.adapter {
-        gander_core::protocol::host::TrustAdapterKind::Tailscale => {
-            (Dot::Ok, "Listening on Tailscale".to_owned())
+    match pages::home::blocker(data) {
+        Some(Blocker::Paused) => {
+            let left = status.paused_for.unwrap_or_default();
+            (
+                Dot::Off,
+                format!("Paused \u{b7} {} left", format::countdown(left)),
+            )
         }
-        gander_core::protocol::host::TrustAdapterKind::Generic => {
-            (Dot::Ok, "Listening on your private network".to_owned())
-        }
+        Some(Blocker::NoNetwork) => (Dot::Warn, "Not reachable yet".to_owned()),
+        Some(Blocker::Firewall) => (Dot::Warn, "Needs attention".to_owned()),
+        None => match data.network.adapter {
+            gander_core::protocol::host::TrustAdapterKind::Tailscale => {
+                (Dot::Ok, "Listening on Tailscale".to_owned())
+            }
+            gander_core::protocol::host::TrustAdapterKind::Generic => {
+                (Dot::Ok, "Listening on your private network".to_owned())
+            }
+        },
     }
 }
 
@@ -470,42 +511,48 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
         .show(ctx, |_| {});
 }
 
-/// The kill-switch result band (mockup 48) and the paused band ("paused from the menu").
-fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
-    let paused = cx.data.status.paused_for;
-    if states.kill.is_none() && paused.is_none() {
-        return;
-    }
-    let (title, mut body) = match &states.kill {
-        Some(k) => (
-            format!("Everyone was disconnected at {}.", k.at),
-            format!(
-                "{} Pairing is closed. Paired devices can reconnect; revoke a device to lock it out.",
-                k.summary()
-            ),
-        ),
-        None => (
-            "Gander is paused.".to_owned(),
-            "No device can connect and pairing is closed.".to_owned(),
-        ),
-    };
-    if let Some(left) = paused {
-        body.push_str(&format!(
-            " Gander is not listening for {} more.",
-            format::countdown(left)
-        ));
-    }
-    widgets::infobar_with(ui, Bar::Warn, Icon::Power, &title, &body, |ui| {
-        if paused.is_some() {
-            if ui.add(Btn::new("Resume now")).clicked() {
-                cx.ctrl.resume_listener();
-                states.kill = None;
-            }
-        } else if ui.add(Btn::new("Dismiss")).clicked() {
+/// The kill-switch result band (mockup 48) and, on pages other than Home, the paused band.
+///
+/// - What the kill switch did is one warning with Dismiss. It no longer repeats the countdown or
+///   carries Resume now: that is the "Paused" heading's job on Home.
+/// - A paused listener on any other page gets its own bar with Resume now. Home never shows it,
+///   because its heading already is that message (one "Paused", one countdown, one Resume).
+fn kill_band(ui: &mut egui::Ui, page: Page, states: &mut PageStates, cx: &Cx<'_>) {
+    if let Some(k) = &states.kill {
+        let title = format!("Everyone was disconnected at {}.", k.at);
+        let body = format!(
+            "{} Pairing is closed. Paired devices can reconnect; revoke a device to lock it out.",
+            k.summary()
+        );
+        let mut dismissed = false;
+        widgets::infobar_with(ui, Bar::Warn, Icon::Power, &title, &body, |ui| {
+            dismissed = ui.add(Btn::new("Dismiss")).clicked();
+        });
+        if dismissed {
             states.kill = None;
         }
-    });
-    ui.add_space(14.0);
+        ui.add_space(14.0);
+    }
+    if let Some(left) = cx.data.status.paused_for
+        && page != Page::Home
+    {
+        widgets::infobar_with(
+            ui,
+            Bar::Warn,
+            Icon::Pause,
+            "Gander is paused.",
+            &format!(
+                "No device can connect and pairing is closed. Listening again in {}.",
+                format::countdown(left)
+            ),
+            |ui| {
+                if ui.add(Btn::new("Resume now")).clicked() {
+                    cx.ctrl.resume_listener();
+                }
+            },
+        );
+        ui.add_space(14.0);
+    }
 }
 
 /// The Add a device window.
@@ -529,7 +576,7 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
 
     use super::*;
-    use crate::ui::controller::{FolderPicker, StreamSessionView};
+    use crate::ui::controller::{FolderPicker, HostController as _, StreamSessionView};
     use crate::ui::demo::{Call, DemoController};
     use crate::ui::pages::Outbox;
     use crate::ui::picker::ScriptedPicker;
@@ -597,7 +644,8 @@ mod tests {
         ] {
             h.get_by_label(title);
         }
-        h.get_by_label("Gander is ready");
+        // A new host has not finished setting up, and does not say it is ready.
+        h.get_by_label("Finish setting up");
         // The window draws its own title bar.
         for button in ["Minimise", "Maximise", "Close"] {
             h.get_by_label(button);
@@ -639,15 +687,95 @@ mod tests {
         assert!(h.state().out.open_add_device);
     }
 
+    /// The sample host with the problem its connectivity check finds cleared.
+    fn healthy() -> Arc<DemoController> {
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        ctrl.edit_network(|n| {
+            n.self_check = crate::ui::controller::SelfCheckView {
+                done: true,
+                ..Default::default()
+            }
+        });
+        ctrl
+    }
+
     #[test]
     fn the_sidebar_says_when_someone_is_looking() {
         let h = window(streaming(), Page::Settings);
         h.get_by_label_contains("Being viewed by Pixel 9");
-        let h = window(
-            Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now())),
-            Page::Settings,
-        );
+        let h = window(healthy(), Page::Settings);
         h.get_by_label_contains("Listening on Tailscale");
+    }
+
+    #[test]
+    fn the_sidebar_follows_the_worst_state_like_home_does() {
+        // Home says "Needs attention" while a firewall rule stops devices: so does the sidebar.
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let h = window(Arc::clone(&ctrl), Page::Settings);
+        h.get_by_label("Needs attention");
+        assert!(
+            h.query_by_label_contains("Listening on Tailscale")
+                .is_none()
+        );
+        let h = window(Arc::clone(&ctrl), Page::Home);
+        assert_eq!(
+            h.query_all_by_label("Needs attention").count(),
+            2,
+            "the sidebar and Home's heading say the same thing"
+        );
+        // Paused: the sidebar says so, without a second countdown.
+        ctrl.pause_listener(std::time::Duration::from_secs(592));
+        let h = window(ctrl, Page::Settings);
+        h.get_by_label("Paused");
+        assert!(
+            h.query_by_label_contains("9:52").is_some(),
+            "the band has it"
+        );
+        assert_eq!(h.query_all_by_label_contains("9:52").count(), 1);
+    }
+
+    #[test]
+    fn a_long_status_wraps_inside_the_sidebar() {
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        ctrl.edit_network(|n| {
+            n.interface = None;
+            n.bound.clear();
+        });
+        let h = window(ctrl, Page::Settings);
+        let line = h.get_by_label("Not reachable yet").rect();
+        let why = h.get_by_label("Only this computer can connect.").rect();
+        for r in [line, why] {
+            assert!(
+                r.right() <= SIDEBAR_WIDTH,
+                "{r:?} leaves the 232 px sidebar"
+            );
+        }
+        // The page starts where the sidebar ends: nothing widened it.
+        let page = h.get_by_label_contains("Start-up, appearance").rect();
+        assert!(page.left() >= SIDEBAR_WIDTH, "{page:?}");
+        assert!(page.left() < SIDEBAR_WIDTH + 40.0, "{page:?}");
+    }
+
+    #[test]
+    fn a_paused_listener_is_one_heading_with_one_resume_on_home_and_a_bar_elsewhere() {
+        let ctrl = healthy();
+        ctrl.pause_listener(std::time::Duration::from_secs(592));
+        // Home: the heading is the message; no banner, no second countdown, no network warning.
+        let h = window(Arc::clone(&ctrl), Page::Home);
+        assert_eq!(
+            h.query_all_by_label("Paused").count(),
+            2,
+            "the sidebar and Home's heading"
+        );
+        h.get_by_label("Resume now");
+        assert!(h.query_by_label("Gander is paused.").is_none());
+        assert_eq!(h.query_all_by_label_contains("9:52").count(), 1);
+        // Another page: the bar with Resume now is there, once.
+        let mut h = window(Arc::clone(&ctrl), Page::Devices);
+        h.get_by_label("Gander is paused.");
+        h.get_by_label("Resume now").click();
+        h.run();
+        assert!(ctrl.calls().contains(&Call::Resume));
     }
 
     #[test]
