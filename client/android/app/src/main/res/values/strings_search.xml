@@ -2,7 +2,6 @@
 <!-- Search everywhere, filters, recent searches and the offline notices (spec 2026-12-10, Part 3). -->
 <resources>
     <!-- Offline -->
-    <string name="offline_copy">Offline: showing the copy from %1$s.</string>
     <string name="offline_never_saved">This folder hasn\'t been opened before, so there is no saved copy. Gander can\'t reach %1$s right now.</string>
     <string name="connection_help">Connection help</string>
 

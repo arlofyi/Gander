@@ -84,6 +84,7 @@ import fyi.arlo.gander.ui.components.KeyCap
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
+import fyi.arlo.gander.ui.theme.Immersive
 import fyi.arlo.gander.core.data.stream.ControlMode
 import fyi.arlo.gander.core.data.stream.EndCause
 import fyi.arlo.gander.core.data.stream.FrontStatus
@@ -353,25 +354,33 @@ private fun ModeSwitch(mode: ControlMode, onToggleMode: () -> Unit, modifier: Mo
     }
 }
 
-/** What stands in for the toolbar while it is hidden: a small grab bar at the top that brings it back. */
+/**
+ * What stands in for the toolbar while it is hidden: a small grab bar at the top that brings it back.
+ * While a session exists ([live]) the live dot sits beside it, so "someone is looking at your computer"
+ * stays visible with the bars away (the toolbar carries the same dot when it is up).
+ */
 @Composable
-fun StreamChromeHandle(onShow: () -> Unit, modifier: Modifier = Modifier) {
-    val c = GanderTheme.colors
-    val label = stringResource(R.string.stream_show_controls)
-    Box(
+fun StreamChromeHandle(onShow: () -> Unit, modifier: Modifier = Modifier, live: Boolean = false) {
+    val label = stringResource(if (live) R.string.stream_show_controls_live else R.string.stream_show_controls)
+    Row(
         modifier = modifier
-            .size(width = 112.dp, height = 48.dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 112.dp)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onShow)
             .semantics { contentDescription = label }
             .testTag(StreamTags.CHROME_HANDLE),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (live) StatusDot(StatusKind.LIVE)
+        // The stream sits on an always-dark backdrop whatever the theme, so the bar is light with a dark edge:
+        // visible over a dark window and over a white document alike (a theme-coloured bar vanished in dark mode).
         Box(
             Modifier
                 .size(width = 44.dp, height = 6.dp)
                 .clip(GanderShape.Pill)
-                .background(c.surface.copy(alpha = 0.72f))
-                .border(1.dp, c.line, GanderShape.Pill),
+                .background(Immersive.Content.copy(alpha = 0.8f))
+                .border(1.dp, Immersive.Background.copy(alpha = 0.5f), GanderShape.Pill),
         )
     }
 }
@@ -463,7 +472,7 @@ fun StateBanner(
             Text(banner.text(host, app), style = MaterialTheme.typography.bodyMedium)
             if (banner.isBusy()) GanderProgress(fraction = null, modifier = Modifier.padding(top = 8.dp))
             if (banner is StreamBanner.PickWindow) {
-                PickCountdown(banner, pickSecondsLeft)
+                PickCountdown(pickSecondsLeft)
                 PickWindowList(banner, onPick)
             }
             if (banner == StreamBanner.Paused(StreamReason.FOCUS_LOST)) BringToFront(host, front, onBringToFront)
@@ -499,12 +508,14 @@ private fun BringToFront(host: String, front: FrontStatus, onBringToFront: () ->
 /**
  * How long the host still waits for a pick: the seconds in tabular figures and a bar that drains, so
  * "within 30 seconds" is something you can watch rather than a number you must remember. The host ends
- * the session at zero. A new list of windows, or a window that vanished, starts the wait over.
+ * the session at zero. The wait starts once, when the picker appears; a new list of windows or a window
+ * that vanished (the pick starts over, the clock does not) does not restart it, because the host's 30 s
+ * run from entering the pick. It starts again only if the picker goes away and comes back.
  */
 @Composable
-private fun PickCountdown(pick: StreamBanner.PickWindow, fixed: Int?) {
+private fun PickCountdown(fixed: Int?) {
     val total = StreamStateMachine.PICK_TIMEOUT_SECONDS
-    val left = rememberPickSecondsLeft(restartKey = pick.candidates to pick.windowGone, fixed = fixed, total = total)
+    val left = rememberPickSecondsLeft(fixed = fixed, total = total)
     Column(modifier = Modifier.padding(top = 8.dp).testTag(StreamTags.PICK_COUNTDOWN), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             pluralStringResource(R.plurals.stream_pick_left, left, left),
@@ -515,12 +526,12 @@ private fun PickCountdown(pick: StreamBanner.PickWindow, fixed: Int?) {
     }
 }
 
-/** Whole seconds left of [total], ticking once a second from the moment [restartKey] last changed. */
+/** Whole seconds left of [total], ticking once a second from the moment this first composed (and no later: no key). */
 @Composable
-private fun rememberPickSecondsLeft(restartKey: Any, fixed: Int?, total: Int): Int {
+private fun rememberPickSecondsLeft(fixed: Int?, total: Int): Int {
     if (fixed != null) return fixed.coerceIn(0, total)
-    val start = remember(restartKey) { SystemClock.elapsedRealtime() }
-    val now by produceState(initialValue = start, start) {
+    val start = remember { SystemClock.elapsedRealtime() }
+    val now by produceState(initialValue = start) {
         while (true) {
             delay(1_000)
             value = SystemClock.elapsedRealtime()

@@ -376,7 +376,12 @@ private fun DerivedCachesRow(bytes: Long, onClear: () -> Unit) {
             leading = { TypeTile(GanderIcons.Image) },
             trailing = {
                 TextButton(onClick = onClear, enabled = bytes > 0, modifier = Modifier.testTag(StorageTags.CLEAR_DERIVED)) {
-                    Text(stringResource(R.string.storage_derived_clear), color = GanderTheme.colors.text, fontWeight = FontWeight.SemiBold)
+                    // Nothing to clear: the word is muted (an explicit colour would hide that the button is off).
+                    Text(
+                        stringResource(R.string.storage_derived_clear),
+                        color = if (bytes > 0) GanderTheme.colors.text else GanderTheme.colors.text3,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             },
         )

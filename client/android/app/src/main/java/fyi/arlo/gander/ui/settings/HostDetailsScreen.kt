@@ -157,7 +157,7 @@ fun HostDetailsContent(
                                 host.addresses.forEach { Text(it, style = GanderTheme.type.mono, color = c.text) }
                             }
                         }
-                        Text(stringResource(R.string.host_details_port, host.port), style = GanderTheme.type.mono, color = c.text3)
+                        Text(stringResource(R.string.host_details_port, host.port), style = GanderTheme.type.mono, color = c.text2)
                     }
                 }
                 SettingsGroup(

@@ -8,6 +8,7 @@
     <string name="stream_end_named">End %1$s</string>
     <string name="stream_leave_named">Close %1$s</string>
     <string name="stream_show_controls">Show stream controls</string>
+    <string name="stream_show_controls_live">Show stream controls. The stream is live</string>
     <string name="stream_mode_direct">Direct touch</string>
     <string name="stream_mode_trackpad">Trackpad</string>
     <string name="stream_mode_switch">Touch mode: %1$s. Tap to switch.</string>

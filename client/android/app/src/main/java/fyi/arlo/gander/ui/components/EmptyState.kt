@@ -49,6 +49,8 @@ fun EmptyState(
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
+            // Explicit: outside a Surface the default content colour is black (unreadable on the dark `bg`).
+            color = GanderTheme.colors.text,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp),
         )

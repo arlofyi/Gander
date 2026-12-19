@@ -84,7 +84,7 @@ fun LicencesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, initiallyO
                         stringResource(R.string.licences_intro),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GanderTheme.colors.text2,
-                        modifier = Modifier.padding(horizontal = screenGutter(), vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = screenGutter() + RowInset, vertical = 8.dp),
                     )
                 }
                 items(Licences, key = { it.id }) { licence -> LicenceEntry(licence, initiallyOpen == licence.id) }
@@ -125,7 +125,7 @@ private fun LicenceEntry(licence: Licence, startOpen: Boolean) {
             Column {
                 GroupDivider()
                 Text(
-                    text = text ?: stringResource(R.string.licences_unreadable),
+                    text = text?.let(::unwrapLicence) ?: stringResource(R.string.licences_unreadable),
                     style = GanderTheme.type.mono,
                     color = GanderTheme.colors.text2,
                     modifier = Modifier.padding(horizontal = RowInset, vertical = 14.dp).testTag(LicenceTags.text(licence.id)),
@@ -134,3 +134,38 @@ private fun LicenceEntry(licence: Licence, startOpen: Boolean) {
         }
     }
 }
+
+/**
+ * The licence text as a reader wants it: the files are hard-wrapped at about 70 columns, which in a
+ * narrower mono column breaks every line twice. Lines within a paragraph are joined with a space; blank
+ * lines still separate paragraphs, a line in capitals ("PREAMBLE") keeps its own line, and the rows of
+ * dashes the text file uses as rules are dropped. Only whitespace and those rules change, never a word.
+ */
+internal fun unwrapLicence(raw: String): String {
+    val paragraphs = mutableListOf<String>()
+    val current = StringBuilder()
+    fun flush() {
+        if (current.isNotEmpty()) paragraphs += current.toString()
+        current.clear()
+    }
+    for (line in raw.replace("\r\n", "\n").lines()) {
+        val text = line.trim()
+        when {
+            text.isEmpty() -> flush()
+            text.all { it == '-' || it == '=' } -> flush()
+            HEADING.matches(text) -> {
+                flush()
+                paragraphs += text
+            }
+            else -> {
+                if (current.isNotEmpty()) current.append(' ')
+                current.append(text)
+            }
+        }
+    }
+    flush()
+    return paragraphs.joinToString("\n\n")
+}
+
+/** A heading of the licence: capitals, spaces and an ampersand, such as "DEFINITIONS" or "PERMISSION & CONDITIONS". */
+private val HEADING = Regex("[A-Z][A-Z &]+")

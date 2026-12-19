@@ -386,7 +386,7 @@ fun StreamScreenContent(
             enter = fadeIn(GanderTheme.motion.defaultEffectsSpec()),
             exit = fadeOut(GanderTheme.motion.fastEffectsSpec()),
         ) {
-            StreamChromeHandle(onShow = { chromeShown = true })
+            StreamChromeHandle(onShow = { chromeShown = true }, live = phase.isLive())
         }
     }
 

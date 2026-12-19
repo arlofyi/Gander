@@ -209,7 +209,7 @@ class BrowserScreenTest {
     }
 
     @Test
-    fun aSnapshotShownBecauseTheHostIsUnreachableCarriesTheCachedChip() {
+    fun aSnapshotShownBecauseTheHostIsUnreachableSaysItIsCachedInItsBanner() {
         seed()
         fake.offlineCachedAtMillis = System.currentTimeMillis() - 3 * 3_600_000L
         launch()
@@ -219,7 +219,7 @@ class BrowserScreenTest {
     }
 
     @Test
-    fun aLiveListingHasNoCachedChip() {
+    fun aLiveListingHasNoCachedBanner() {
         seed()
         launch()
         awaitText("Deck.pptx")

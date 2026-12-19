@@ -1,5 +1,10 @@
 package fyi.arlo.gander.screenshots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import fyi.arlo.gander.core.data.stream.ControlMode
 import fyi.arlo.gander.core.data.stream.EndCause
 import fyi.arlo.gander.core.data.stream.FrameSize
@@ -12,9 +17,11 @@ import fyi.arlo.gander.core.net.protocol.StreamReason
 import fyi.arlo.gander.testing.FakeDeviceAuthenticator
 import fyi.arlo.gander.ui.lock.LockScreen
 import fyi.arlo.gander.ui.stream.GestureOutput
+import fyi.arlo.gander.ui.stream.StreamChromeHandle
 import fyi.arlo.gander.ui.stream.StreamControls
 import fyi.arlo.gander.ui.stream.StreamScreenContent
 import fyi.arlo.gander.ui.stream.StreamScreenState
+import fyi.arlo.gander.ui.theme.Immersive
 import org.junit.Test
 
 class LockShotTest : ScreenshotTest() {
@@ -72,5 +79,17 @@ class StreamShotTest : ScreenshotTest() {
         show("streaming", StreamPhase.Streaming)
         show("paused", StreamPhase.Paused(StreamReason.FOCUS_LOST))
         show("pick-window", StreamPhase.PickWindow(listOf("Q3 review deck.pptx - PowerPoint", "Q3 review deck (2).pptx - PowerPoint")))
+    }
+
+    /** What stands in for the toolbar once it has stepped aside: the grab bar, with the live dot while a session exists. */
+    @Test
+    fun handle() {
+        for ((name, live) in listOf("handle-live" to true, "handle-idle" to false)) {
+            shoot("stream", name, variants = listOf(Variant.PHONE_LIGHT, Variant.PHONE_DARK)) {
+                Box(Modifier.fillMaxSize().background(Immersive.StreamBackdrop), contentAlignment = Alignment.TopCenter) {
+                    StreamChromeHandle(onShow = {}, live = live)
+                }
+            }
+        }
     }
 }

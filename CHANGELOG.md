@@ -346,7 +346,7 @@
   (a full-height line was cut into a curve by the card's corners), the action under a banner's
   sentence ("Retry") starts on the sentence's left edge, and the shared-folders banner says "Cached
   2 hr. ago" as its title instead of holding a chip. The chips under the browser's tabs wrap instead
-  of scrolling, so "Cached 2 hr. ago" is no longer cut off at the edge of a phone. Pairing's bar no
+  of scrolling. Pairing's bar no
   longer repeats "Waiting for approval" (the body says it once, with the computer's name); a relayed
   computer says "Passing through a Tailscale server" under its "Relayed" chip; "Check downloads" is
   "Verify downloaded files"; the window picker shows its 30 seconds as a draining bar with the seconds
@@ -362,6 +362,18 @@
   only loop in the app; still when animations are removed), as the design document says it should.
   Follow-up, not in this round: a generated list of every bundled library on the Font licences
   screen (it lists the two typefaces only).
+- Review round 2: the window picker's countdown starts once, when the picker appears (a new list of
+  windows or a vanished window no longer sets it back to 30 s). The empty states' title is `text-1`
+  (it was black on the dark background of the two-pane browser). The path under the browser's title has
+  48 x 48 dp (at least) touch boxes inside the 64 dp bar: the name sits at the top, the boxes reach up
+  behind its lower edge, the words sit below it. The browser's "Cached" chip is gone: the offline banner
+  is titled "Cached 2 hr. ago · Can't reach studio-pc", as on the shared-folders screen. While the stream
+  toolbar is hidden its grab bar carries the live dot (and is now a light bar with a dark edge, visible
+  on the always-dark stream backdrop in dark mode too). Licence texts are shown as paragraphs, not at the
+  files' 70-column wrap, and the introduction starts on the row text's edge; "Clear" under Thumbnails and
+  previews is muted when there is nothing to clear; the port in host details is `text-2`; the sample deck
+  thumbnail has a slate tab instead of a live-orange one. The file-sheet section of the Android client
+  spec now says the three options are always listed Preview, Fetch, Stream.
 
 ## 0.1.1 - 2026-11-03
 

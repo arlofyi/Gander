@@ -69,7 +69,7 @@ Manual DI through a single `AppGraph` object.
 | Add host | scan QR / enter address; progress; SAS screen; success | pairing spec flows A and B |
 | Shares | list of shares with permission chips (preview/fetch/stream) | `shares.updated` refreshes |
 | Browser | list/grid toggle, sort, kinds filter, search field, breadcrumb, multi-select (Fetch many), "Recent" tab at share root | paged by cursor; thumbnails via Coil with visible-first priority and cancellation on scroll |
-| File sheet | name, size, dates, flags, metadata (`stat?meta=1`), Preview/Fetch/Stream buttons with hints and default | default per extension stored in DataStore; network-aware rule (metered -> Preview/Stream first) |
+| File sheet | name, size, dates, flags, metadata (`stat?meta=1`), the three options Preview, Fetch, Stream with hints, and one run button | the order is fixed (Preview, Fetch, Stream) whatever the file or network; the suggested one carries a "Suggested" tag and is preselected, never moved; a row that is not available keeps its place with its reason; suggestion per extension stored in DataStore; network-aware rule (metered and a large file: no Fetch suggestion) |
 | Preview: pages | horizontal pager of page images with pinch zoom, page counter, "Fetch this file" shortcut | prefetch n+1; pages cached by etag+page+width |
 | Preview: image | zoomable image at phone width, "View original (Fetch)" | |
 | Preview: text | monospace viewer, encoding shown, load more | highlighting via a small Kotlin tokenizer for common languages; not a requirement |
@@ -107,6 +107,9 @@ else if phone has a handler for the MIME type and (not metered or size < 25 MiB)
 else if preview available -> Preview
 else -> Fetch (with size warning on metered)
 ```
+These rules choose the suggestion (the tag and the preselection) only. The file sheet always lists the
+three options in the order Preview, Fetch, Stream (changed 2026-12-19: rows that move per file cost a
+re-read every time); an option that is not available keeps its place and shows why.
 `stream_only_types` ships with: blend, psd, ai, indd, dwg, dxf, skp, step, stp, f3d, kicad_pcb,
 kicad_sch, aep, prproj, drp, als, flp, logicx, cpr, sln, ipynb, accdb, mpp, vsdx, max, ma, mb,
 zpr, sbs, sbsar, uasset, unity, mat, slx, and any extension the host reports `preview: none`

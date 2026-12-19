@@ -13,14 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import fyi.arlo.gander.R
-import fyi.arlo.gander.ui.components.ChipStyle
-import fyi.arlo.gander.ui.components.GanderChip
-import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
 
@@ -56,16 +51,4 @@ fun InfoChip(
             )
         }
     }
-}
-
-/** The "Cached <relative time>" chip shown on listings and share lists that are stored snapshots. */
-@Composable
-fun CachedChip(cachedAtMillis: Long, modifier: Modifier = Modifier) {
-    GanderChip(
-        text = stringResource(R.string.cached_chip, relativeTimeText(cachedAtMillis)),
-        icon = GanderIcons.Clock,
-        style = ChipStyle.SELECTED,
-        selected = false,
-        modifier = modifier,
-    )
 }

@@ -96,7 +96,8 @@ private fun page(canvas: Canvas, paint: Paint) {
 
 private fun slide(canvas: Canvas, paint: Paint) {
     canvas.drawColor(Color.rgb(29, 42, 48))
-    paint.color = Color.rgb(226, 104, 42)
+    // A pale slate tab, not the live orange: orange means "someone is looking" and must not turn up in a sample file.
+    paint.color = Color.rgb(214, 222, 226)
     canvas.drawRect(14f, 14f, 22f, 44f, paint)
     paint.color = Color.WHITE
     canvas.drawRect(32f, 18f, 130f, 28f, paint)

@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -110,7 +112,6 @@ import fyi.arlo.gander.core.data.browse.SortOrder
 import fyi.arlo.gander.core.data.browse.SortSpec
 import fyi.arlo.gander.core.data.browse.ViewMode
 import fyi.arlo.gander.core.net.protocol.Entry
-import fyi.arlo.gander.ui.common.CachedChip
 import fyi.arlo.gander.ui.common.ErrorPanel
 import fyi.arlo.gander.ui.common.relativeTimeText
 import fyi.arlo.gander.ui.common.text
@@ -548,69 +549,100 @@ private fun BrowserTabs(state: BrowserUiState, actions: BrowserActions) {
  * The bar's title: the open folder's name, and under it where it sits, as a path you can jump along:
  * the computer (a plain label, the share list is one Back away), then the share and each folder above
  * this one. The folder itself is the title, so it is not repeated as the last crumb; at the root of a
- * share only the computer is left. The crumbs are 28 dp high: the bar is 64 dp, and Back is the 48 dp way up.
+ * share only the computer is left.
+ *
+ * The bar is 64 dp and the path must still be 48 dp to touch, so the two share the height: the name sits
+ * at the top and the crumbs' 48 dp boxes run up to the foot of the bar, reaching behind the name's lower
+ * edge (the name is not interactive); the crumb text itself sits below the name.
  */
 @Composable
 private fun BarTitle(state: BrowserUiState, actions: BrowserActions) {
     val title = state.crumbs.lastOrNull()?.label ?: state.shareName
-    Column(verticalArrangement = Arrangement.Center) {
+    val hasPath = state.tab == BrowserTab.FILES && (state.hostName.isNotEmpty() || state.crumbs.size > 1)
+    Box(Modifier.fillMaxWidth().height(BAR_HEIGHT)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(if (hasPath) Alignment.TopStart else Alignment.CenterStart)
+                .padding(top = if (hasPath) 6.dp else 0.dp),
         )
-        if (state.tab == BrowserTab.FILES) Breadcrumb(state, actions)
+        if (hasPath) Breadcrumb(state, actions, Modifier.align(Alignment.BottomStart))
     }
 }
 
+/** What a [TopAppBar] is high: the title block fills it. */
+private val BAR_HEIGHT = 64.dp
+
+/** The text of the path sits this far above the foot of its 48 dp boxes, clear of the name above it. */
+private val CRUMB_BASELINE_GAP = 6.dp
+
 @Composable
-private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions) {
+private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions, modifier: Modifier = Modifier) {
     val c = GanderTheme.colors
     // Every crumb but the last: the last is the title above.
     val crumbs = state.crumbs.dropLast(1)
     val hasHost = state.hostName.isNotEmpty()
-    if (!hasHost && crumbs.isEmpty()) return
     val listState = rememberLazyListState()
-    LaunchedEffect(crumbs.size) { listState.scrollToItem(if (hasHost) crumbs.size else crumbs.lastIndex) }
+    LaunchedEffect(crumbs.size) { listState.scrollToItem(if (hasHost) crumbs.size else crumbs.lastIndex.coerceAtLeast(0)) }
     LazyRow(
         state = listState,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag(BrowserTags.BREADCRUMB),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hasHost) {
             item(key = "host") {
-                Row(modifier = Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(GanderIcons.Desktop, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = state.hostName,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = c.text3,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
+                Box(Modifier.height(48.dp), contentAlignment = Alignment.BottomStart) {
+                    Row(
+                        modifier = Modifier.padding(bottom = CRUMB_BASELINE_GAP).height(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(GanderIcons.Desktop, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = state.hostName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.text3,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
             }
         }
         itemsIndexed(crumbs, key = { _, crumb -> crumb.path }) { index, crumb ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (index > 0 || hasHost) {
-                    Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
+                    Box(Modifier.height(48.dp), contentAlignment = Alignment.BottomStart) {
+                        Icon(
+                            GanderIcons.Chevron,
+                            contentDescription = null,
+                            tint = c.text3,
+                            modifier = Modifier.padding(bottom = CRUMB_BASELINE_GAP + 2.dp).size(16.dp),
+                        )
+                    }
                 }
-                Text(
-                    text = crumb.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = c.text2,
-                    maxLines = 1,
+                // A 48 x 48 dp (at least) box to touch, a compact word to look at.
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 28.dp)
+                        .height(48.dp)
+                        .widthIn(min = 48.dp)
                         .clickable(role = Role.Button) { actions.onCrumbClick(crumb.path) }
-                        .padding(horizontal = 6.dp)
-                        .wrapContentHeight(Alignment.CenterVertically),
-                )
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    Text(
+                        text = crumb.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = c.text2,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = CRUMB_BASELINE_GAP).height(20.dp).wrapContentHeight(Alignment.CenterVertically),
+                    )
+                }
             }
         }
     }
@@ -649,7 +681,7 @@ private fun SortChips(state: BrowserUiState, onOpen: () -> Unit) {
     val sortDescription = stringResource(R.string.browser_sort)
     val filterText = stringResource(kindsLabel(state.kinds))
     val filterDescription = stringResource(R.string.browser_filter)
-    // A row that wraps, not one that scrolls: the "Cached" chip used to run off the right edge of a phone.
+    // A row that wraps, not one that scrolls: a long label or a large font must not run a chip off the edge.
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -679,7 +711,6 @@ private fun SortChips(state: BrowserUiState, onOpen: () -> Unit) {
                 stateDescription = filterText
             },
         )
-        state.listing.cachedAtMillis?.let { CachedChip(it) }
     }
 }
 
@@ -830,12 +861,12 @@ private fun FilesBody(state: BrowserUiState, actions: BrowserActions, highlighte
             Banner(
                 tone = BannerTone.WARN,
                 icon = GanderIcons.Cloud,
-                title = stringResource(R.string.offline_copy, relativeTimeText(notice.cachedAtMillis)),
+                // "Cached 2 hr. ago · Can't reach studio-pc": the same words as the shared folders' banner.
+                title = stringResource(R.string.browser_offline_cached_title, relativeTimeText(notice.cachedAtMillis), hostLabel),
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag(BrowserTags.CACHED),
             ) {
-                Text(stringResource(R.string.browser_offline_title, hostLabel), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.browser_offline_fix), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BannerAction(stringResource(R.string.action_retry), actions.onRefresh)
