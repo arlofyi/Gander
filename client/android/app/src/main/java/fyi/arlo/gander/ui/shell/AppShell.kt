@@ -1,5 +1,10 @@
 package fyi.arlo.gander.ui.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,7 +132,12 @@ fun GanderAppShell(
                         },
                     ),
             ) { content() }
-            if (chrome.bottomBar) ShellBottomBar(chrome.selected, downloadsBusy, onNavigate)
+            val motion = GanderTheme.motion
+            AnimatedVisibility(
+                visible = chrome.bottomBar,
+                enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
+                exit = slideOutVertically(motion.fastSpatialSpec()) { it } + fadeOut(motion.fastEffectsSpec()),
+            ) { ShellBottomBar(chrome.selected, downloadsBusy, onNavigate) }
         }
     }
 }

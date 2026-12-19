@@ -250,6 +250,10 @@
   error states where they exist, phone and tablet, light and dark, into
   `app/src/test/screenshots`. `recordRoborazziDebug` writes them, `verifyRoborazziDebug` compares;
   a plain `testDebugUnitTest` does neither.
+- A4 navigation motion: going deeper is a shared axis on X (the new screen slides 30 dp in and
+  fades, mirrored on Back, 300 ms), switching between Computers, Downloads and Settings is a
+  fade through, a viewer cross-fades; with "Remove animations" every change is a 100 ms fade. Predictive back
+  is on (`enableOnBackInvokedCallback`), and the bottom bar slides in and out with the screen's chrome.
 
 ## 0.1.1 - 2026-11-03
 

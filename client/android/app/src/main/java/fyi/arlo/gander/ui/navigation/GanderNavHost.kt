@@ -123,10 +123,15 @@ fun GanderNavHost(
             },
         )
     }
+    val transitions = rememberNavTransitions()
     NavHost(
         navController = navController,
         startDestination = Routes.HOSTS,
         modifier = modifier,
+        enterTransition = transitions.enter,
+        exitTransition = transitions.exit,
+        popEnterTransition = transitions.popEnter,
+        popExitTransition = transitions.popExit,
     ) {
         hostsGraph(graph, navController)
         browserGraph(graph, navController, fileActions, onFetchSelected, onZipFolder)
