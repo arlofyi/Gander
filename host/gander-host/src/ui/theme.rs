@@ -92,7 +92,7 @@ pub struct Palette {
     pub surface_3: Color32,
     /// Hairlines (decorative).
     pub line: Color32,
-    /// Control edges (3:1 for UI).
+    /// Control edges: at least 3:1 against `bg`, `surface_1` and `surface_2` (WCAG 1.4.11).
     pub outline: Color32,
     /// Titles and body text.
     pub text_1: Color32,
@@ -156,7 +156,7 @@ pub const LIGHT: Palette = Palette {
     surface_2: rgb(0xeef1f3),
     surface_3: rgb(0xe3e8eb),
     line: rgb(0xd5dce0),
-    outline: rgb(0x8a979e),
+    outline: rgb(0x7d8b93),
     text_1: rgb(0x142026),
     text_2: rgb(0x4a5a63),
     text_3: rgb(0x61707a),
@@ -185,7 +185,7 @@ pub const DARK: Palette = Palette {
     surface_2: rgb(0x1b2529),
     surface_3: rgb(0x233035),
     line: rgb(0x2a373d),
-    outline: rgb(0x56656c),
+    outline: rgb(0x607178),
     text_1: rgb(0xe8eef0),
     text_2: rgb(0xa9b6bc),
     text_3: rgb(0x7d8b92),
@@ -842,6 +842,23 @@ mod tests {
                 (p.text_1, p.danger_c),
             ] {
                 assert!(contrast(fg, bg) >= 7.0, "{fg:?} on {bg:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn control_edges_reach_3_to_1_on_every_surface_they_sit_on() {
+        // WCAG 1.4.11: the edge of a control, a switch track or a field is 3:1 against what is
+        // around it, which is the page, a card or (for fields) the `surface_2` fill. The
+        // hairline `line` is decorative and exempt.
+        for (p, name) in [(&LIGHT, "light"), (&DARK, "dark")] {
+            for (on, bg) in [
+                ("bg", p.bg),
+                ("surface_1", p.surface_1),
+                ("surface_2", p.surface_2),
+            ] {
+                let got = contrast(p.outline, bg);
+                assert!(got >= 3.0, "{name} outline on {on}: {got:.2} < 3.0");
             }
         }
     }

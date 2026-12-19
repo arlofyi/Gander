@@ -69,7 +69,7 @@ Same names on both platforms. Contrast ratios are WCAG 2.x against `bg` unless n
 | `surface-2` | `#eef1f3` | `#1b2529` | Sidebar, nav bar, inputs, hover |
 | `surface-3` | `#e3e8eb` | `#233035` | Pressed, selected row, chips, tonal buttons |
 | `line` | `#d5dce0` | `#2a373d` | Hairlines (decorative) |
-| `outline` | `#8a979e` | `#56656c` | Control edges, 3:1 for UI |
+| `outline` | `#7d8b93` | `#607178` | Control edges, 3:1 for UI on `bg`, `surface-1` and `surface-2` (3.2 / 3.7, 3.5 / 3.4, 3.1 / 3.1) |
 | `text-1` | `#142026` | `#e8eef0` | Titles, body (15.3 / 15.8) |
 | `text-2` | `#4a5a63` | `#a9b6bc` | Secondary (6.6 / 8.9) |
 | `text-3` | `#61707a` | `#7d8b92` | Metadata, captions, the floor for text (4.7 / 5.3) |

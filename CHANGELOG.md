@@ -18,6 +18,10 @@
   repeating motion (2.4 s). Motion is off when `[ui] reduce_motion` is set or the system asks for
   reduced animation (GNOME `enable-animations`, Windows `SPI_GETCLIENTAREAANIMATION`). Ten new
   icons, and the toast, flyout and pill code moved to `ui/overlays.rs`.
+- host-ui: the `outline` token (control edges, switch tracks, field borders) now reaches 3:1
+  against `bg`, `surface-1` and `surface-2` in both themes (light `#7d8b93`, dark `#607178`; it was
+  2.77:1 on `bg` in light and 2.83:1 on `surface-1` in dark). A test pins it, and the spec table
+  (`docs/design/2026-12-19-slate-and-signal.md` 3.1) carries the new values and ratios.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the
