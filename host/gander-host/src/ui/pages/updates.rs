@@ -56,15 +56,7 @@ pub fn last_check_text(v: &UpdateView, offset: time::UtcOffset) -> String {
     match &v.last_check {
         None => "Not checked yet.".to_owned(),
         Some((at, outcome)) => {
-            let at = at.to_offset(offset);
-            let when = format!(
-                "{:04}-{:02}-{:02} {:02}:{:02}",
-                at.year(),
-                u8::from(at.month()),
-                at.day(),
-                at.hour(),
-                at.minute()
-            );
+            let when = format::date_time(*at, offset);
             match outcome {
                 CheckOutcome::UpToDate => format!("Last checked {when}: Gander is up to date."),
                 CheckOutcome::Available { version } => {

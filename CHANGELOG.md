@@ -110,6 +110,13 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): Activity is a timeline of sentences, not a dump. Each event reads as
+  the sentence Home uses ("Pixel 9 downloaded Quarterly review.pptx", "from Documents") with its
+  time as `14:29` under a heading per day ("Today", "Yesterday", "Sat 31 Oct", "9 Dec 2025"); the
+  Device and Detail columns and the internal event names are gone from the page. The technical
+  record of an event (its kind, the device id, the address it came from, every field, the date and
+  time) is on hover. Dates elsewhere are written with the month spelled out ("21 Oct 2026",
+  "Last checked 2 Nov 2026, 14:07"), never `2026-10-21`.
 - host-ui (review round 1): the sidebar status follows the worst state, in the order Home's heading
   does: "Paused", "Not reachable yet", "Needs attention", and only then the green "Listening on
   Tailscale". It no longer says "Listening" while Home says "Needs attention". The status block

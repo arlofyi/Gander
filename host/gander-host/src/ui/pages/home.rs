@@ -824,10 +824,8 @@ pub fn event_line(e: &AuditEvent, devices: &[crate::ui::controller::DeviceRow]) 
             format!("{} came from an unexpected network identity", device()),
             "",
         ),
-        "identity.node_changed" => line(
-            format!("{} is on a new network node", device()),
-            text("node").unwrap_or(""),
-        ),
+        // The node's own name is a technical detail: Activity shows it on hover.
+        "identity.node_changed" => line(format!("{} is on a new network node", device()), ""),
         "kill_switch" => line("Everyone was disconnected".into(), ""),
         "listener.paused" => {
             let minutes = e
@@ -884,14 +882,31 @@ fn recent(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let last = rows.len() - 1;
         for (i, e) in rows.iter().enumerate() {
-            ui.push_id(i, |ui| event_row(ui, p, data, e, i < last));
+            ui.push_id(i, |ui| {
+                event_row(ui, p, data, e, i < last, None);
+            });
         }
     });
 }
 
-fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule_below: bool) {
+/// One event as a 36 px row: the time as `14:29` (tabular, so the column lines up), a problem's
+/// icon, the sentence and, muted behind it, where or why. Shared with the Activity page.
+/// `tint` fills the row (a problem in the log); the hairline under it is left off for the last.
+/// The row's response is for the caller's tooltip.
+pub(crate) fn event_row(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    data: &UiData,
+    e: &AuditEvent,
+    rule_below: bool,
+    tint: Option<egui::Color32>,
+) -> egui::Response {
     const HEIGHT: f32 = 36.0;
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
+    if let Some(fill) = tint {
+        ui.painter().rect_filled(rect, 0, fill);
+    }
     let pad = 16.0;
     let time_w = 48.0;
     let cell = |ui: &mut egui::Ui, from: f32, to: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -905,7 +920,7 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
         add(&mut child);
     };
     let x0 = rect.left() + pad;
-    // The time as "14:29", tabular so the column lines up; the seconds are in Activity.
+    // The time as "14:29", tabular so the column lines up; the seconds are in the hover details.
     cell(ui, x0, x0 + time_w, &mut |ui| {
         widgets::tabular(
             ui,
@@ -958,6 +973,7 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
             Stroke::new(1.0_f32, p.line),
         );
     }
+    response
 }
 
 /// `text` cut to fit `max_width` in `font`, with an ellipsis at the end: a sentence loses its
@@ -1379,7 +1395,8 @@ mod tests {
             line("identity.node_changed"),
             EventLine {
                 what: "Galaxy Tab S9 is on a new network node".into(),
-                muted: "tab-s9-2".into(),
+                // The node's own name is a technical detail, shown on hover in Activity.
+                muted: String::new(),
             }
         );
         // Unknown kinds fall back to the label, and a path is cut to its file name either way.
