@@ -1,5 +1,11 @@
 package fyi.arlo.gander.ui.browser
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -23,12 +29,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,12 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.browse.parentPath
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.core.net.protocol.EntryFlag
 import fyi.arlo.gander.core.net.protocol.EntryKind
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
@@ -68,7 +76,9 @@ fun GlyphKind.icon(): ImageVector = when (this) {
     GlyphKind.IMAGE -> GanderIcons.Image
     GlyphKind.PDF -> GanderIcons.Pdf
     GlyphKind.TEXT -> GanderIcons.Doc
-    GlyphKind.OFFICE -> GanderIcons.Slides
+    GlyphKind.DOC -> GanderIcons.Article
+    GlyphKind.SHEET -> GanderIcons.Sheet
+    GlyphKind.SLIDES -> GanderIcons.Slides
     GlyphKind.VIDEO -> GanderIcons.Video
     GlyphKind.AUDIO -> GanderIcons.Audio
     GlyphKind.ARCHIVE -> GanderIcons.Archive
@@ -86,8 +96,10 @@ fun EntryGlyph(
     modifier: Modifier = Modifier,
     size: Dp = ROW_GLYPH_SIZE,
     path: String? = null,
-    shape: RoundedCornerShape = GanderShape.Tile,
+    shape: Shape = GanderShape.Tile,
     glyphSize: Dp = 24.dp,
+    /** The picture is the element that grows into the viewer (rows and tiles of the browser only). */
+    sharedElement: Boolean = false,
 ) {
     val kind = remember(entry) { glyphKind(entry) }
     val c = GanderTheme.colors
@@ -105,7 +117,7 @@ fun EntryGlyph(
             modifier = Modifier.size(glyphSize),
             tint = if (folder) c.text else c.text2,
         )
-        if (path != null) EntryThumbnail(entry, path, size, Modifier.fillMaxSize())
+        if (path != null) EntryThumbnail(entry, path, size, Modifier.fillMaxSize(), shape, sharedElement)
     }
 }
 
@@ -140,8 +152,10 @@ private fun FlagIcons(entry: Entry) {
 private fun Entry.hasFlagIcons() = flags.any { it == EntryFlag.CLOUD_ONLY || it == EntryFlag.LINK || it == EntryFlag.HIDDEN }
 
 /**
- * A full-bleed file row (mockup 12): type tile, name, "size · date", flags. While selecting,
- * files carry a checkbox and folders are dimmed (they cannot be fetched as a whole yet).
+ * A full-bleed file row (mockup 12), 64 dp: a 40 dp type tile (radius 12, the thumbnail clipped to
+ * the same shape), the name, "size · date" in tabular figures, flags. Selecting tints the row to
+ * `surface-3` (animated); while selecting, files carry a checkbox and folders are dimmed (they
+ * cannot be fetched as a whole yet). A long press selects, with a haptic.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -153,9 +167,16 @@ fun EntryRow(
 ) {
     val entry = display.entry
     val c = GanderTheme.colors
+    val motion = GanderTheme.motion
+    val haptics = rememberGanderHaptics()
     val openable = entry.isOpenable()
     val dimFolder = display.selecting && !entry.isSelectable()
     val highlight = display.selected || display.highlighted
+    val tint by animateColorAsState(
+        targetValue = if (highlight) c.surface3 else c.surface3.copy(alpha = 0f),
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "row-tint",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -167,20 +188,27 @@ fun EntryRow(
                     Modifier
                 },
             )
-            .background(if (highlight) c.accentContainer else Color.Transparent)
+            .background(tint)
             .semantics { selected = display.selected || display.highlighted }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                hapticFeedbackEnabled = false,
+                onClick = onClick,
+                onLongClick = {
+                    haptics.longPress()
+                    onLongClick()
+                },
+            )
             .heightIn(min = 64.dp)
-            .padding(start = if (display.highlighted) 12.dp else 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+            .padding(start = if (display.highlighted) 8.dp else 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
             .alpha(if (!openable || dimFolder) 0.48f else 1f),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EntryGlyph(entry, path = display.path)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        EntryGlyph(entry, path = display.path, sharedElement = true)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 entry.name,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 22.sp),
+                style = MaterialTheme.typography.bodyLarge,
                 color = c.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -193,14 +221,18 @@ fun EntryRow(
             }
             Text(
                 entrySubtitle(entry),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                style = GanderTheme.type.captionNumeric,
                 color = c.text3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         if (entry.hasFlagIcons()) FlagIcons(entry)
-        if (display.selecting && entry.isSelectable()) {
+        AnimatedVisibility(
+            visible = display.selecting && entry.isSelectable(),
+            enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(motion.fastSpatialSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(motion.fastSpatialSpec()),
+        ) {
             Checkbox(
                 checked = display.selected,
                 onCheckedChange = null,
@@ -224,15 +256,28 @@ fun EntryGridCell(
 ) {
     val entry = display.entry
     val c = GanderTheme.colors
+    val haptics = rememberGanderHaptics()
     val highlight = display.selected || display.highlighted
+    val cardTone by animateColorAsState(
+        targetValue = if (highlight) c.surface3 else c.surface2,
+        animationSpec = GanderTheme.motion.defaultEffectsSpec(),
+        label = "cell-tint",
+    )
     Column(
         modifier = modifier
             .testTag(BrowserTags.entry(display.path))
             .alpha(if (entry.isOpenable()) 1f else 0.48f)
             .semantics(mergeDescendants = true) { selected = display.selected || display.highlighted }
             .clip(GanderShape.TileLarge)
-            .background(if (highlight) c.accentContainer else c.surface2)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .background(cardTone)
+            .combinedClickable(
+                hapticFeedbackEnabled = false,
+                onClick = onClick,
+                onLongClick = {
+                    haptics.longPress()
+                    onLongClick()
+                },
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -247,6 +292,7 @@ fun EntryGridCell(
                 shape = RoundedCornerShape(0.dp),
                 glyphSize = 32.dp,
                 modifier = Modifier.fillMaxSize(),
+                sharedElement = true,
             )
             if (EntryFlag.CLOUD_ONLY in entry.flags) {
                 Surface(
@@ -287,14 +333,14 @@ fun EntryGridCell(
         Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
             Text(
                 text = entry.name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.labelLarge,
                 color = c.text,
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
             )
             Text(
                 text = if (entry.kind == EntryKind.DIR) entrySubtitle(entry) else formatFileSize(entry.size),
-                style = MaterialTheme.typography.bodySmall,
+                style = GanderTheme.type.captionNumeric,
                 color = c.text3,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

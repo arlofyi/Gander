@@ -15,6 +15,7 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.roborazzi) apply false
     // WP-82 supply chain: the CycloneDX SBOM of the APK's runtime dependencies. Applied here, at
     // the root, so the app module's own build file is untouched; the plugin registers
     // `cyclonedxDirectBom` in every project and the block below configures the app's one.

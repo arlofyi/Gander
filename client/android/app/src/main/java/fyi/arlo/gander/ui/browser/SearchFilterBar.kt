@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.R
 import fyi.arlo.gander.core.data.browse.FileTypeGroup
 import fyi.arlo.gander.core.data.browse.KindsFilter
@@ -265,7 +264,7 @@ private fun <T> MenuChip(
 @Composable
 private fun CheckSlot(on: Boolean) {
     if (on) {
-        Icon(GanderIcons.Check, contentDescription = null, tint = GanderTheme.colors.accent)
+        Icon(GanderIcons.Check, contentDescription = null, tint = GanderTheme.colors.primary)
     } else {
         Spacer(Modifier.size(24.dp))
     }
@@ -276,7 +275,7 @@ private fun CheckSlot(on: Boolean) {
 fun FilteredOnPhoneNote(modifier: Modifier = Modifier) {
     Text(
         stringResource(R.string.search_filtered_on_phone),
-        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+        style = MaterialTheme.typography.bodySmall,
         color = GanderTheme.colors.text3,
         modifier = modifier
             .fillMaxWidth()

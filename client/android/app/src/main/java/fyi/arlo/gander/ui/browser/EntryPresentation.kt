@@ -11,13 +11,15 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** The placeholder glyph of an entry until thumbnails arrive (WP-24 draws the thumbnail over it). */
-enum class GlyphKind { FOLDER, IMAGE, PDF, TEXT, OFFICE, VIDEO, AUDIO, ARCHIVE, FILE }
+enum class GlyphKind { FOLDER, IMAGE, PDF, TEXT, DOC, SHEET, SLIDES, VIDEO, AUDIO, ARCHIVE, FILE }
 
 private val IMAGE_EXT = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "tif", "tiff", "svg", "raw", "dng", "cr2", "nef", "arw")
 private val VIDEO_EXT = setOf("mp4", "mkv", "mov", "avi", "webm", "m4v", "wmv", "mpg", "mpeg")
 private val AUDIO_EXT = setOf("mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "wma")
 private val ARCHIVE_EXT = setOf("zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz")
-private val OFFICE_EXT = setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf")
+private val DOC_EXT = setOf("doc", "docx", "odt", "rtf")
+private val SHEET_EXT = setOf("xls", "xlsx", "ods")
+private val SLIDES_EXT = setOf("ppt", "pptx", "odp", "key")
 private val TEXT_EXT = setOf("txt", "md", "csv", "json", "xml", "yaml", "yml", "log", "ini", "toml", "kt", "rs", "py", "js", "ts", "html", "css")
 
 /** Picks the glyph from the host's preview kind first (it knows), then the extension. */
@@ -27,7 +29,8 @@ fun glyphKind(entry: Entry): GlyphKind {
         PreviewKind.IMAGE -> return GlyphKind.IMAGE
         PreviewKind.PDF -> return GlyphKind.PDF
         PreviewKind.TEXT -> return GlyphKind.TEXT
-        PreviewKind.OFFICE -> return GlyphKind.OFFICE
+        // The host knows it is an Office file but not which; the extension says (a document if it does not).
+        PreviewKind.OFFICE -> return officeGlyph(entry.ext ?: entry.name.substringAfterLast('.', ""))
         PreviewKind.VIDEO_POSTER -> return GlyphKind.VIDEO
         PreviewKind.NONE, PreviewKind.UNKNOWN -> Unit
     }
@@ -37,6 +40,13 @@ fun glyphKind(entry: Entry): GlyphKind {
 /** The glyph of a file known only by its name (saved copies, downloads). */
 fun glyphKindForName(name: String): GlyphKind = glyphKindForExtension(name.substringAfterLast('.', ""))
 
+private fun officeGlyph(extension: String): GlyphKind =
+    when (extension.lowercase(Locale.ROOT)) {
+        in SHEET_EXT -> GlyphKind.SHEET
+        in SLIDES_EXT -> GlyphKind.SLIDES
+        else -> GlyphKind.DOC
+    }
+
 private fun glyphKindForExtension(extension: String): GlyphKind {
     val ext = extension.lowercase(Locale.ROOT)
     return when (ext) {
@@ -44,7 +54,9 @@ private fun glyphKindForExtension(extension: String): GlyphKind {
         in VIDEO_EXT -> GlyphKind.VIDEO
         in AUDIO_EXT -> GlyphKind.AUDIO
         in ARCHIVE_EXT -> GlyphKind.ARCHIVE
-        in OFFICE_EXT -> GlyphKind.OFFICE
+        in DOC_EXT -> GlyphKind.DOC
+        in SHEET_EXT -> GlyphKind.SHEET
+        in SLIDES_EXT -> GlyphKind.SLIDES
         "pdf" -> GlyphKind.PDF
         in TEXT_EXT -> GlyphKind.TEXT
         else -> GlyphKind.FILE

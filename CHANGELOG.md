@@ -472,6 +472,151 @@
   are on `GanderApi.search`. `FileTypeVectorsTest` compares the Kotlin type groups with
   `protocol/test-vectors/filetypes.json` once the host publishes it (skipped until then).
 
+### Client (Android): Slate & Signal UI (2026-12-19)
+
+- A1 theme and tokens: the colour tokens of the new direction (`bg`, three surfaces, ink `primary`,
+  teal `accent` for focus, links, progress and info, orange `live` only for "someone is looking"),
+  Inter and JetBrains Mono bundled in `res/font` (SIL OFL 1.1, texts in `assets/licenses`), a full
+  Material 3 type scale with tabular figures, the new shape and spacing tokens, Gander's own motion
+  scheme (springs, or snap and 100 ms fades with reduced motion), a launch splash (the Lens on `bg`)
+  and a JVM contrast test over the token table. The accent tokens were renamed `live` first.
+- A2 component kit: selection (chips, list rows, segmented control, the browser's selection bar,
+  the nav indicator) is ink and tone instead of orange; sticky keys are ink and 48 dp; buttons are
+  pills with an animated press colour; the suggested action panel is a plain card with an ink tag;
+  banners, status and the live label keep orange for "someone is looking" only; progress, pinned
+  files and the scan frame use the teal accent. New `Skeleton.kt` (shimmer, delayed skeleton rows)
+  and `Haptics.kt`. Components no longer carry inline font sizes.
+- A3 screenshot harness: Roborazzi 1.82.0 on Robolectric 4.18.1 (sdk 34) renders the main screens
+  (computers, shared folders, browser, file sheet and detail, pairing, settings, storage, host
+  details, about and updates, lock, stream chrome, navigation shell) in empty, loading, offline and
+  error states where they exist, phone and tablet, light and dark, into
+  `app/src/test/screenshots`. `recordRoborazziDebug` writes them, `verifyRoborazziDebug` compares;
+  a plain `testDebugUnitTest` does neither.
+- A4 navigation motion: going deeper is a shared axis on X (the new screen slides 30 dp in and
+  fades, mirrored on Back, 300 ms), switching between Computers, Downloads and Settings is a
+  fade through, a viewer cross-fades; with "Remove animations" every change is a 100 ms fade. Predictive back
+  is on (`enableOnBackInvokedCallback`), and the bottom bar slides in and out with the screen's chrome.
+- A5 computers and files: the computers screen has a large title that collapses into the bar,
+  host cards (radius 16, resting elevation) with presence, the relay chip and a one-line relay
+  note, a designed empty state and a delayed skeleton; the shared folders of a computer are cards
+  too. The browser's title collapses as the list scrolls and a breadcrumb starts at the computer;
+  rows are 64 dp with a 40 dp tile (radius 12) whose thumbnail is clipped to the same shape and
+  figures in tabular type; opening a folder slides the list in from the right and going up slides
+  it from the left (a fade with "Remove animations"); rows and tiles animate in and out and
+  selection tints to `surface-3`. Loading is one delayed skeleton (no progress bar beside it), the
+  empty folder can be pulled to refresh, and a long press and a pull give a haptic tick. No inline
+  font sizes remain in these screens.
+- A7 thumbnail to preview: a file's thumbnail in the browser grows into its viewer as a shared
+  element (and shrinks back on Back), and the viewer opens with that cached picture as its first
+  frame at the picture's own proportions, with the progress card over it. The viewer's bars fade
+  out after 3 seconds (longer when an accessibility service asks for more time, never while touch
+  exploration is on) and a tap on the picture brings them back; the sheet closes before Preview
+  opens on a phone. Reduced motion snaps the move and cross-fades. Viewers drawn on their own keep
+  their bars, so the viewer tests are unchanged.
+- A6 file sheet: the Preview / Fetch / Stream choice is three radio rows that say which device does
+  the work (the chosen row shows the work rail, the suggested one carries an ink "Suggested" tag),
+  and one full-width button at the foot runs the choice: "Preview", "Fetch 2 MB", "Open saved copy"
+  or "Stream from <computer>", in orange only for Stream. Choosing gives a haptic tick and runs
+  nothing; the button runs it. The header shows the file's real thumbnail (the sheet brings its own
+  thumbnail scope), and size, pages or duration and date are one tabular line instead of a
+  table. The tablet detail pane uses the same rows and button. Downloads: a running fetch shows its
+  size, speed-smoothed time left and tabular figures; a fetch that finishes while the screen is open
+  springs its check in with a ring and a confirming haptic.
+- A8 stream viewer: the top bar became a floating pill over the picture (`surface` at 88 %): End in
+  red, the live dot with the elapsed time in tabular figures, then zoom reset, mute and the keyboard
+  bar, every control a 48 dp target. Direct touch / Trackpad is rebuilt with both titles in full:
+  a second pill under the first on a phone, in the same pill on a tablet. The picture now uses the
+  height the bar took. After three seconds of streaming (the accessibility-recommended time, never
+  while TalkBack explores by touch) the toolbar slides away and a grab bar at the top brings it
+  back; it stays while the keyboard bar, a dialog or a banner is up. Ending the stream gives a
+  confirming haptic. Tests and screenshots pass `autoHideChrome = false`.
+- A9 pairing, settings, storage, about, lock and licences: pairing shows "Step 2 of 3" as three ink
+  segments above the screen, the code is large in both flows, and a finished pairing springs its
+  check in with a ring and a confirming haptic. Settings, Storage and About are grouped cards of
+  56 dp rows under Label headers in `text-3`; headers, row titles and dividers now share one left
+  edge (headers were at 20 dp and rows at 16 dp). About leads with the version, puts a waiting
+  update in a teal panel, and has a new "Open-source licences" row opening `LicencesScreen`
+  (route `settings/licences`) with the Inter and JetBrains Mono licence texts from
+  `assets/licenses/`. The lock screen is the Lens, the name, one sentence and one button, with the
+  downloads note at the foot.
+- A10 tablet layout: the navigation rail (96 dp, so "Computers" and "Downloads" have room) and
+  the two-pane browser start at Medium width (600 dp) instead of Expanded (840 dp), unless the
+  window is a phone on its side (Medium wide but under 480 dp high). The list pane is 360 dp at
+  Medium and 400 dp at Expanded; the detail pane keeps at least 280 dp, so the bottom of the
+  Medium range (a small tablet at 600 to 728 dp) keeps one pane with the rail and the file sheet,
+  and a tablet in portrait (800 dp) gets both panes. Choosing another file changes the detail pane
+  with a fade and a 24 dp slide (a 100 ms cross-fade with reduced motion). The screen margin is
+  24 dp from Medium width on Computers, shared folders, Settings, Storage and About, and the large
+  title lines up with the cards. Downloads joins the 600 dp reading width. The add-a-computer
+  button lifts 3 dp instead of 6: on a tall window the platform's light threw the stock shadow far
+  below it and left a pale gap between the button and its shadow. The detail pane's title shares
+  the content's left edge. The screenshot set now draws the tablet variants inside the app shell
+  (rail, reading width, list beside detail) and adds Medium-width (800 dp) and small-tablet (600 dp)
+  shots of Computers, the browser with and without a file chosen, and Settings.
+- Review round 1, file sheet: the three rows always come in the order Preview, Fetch, Stream (the
+  suggestion is the "Suggested" tag and the preselection, never a position; a row that is not
+  available keeps its place and its reason). Their look now says which is which: an available row
+  rests on `surface-1` with a hairline, the chosen row is the `surface-3` tint with a 2 dp ink edge,
+  and an unavailable row is sunk to the background colour with a dashed hairline, `text-3` title and
+  a greyed radio (the reason stays in `text-2`, no alpha). The work rail says "Runs on <computer>" or
+  "Runs on this device" instead of "Work on".
+- Review round 1, browser: Office files no longer all wear the Slides glyph (a play triangle, close to
+  Stream's): slides are a person at a screen, spreadsheets a table, documents an article, and a file
+  the host only calls "Office" is a document. The header is 64 dp bar, tabs and chips (about 18 % of a
+  phone, down from 29 %): the title is the folder's name with the path above it underneath (the
+  computer, then the share and each folder above this one; the folder itself is no longer repeated as
+  the last crumb), the bar slides away on scroll up and comes back on the first scroll down, and the
+  chips sit tight under the tabs.
+- Review round 1, Computers and wording: the gear on Computers is gone (Settings is one tap away in
+  the navigation bar and rail) and the ambiguous stacked-bars icon became an SD-card glyph with its
+  name next to it, "Storage". The app no longer says "this phone" or "this tablet" (about 40
+  strings, pairing, errors, fetch, settings, stream): it says "this device" or "your device", so a
+  tablet reads right too. The pairing summary keeps its "This phone" / "This tablet" label, which
+  names the device by type on purpose.
+- Review round 1, host details and forms: the host details screen is grouped cards on the Settings
+  kit, like Settings and Storage: the computer's tile, name and system as a header, "this device is
+  known as" and last seen as value rows, the addresses and the port in JetBrains Mono, the
+  certificate fingerprint in mono in groups of four (sixteen characters to a line, only separators
+  added) under its explanation, the token in its own card, and "Forget this computer" as a quiet red
+  outline in a card of its own (red is filled only in the confirmation). The pairing screens, host
+  details and the licence texts keep to a 600 dp column, centred, on a tablet instead of running the
+  whole width; on a phone nothing changes. The screenshot set adds the foot of host details and a
+  finished token replacement. "Open-source licences" is now "Font licences" (that is all the screen
+  lists); a generated list of every bundled library is a follow-up. Its introduction starts on the
+  cards' edge.
+- Review round 1, banners and wording: a banner's rule is a short rounded bar set in from the edge
+  (a full-height line was cut into a curve by the card's corners), the action under a banner's
+  sentence ("Retry") starts on the sentence's left edge, and the shared-folders banner says "Cached
+  2 hr. ago" as its title instead of holding a chip. The chips under the browser's tabs wrap instead
+  of scrolling. Pairing's bar no
+  longer repeats "Waiting for approval" (the body says it once, with the computer's name); a relayed
+  computer says "Passing through a Tailscale server" under its "Relayed" chip; "Check downloads" is
+  "Verify downloaded files"; the window picker shows its 30 seconds as a draining bar with the seconds
+  left, and its rows are bordered buttons with a chevron. The screenshot fixtures show one file the
+  same in the list and in its sheet or pane (size and thumbnail) and a device called "Pixel 9".
+- Review round 1, behaviour: the segmented control (the sort order) is a 48 dp target around its 36 dp
+  look. The "Remove animations" setting and TalkBack are observed instead of read once, so turning
+  either on or off while a viewer or the stream is open applies at once (and the bars come back the
+  moment TalkBack starts); the bars' hide timer asks the system for the recommended time each time it
+  starts. A tap where a hidden viewer bar was brings the bars back (it used to be swallowed). On a
+  phone the stream toolbar keeps its dot from launching to paused, and the End button says which file
+  it ends to screen readers ("End Q3 review deck.pptx"). The live dot's halo now breathes (2.4 s, the
+  only loop in the app; still when animations are removed), as the design document says it should.
+  Follow-up, not in this round: a generated list of every bundled library on the Font licences
+  screen (it lists the two typefaces only).
+- Review round 2: the window picker's countdown starts once, when the picker appears (a new list of
+  windows or a vanished window no longer sets it back to 30 s). The empty states' title is `text-1`
+  (it was black on the dark background of the two-pane browser). The path under the browser's title has
+  48 x 48 dp (at least) touch boxes inside the 64 dp bar: the name sits at the top, the boxes reach up
+  behind its lower edge, the words sit below it. The browser's "Cached" chip is gone: the offline banner
+  is titled "Cached 2 hr. ago · Can't reach studio-pc", as on the shared-folders screen. While the stream
+  toolbar is hidden its grab bar carries the live dot (and is now a light bar with a dark edge, visible
+  on the always-dark stream backdrop in dark mode too). Licence texts are shown as paragraphs, not at the
+  files' 70-column wrap, and the introduction starts on the row text's edge; "Clear" under Thumbnails and
+  previews is muted when there is nothing to clear; the port in host details is `text-2`; the sample deck
+  thumbnail has a slate tab instead of a live-orange one. The file-sheet section of the Android client
+  spec now says the three options are always listed Preview, Fetch, Stream.
+
 ## 0.1.1 - 2026-11-03
 
 Host only (the Android app stays 0.1.0). `Gander-0.1.1-x64.msi` upgrades 0.1.0 in place.

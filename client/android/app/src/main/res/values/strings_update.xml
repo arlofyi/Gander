@@ -6,7 +6,7 @@
     <string name="update_settings_row_available">Update available: %1$s</string>
     <string name="update_version">Gander %1$s</string>
     <string name="update_switch_title">Check for updates</string>
-    <string name="update_switch_summary">Once a day, Gander asks GitHub whether a new version is out. Nothing is installed without asking, and nothing about you or your phone is sent.</string>
+    <string name="update_switch_summary">Once a day, Gander asks GitHub whether a new version is out. Nothing is installed without asking, and nothing about you or your device is sent.</string>
     <string name="update_check_now">Check now</string>
     <string name="update_checking">Checking&#8230;</string>
     <string name="update_last_check">Last checked %1$s</string>
@@ -26,6 +26,17 @@
     <string name="update_download_failed">The download failed. Try again.</string>
     <string name="update_debug_build">This is a development build: it shows updates but does not install them. Install the release app by hand.</string>
     <string name="update_install_failed">The update was not installed.</string>
+
+    <!-- Font licences (only the bundled typefaces so far) -->
+    <string name="licences_row">Font licences</string>
+    <string name="licences_row_summary">The typefaces Gander is built with</string>
+    <string name="licences_title">Font licences</string>
+    <string name="licences_intro">Gander bundles two typefaces. Both are free software under the SIL Open Font Licence 1.1; tap one to read it.</string>
+    <string name="licences_unreadable">The licence text could not be read.</string>
+    <string name="licence_inter">Inter</string>
+    <string name="licence_inter_role">The typeface for text</string>
+    <string name="licence_jetbrains_mono">JetBrains Mono</string>
+    <string name="licence_jetbrains_mono_role">The typeface for paths and pairing codes</string>
 
     <!-- One-time card on the shares screen -->
     <string name="update_card_title">Check for updates?</string>

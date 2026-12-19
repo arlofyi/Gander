@@ -1,6 +1,7 @@
 package fyi.arlo.gander.ui.browser
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -20,8 +21,10 @@ import fyi.arlo.gander.ui.filesheet.FileDetailPaneHost
 import fyi.arlo.gander.ui.filesheet.FileSheetHost
 import fyi.arlo.gander.ui.filesheet.rememberFileSheetOpener
 import fyi.arlo.gander.ui.navigation.Routes
+import fyi.arlo.gander.ui.navigation.sharedComposable
 import fyi.arlo.gander.ui.shell.ListDetailLayout
-import fyi.arlo.gander.ui.shell.isExpandedWidth
+import fyi.arlo.gander.ui.shell.isTwoPane
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.update.UpdateConsentCard
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -78,7 +81,7 @@ fun NavGraphBuilder.browserGraph(
             viewModel = viewModel,
             onBack = { navController.popBackStack() },
             onOpenShare = { shareId -> navController.navigate(Routes.browser(hostId, shareId)) },
-            header = { UpdateConsentCard(graph, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) },
+            header = { UpdateConsentCard(graph, Modifier.padding(horizontal = screenGutter(), vertical = 4.dp)) },
             search = search,
             onOpenResult = { target ->
                 if (target.entry.kind == EntryKind.DIR) {
@@ -95,7 +98,7 @@ fun NavGraphBuilder.browserGraph(
         FileSheetHost(opener = fileSheet, graph = graph, handlers = fileActions)
     }
 
-    composable(Routes.BROWSER, arguments = browserArgs) { entry ->
+    sharedComposable(Routes.BROWSER, browserArgs) { entry ->
         val hostId = requireNotNull(entry.arguments?.getString(Routes.ARG_HOST_ID))
         val shareId = requireNotNull(entry.arguments?.getString(Routes.ARG_SHARE_ID))
         val viewModel: BrowserViewModel = viewModel(
@@ -114,11 +117,24 @@ fun NavGraphBuilder.browserGraph(
             },
         )
         val fileSheet = rememberFileSheetOpener()
+        // Preview grows out of the thumbnail on screen, so the sheet goes first. (The tablet's detail
+        // pane is part of the screen, not a window over it, and stays.)
+        val sheetHandlers = remember(fileActions, fileSheet) {
+            FileActionHandlers(
+                onPreview = { target ->
+                    fileSheet.dismiss()
+                    fileActions.onPreview(target)
+                },
+                onFetch = fileActions.onFetch,
+                onStream = fileActions.onStream,
+            )
+        }
         val searchAllShares: (String) -> Unit = { text -> navController.searchAllShares(hostId, text) }
         val connectionHelp: () -> Unit = { navController.navigate(Routes.hostDetails(hostId)) }
+        val twoPane = isTwoPane()
         ThumbnailScopeProvider(hostId, shareId, graph.hostRepository, graph.imageLoader) {
-            if (isExpandedWidth()) {
-                // Tablet (mockup 35): the folder pane and an always-visible detail pane.
+            if (twoPane) {
+                // Tablet from Medium width up (mockup 35): the folder pane and an always-visible detail pane.
                 ListDetailLayout(
                     list = {
                         BrowserScreen(
@@ -151,7 +167,7 @@ fun NavGraphBuilder.browserGraph(
                 )
             }
         }
-        if (!isExpandedWidth()) FileSheetHost(opener = fileSheet, graph = graph, handlers = fileActions)
+        if (!twoPane) FileSheetHost(opener = fileSheet, graph = graph, handlers = sheetHandlers)
     }
 }
 

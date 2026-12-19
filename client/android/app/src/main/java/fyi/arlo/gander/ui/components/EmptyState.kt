@@ -20,12 +20,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.theme.GanderTheme
+import fyi.arlo.gander.ui.theme.LensMark
 
 /**
- * A centred empty or result state: a visual (the Lens mark, or a [ResultBadge]), a title, a body
- * sentence, an optional muted [note] and an optional [actions] slot (a button).
+ * A centred empty or result state: a visual (the Lens mark at 48 dp unless another is given, or a
+ * [ResultBadge]), a title, one body sentence, an optional muted [note] and an optional [actions]
+ * slot (one button).
  */
 @Composable
 fun EmptyState(
@@ -33,7 +34,7 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     body: String? = null,
     note: String? = null,
-    visual: (@Composable () -> Unit)? = null,
+    visual: (@Composable () -> Unit)? = { LensMark(size = 48.dp, ink = GanderTheme.colors.text3) },
     bodyColor: Color = GanderTheme.colors.text2,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -47,7 +48,9 @@ fun EmptyState(
         visual?.invoke()
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
+            style = MaterialTheme.typography.titleLarge,
+            // Explicit: outside a Surface the default content colour is black (unreadable on the dark `bg`).
+            color = GanderTheme.colors.text,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -57,7 +60,7 @@ fun EmptyState(
         if (note != null) {
             Text(
                 note,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                style = MaterialTheme.typography.labelLarge,
                 color = GanderTheme.colors.text3,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp),

@@ -163,6 +163,8 @@ class StreamViewerTest {
                     output = null,
                     onBack = { left++ },
                     onFetchSaved = { fetched = it },
+                    // The toolbar hides itself a few seconds into a stream; these tests need it in place.
+                    autoHideChrome = false,
                 )
             }
         }

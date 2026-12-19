@@ -52,6 +52,10 @@ fun NavGraphBuilder.settingsGraph(
         )
     }
 
+    composable(UpdateRoutes.LICENCES) {
+        LicencesScreen(onBack = { navController.popBackStack() })
+    }
+
     composable(Routes.STORAGE) {
         val viewModel: StorageViewModel = viewModel(
             factory = viewModelFactory {

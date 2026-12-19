@@ -71,7 +71,7 @@ class ActionRulesTest {
         val p = plan(file("rig.blend", size = 300 * mib))
         assertEquals(FileAction.STREAM, p.default)
         assertEquals(DefaultSource.RULES, p.defaultSource)
-        assertEquals(FileAction.STREAM, p.options.first().action)
+        assertEquals(FileAction.STREAM, p.options.single { it.isDefault }.action)
         assertTrue(p[FileAction.STREAM].isDefault)
         assertEquals(ActionHint.Stream, p[FileAction.STREAM].hint)
         // "Preview: no renderer for .blend on studio-pc, try Stream"
@@ -258,7 +258,7 @@ class ActionRulesTest {
         assertEquals(FileAction.FETCH, p.default)
         assertEquals(DefaultSource.REMEMBERED, p.defaultSource)
         assertNull(p.rememberedUnavailable)
-        assertEquals(FileAction.FETCH, p.options.first().action)
+        assertEquals(FileAction.FETCH, p.options.single { it.isDefault }.action)
     }
 
     @Test
@@ -277,34 +277,42 @@ class ActionRulesTest {
     // Order ------------------------------------------------------------------------------------------
 
     @Test
-    fun theDefaultComesFirstThenPreviewFetchStreamEnabledBeforeDisabled() {
+    fun theOrderIsAlwaysPreviewFetchStreamAndTheDefaultIsOnlyMarked() {
+        val fixed = listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM)
         val p = plan(file("a.pdf", preview = PreviewKind.PDF), remembered = FileAction.STREAM)
-        assertEquals(listOf(FileAction.STREAM, FileAction.PREVIEW, FileAction.FETCH), p.options.map { it.action })
+        assertEquals(fixed, p.options.map { it.action })
+        assertEquals(FileAction.STREAM, p.default)
+        assertEquals(listOf(FileAction.STREAM), p.options.filter { it.isDefault }.map { it.action })
 
         val noStream = caps.copy(stream = caps.stream.copy(enabled = false))
         val q = plan(file("a.pdf", preview = PreviewKind.PDF), capabilities = noStream)
-        assertEquals(listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM), q.options.map { it.action })
+        assertEquals(fixed, q.options.map { it.action })
+        assertEquals(FileAction.PREVIEW, q.default)
         assertTrue(q.options.take(2).all { it.enabled })
         assertFalse(q.options.last().enabled)
     }
 
     @Test
-    fun aDisabledActionSortsAfterTheEnabledOnes() {
+    fun aDisabledActionKeepsItsPlaceInTheFixedOrder() {
         val p = plan(file("rig.blend"), permissions = setOf(Permission.LIST, Permission.PREVIEW, Permission.STREAM))
-        // Stream is the default; Preview is off (no renderer) and Fetch is off (permission): both after it.
-        assertEquals(FileAction.STREAM, p.options.first().action)
-        assertTrue(p.options.drop(1).none { it.enabled })
+        // Stream is the default; Preview is off (no renderer) and Fetch is off (permission): they do not
+        // move, and Stream, the only enabled one, stays last.
+        assertEquals(listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM), p.options.map { it.action })
+        assertEquals(FileAction.STREAM, p.default)
+        assertTrue(p.options.take(2).none { it.enabled })
+        assertTrue(p.options.last().enabled)
     }
 
     @Test
-    fun onAMeteredNetworkALargeFileListsStreamBeforeFetch() {
-        val order = plan(file("big.pptx", size = 80 * mib, preview = PreviewKind.OFFICE), NetworkState.METERED, remembered = FileAction.PREVIEW)
-            .options.map { it.action }
-        assertEquals(listOf(FileAction.PREVIEW, FileAction.STREAM, FileAction.FETCH), order)
+    fun aMeteredNetworkAndAHugeFileDoNotReorderTheRows() {
+        val fixed = listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM)
+        val metered = plan(file("big.pptx", size = 80 * mib, preview = PreviewKind.OFFICE), NetworkState.METERED, remembered = FileAction.PREVIEW)
+        assertEquals(fixed, metered.options.map { it.action })
+        assertEquals(FileAction.PREVIEW, metered.default)
 
         val unmetered = plan(file("big.pptx", size = 80 * mib, preview = PreviewKind.OFFICE), NetworkState.UNMETERED, remembered = FileAction.PREVIEW)
-            .options.map { it.action }
-        assertEquals(listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM), unmetered)
+        assertEquals(fixed, unmetered.options.map { it.action })
+        assertEquals(FileAction.PREVIEW, unmetered.default)
     }
 
     // Permissions ---------------------------------------------------------------------------------------

@@ -28,9 +28,9 @@ import fyi.arlo.gander.ui.theme.GanderTheme
 
 /**
  * The work rail (design document section 6): computer, link, phone, with the device that does the
- * work filled orange. Preview shows a page travelling to the phone, Fetch shows bytes and an arrow
+ * work filled in the teal accent. Preview shows a page travelling to the phone, Fetch shows bytes and an arrow
  * into the filled phone, Stream shows a dashed mirror link and a window outline on the phone.
- * Always paired with [caption] ("Work on studio-pc"), which is also its accessibility label; the
+ * Always paired with [caption] ("Runs on studio-pc"), which is also its accessibility label; the
  * glyph itself is decorative.
  */
 @Composable
@@ -64,12 +64,12 @@ fun WorkRailGlyph(
     mode: FileAction,
     modifier: Modifier = Modifier,
     strokeColor: Color = GanderTheme.colors.text2,
-    accent: Color = GanderTheme.colors.accent,
+    highlight: Color = GanderTheme.colors.accent,
     pageFill: Color = GanderTheme.colors.surface,
 ) {
     Canvas(modifier = modifier.size(width = 58.dp, height = 18.dp)) {
         val u = size.width / 58f
-        drawRail(mode, u, strokeColor, accent, pageFill)
+        drawRail(mode, u, strokeColor, highlight, pageFill)
     }
 }
 

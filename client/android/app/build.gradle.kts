@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.roborazzi)
 }
 
 // The protocol source of truth (WP-10), two levels above client/android.
@@ -128,6 +129,9 @@ android {
     }
 
     testOptions {
+        // Robolectric reads the merged resources, so the screenshot tests can render the real strings,
+        // fonts and themes. Plain `testDebugUnitTest` neither records nor compares screenshots.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             // DTO tests decode every example in the hand-written protocol document straight from
             // the repository, so a change to protocol/openapi.yaml that the Kotlin DTOs do not
@@ -147,6 +151,12 @@ android {
     }
 }
 
+// Compose screenshots (Roborazzi + Robolectric): `./gradlew :app:recordRoborazziDebug` writes the
+// PNGs, `:app:verifyRoborazziDebug` fails when one changed. The reference images are committed.
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
+}
+
 // Room schema export (used by migration tests once the database exists, WP-23).
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -155,6 +165,7 @@ ksp {
 dependencies {
     // AndroidX and Compose
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen) // launch theme: the Lens on `bg`
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -208,6 +219,12 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls) // HeldCertificate: test certificates generated per run
     testImplementation(libs.snakeyaml) // reads protocol/openapi.yaml examples in DTO tests
+    // Screenshot tests (src/test/.../screenshots), JVM only: Compose rendered by Robolectric.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
 
     // Instrumented tests (src/androidTest, emulator or device)
     androidTestImplementation(libs.androidx.test.ext.junit)

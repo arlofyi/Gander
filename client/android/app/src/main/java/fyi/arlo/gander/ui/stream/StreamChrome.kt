@@ -1,5 +1,26 @@
 package fyi.arlo.gander.ui.stream
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import fyi.arlo.gander.ui.components.StatusDot
+import fyi.arlo.gander.ui.components.StatusKind
+import fyi.arlo.gander.ui.filesheet.formatDuration
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,11 +70,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.R
-import androidx.compose.foundation.BorderStroke
+import kotlinx.coroutines.delay
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.components.Banner
 import fyi.arlo.gander.ui.components.BannerTone
 import fyi.arlo.gander.ui.components.ButtonKind
@@ -60,12 +81,10 @@ import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderIconButton
 import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.KeyCap
-import fyi.arlo.gander.ui.components.LiveIndicator
-import fyi.arlo.gander.ui.components.SegmentOption
-import fyi.arlo.gander.ui.components.Segmented
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
+import fyi.arlo.gander.ui.theme.Immersive
 import fyi.arlo.gander.core.data.stream.ControlMode
 import fyi.arlo.gander.core.data.stream.EndCause
 import fyi.arlo.gander.core.data.stream.FrontStatus
@@ -84,8 +103,11 @@ object StreamTags {
     const val SURFACE = "stream-surface"
     const val GESTURE_LAYER = "stream-gesture-layer"
     const val TOP_BAR = "stream-top-bar"
+    const val END = "stream-end"
+    const val CHROME_HANDLE = "stream-chrome-handle"
     const val BANNER = "stream-banner"
     const val PICK_GONE = "stream-pick-gone"
+    const val PICK_COUNTDOWN = "stream-pick-countdown"
     const val BRING_TO_FRONT = "stream-bring-to-front"
     const val FRONT_RESULT = "stream-front-result"
     const val MODE_TOGGLE = "stream-mode-toggle"
@@ -113,12 +135,18 @@ object StreamTags {
     fun pick(index: Int) = "stream-pick-$index"
 }
 
-// Top bar -------------------------------------------------------------------------------------------
+// Toolbar -------------------------------------------------------------------------------------------
 
 /**
- * The session bar (mockup 30): leave, LIVE with what is streamed from where, the Direct /
- * Trackpad switch, zoom reset (while zoomed), mute (while the window's sound is sent, WP-55) and
- * the keyboard bar toggle. Always visible.
+ * The floating toolbar over the picture (mockup 30): End in `danger`, the live dot with the elapsed
+ * time, then zoom reset (while zoomed), mute (while the window's sound is sent, WP-55) and the
+ * keyboard bar toggle, in a pill of `surface` at 88 % so the picture shows through. The Direct /
+ * Trackpad switch sits in the same pill from [stacked] = false (tablets); on a phone it is a second
+ * pill under the first, so both titles keep their room. Every control is a 48 dp target.
+ *
+ * Before the stream is live ([live] false) the pill carries the file's [title] and [subtitle]
+ * instead of the live dot. [onInteract] is told about every touch on the toolbar so the screen can
+ * restart its auto-hide timer.
  */
 @Composable
 fun StreamTopBar(
@@ -135,81 +163,225 @@ fun StreamTopBar(
     live: Boolean = false,
     audio: StreamAudio = StreamAudio(),
     onToggleMute: () -> Unit = {},
+    /** A session exists on the computer (also while paused): the leave button says End, in red. */
+    sessionActive: Boolean = live,
+    elapsedSeconds: Long = 0,
+    stacked: Boolean = true,
+    onInteract: () -> Unit = {},
 ) {
-    val c = GanderTheme.colors
-    Surface(color = c.surface, contentColor = c.text, modifier = modifier.testTag(StreamTags.TOP_BAR)) {
-        Column {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                GanderIconButton(GanderIcons.Close, stringResource(R.string.stream_leave), onLeave)
-                Column(modifier = Modifier.weight(1f)) {
-                    if (live) {
-                        LiveIndicator(stringResource(R.string.stream_live))
-                    } else {
-                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+        modifier = modifier
+            .testTag(StreamTags.TOP_BAR)
+            .pointerInput(Unit) {
+                // Watches without consuming: any touch on the toolbar keeps it on screen a little longer.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) onInteract()
                     }
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                        color = c.text2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
-                val switchLabel = stringResource(R.string.stream_mode_switch, mode.label())
-                val direct = mode == ControlMode.DIRECT
-                // The segment that is not selected carries the toggle's tag: tapping it switches.
-                val toggle = Modifier
-                    .testTag(StreamTags.MODE_TOGGLE)
-                    .semantics { contentDescription = switchLabel }
-                Segmented(
-                    options = listOf(
-                        SegmentOption(
-                            ControlMode.DIRECT.label(),
-                            GanderIcons.Touch,
-                            if (direct) Modifier else toggle,
-                        ),
-                        SegmentOption(
-                            ControlMode.TRACKPAD.label(),
-                            GanderIcons.Pointer,
-                            if (direct) toggle else Modifier,
-                        ),
-                    ),
-                    selectedIndex = if (direct) 0 else 1,
-                    onSelect = { index -> if ((index == 0) != direct) onToggleMode() },
-                )
-                if (zoomed) {
-                    GanderIconButton(
-                        GanderIcons.Zoom,
-                        stringResource(R.string.stream_zoom_reset),
-                        onResetZoom,
-                        modifier = Modifier.testTag(StreamTags.ZOOM_RESET),
-                    )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ToolbarPill(modifier = if (stacked) Modifier.fillMaxWidth() else Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            EndButton(active = sessionActive, name = title, onClick = onLeave)
+            if (live) {
+                LiveTime(elapsedSeconds, subtitle, Modifier.padding(start = 12.dp))
+                Spacer(Modifier.weight(1f))
+            } else {
+                // The same mark as when live (the dot stays whenever a session exists on the computer), so
+                // the toolbar is recognisably the same one from launching to paused; the file's name sits
+                // beside it until there is a clock to show.
+                Row(
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sessionActive) StatusDot(StatusKind.LIVE)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GanderTheme.colors.text2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                if (audio.available) {
-                    GanderIconButton(
-                        icon = if (audio.muted) GanderIcons.SoundOff else GanderIcons.Sound,
-                        contentDescription = stringResource(
-                            if (audio.muted) R.string.stream_sound_unmute else R.string.stream_sound_mute,
-                        ),
-                        onClick = onToggleMute,
-                        modifier = Modifier.testTag(StreamTags.MUTE_TOGGLE),
-                    )
-                }
+            }
+            if (!stacked) ModeSwitch(mode, onToggleMode)
+            if (zoomed) {
                 GanderIconButton(
-                    icon = if (keyboardOpen) GanderIcons.KeyboardHide else GanderIcons.Keyboard,
-                    contentDescription = stringResource(
-                        if (keyboardOpen) R.string.stream_keyboard_hide else R.string.stream_keyboard_show,
-                    ),
-                    onClick = onToggleKeyboard,
-                    modifier = Modifier.testTag(StreamTags.KEYBOARD_TOGGLE),
+                    GanderIcons.Zoom,
+                    stringResource(R.string.stream_zoom_reset),
+                    onResetZoom,
+                    modifier = Modifier.testTag(StreamTags.ZOOM_RESET),
                 )
             }
-            HorizontalDivider(color = c.line)
+            if (audio.available) {
+                GanderIconButton(
+                    icon = if (audio.muted) GanderIcons.SoundOff else GanderIcons.Sound,
+                    contentDescription = stringResource(
+                        if (audio.muted) R.string.stream_sound_unmute else R.string.stream_sound_mute,
+                    ),
+                    onClick = onToggleMute,
+                    modifier = Modifier.testTag(StreamTags.MUTE_TOGGLE),
+                )
+            }
+            GanderIconButton(
+                icon = if (keyboardOpen) GanderIcons.KeyboardHide else GanderIcons.Keyboard,
+                contentDescription = stringResource(
+                    if (keyboardOpen) R.string.stream_keyboard_hide else R.string.stream_keyboard_show,
+                ),
+                onClick = onToggleKeyboard,
+                modifier = Modifier.testTag(StreamTags.KEYBOARD_TOGGLE),
+            )
         }
+        if (stacked) ToolbarPill { ModeSwitch(mode, onToggleMode) }
+    }
+}
+
+/** The translucent capsule both toolbar rows sit in: `surface` at 88 %, a hairline edge, no shadow (it would show through). */
+@Composable
+private fun ToolbarPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val c = GanderTheme.colors
+    Surface(
+        shape = GanderShape.Pill,
+        color = c.surface.copy(alpha = 0.88f),
+        contentColor = c.text,
+        border = BorderStroke(1.dp, c.line),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+/**
+ * "End" in `danger`: ends the session after the usual question, or just leaves when no session exists
+ * yet. The label stays one word; what TalkBack reads names the file ("End Q3 review deck.pptx") so it is
+ * clear which stream a swipe is about to end.
+ */
+@Composable
+private fun EndButton(active: Boolean, name: String, onClick: () -> Unit) {
+    val c = GanderTheme.colors
+    val label = stringResource(if (active) R.string.stream_end else R.string.stream_leave_short)
+    val description = if (name.isBlank()) label else stringResource(if (active) R.string.stream_end_named else R.string.stream_leave_named, name)
+    Surface(
+        onClick = onClick,
+        shape = GanderShape.Pill,
+        color = if (active) c.danger else c.surface3,
+        contentColor = if (active) c.onDanger else c.text,
+        modifier = Modifier.height(48.dp).semantics { contentDescription = description }.testTag(StreamTags.END),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(GanderIcons.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+    }
+}
+
+/** The live dot, "LIVE" and the elapsed time in tabular figures: "3:05". Orange is the dot and the word; the time is ink. */
+@Composable
+private fun LiveTime(elapsedSeconds: Long, host: String, modifier: Modifier = Modifier) {
+    val live = stringResource(R.string.stream_live)
+    val time = formatDuration(elapsedSeconds * 1000)
+    Row(
+        modifier = modifier.clearAndSetSemantics { contentDescription = "$live, $time, $host" },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusDot(StatusKind.LIVE)
+        Text(live, style = GanderTheme.type.captionNumeric.copy(fontWeight = FontWeight.SemiBold), color = GanderTheme.colors.liveText, maxLines = 1)
+        Text(time, style = GanderTheme.type.numeric.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
+/**
+ * Direct touch / Trackpad: two segments with their titles in full, each a 48 dp target around a 40 dp
+ * highlight (ink on the chosen one). The segment that is not chosen carries [StreamTags.MODE_TOGGLE]:
+ * tapping it switches.
+ */
+@Composable
+private fun ModeSwitch(mode: ControlMode, onToggleMode: () -> Unit, modifier: Modifier = Modifier) {
+    val c = GanderTheme.colors
+    val switchLabel = stringResource(R.string.stream_mode_switch, mode.label())
+    Row(modifier = modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+        listOf(ControlMode.DIRECT to GanderIcons.Touch, ControlMode.TRACKPAD to GanderIcons.Pointer).forEach { (segment, icon) ->
+            val on = segment == mode
+            val highlight by animateColorAsState(
+                targetValue = if (on) c.primary else Color.Transparent,
+                animationSpec = GanderTheme.motion.fastEffectsSpec(),
+                label = "mode-highlight",
+            )
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .then(if (on) Modifier else Modifier.testTag(StreamTags.MODE_TOGGLE).semantics { contentDescription = switchLabel })
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { if (!on) onToggleMode() })
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(GanderShape.Pill)
+                        .background(highlight)
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (on) c.onPrimary else c.text2, modifier = Modifier.size(18.dp))
+                    Text(
+                        segment.label(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (on) c.onPrimary else c.text2,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What stands in for the toolbar while it is hidden: a small grab bar at the top that brings it back.
+ * While a session exists ([live]) the live dot sits beside it, so "someone is looking at your computer"
+ * stays visible with the bars away (the toolbar carries the same dot when it is up).
+ */
+@Composable
+fun StreamChromeHandle(onShow: () -> Unit, modifier: Modifier = Modifier, live: Boolean = false) {
+    val label = stringResource(if (live) R.string.stream_show_controls_live else R.string.stream_show_controls)
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 112.dp)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onShow)
+            .semantics { contentDescription = label }
+            .testTag(StreamTags.CHROME_HANDLE),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (live) StatusDot(StatusKind.LIVE)
+        // The stream sits on an always-dark backdrop whatever the theme, so the bar is light with a dark edge:
+        // visible over a dark window and over a white document alike (a theme-coloured bar vanished in dark mode).
+        Box(
+            Modifier
+                .size(width = 44.dp, height = 6.dp)
+                .clip(GanderShape.Pill)
+                .background(Immersive.Content.copy(alpha = 0.8f))
+                .border(1.dp, Immersive.Background.copy(alpha = 0.5f), GanderShape.Pill),
+        )
     }
 }
 
@@ -237,7 +409,6 @@ fun StreamBanner.text(host: String, app: String?): String = when (this) {
     is StreamBanner.PickWindow -> stringResource(
         if (candidates.isEmpty()) R.string.stream_banner_pick_none else R.string.stream_banner_pick,
         host,
-        pickTimeout(),
     )
     StreamBanner.SettingUp -> stringResource(R.string.stream_banner_connecting, host)
     is StreamBanner.Paused -> when (reason) {
@@ -251,7 +422,7 @@ fun StreamBanner.text(host: String, app: String?): String = when (this) {
     StreamBanner.Reconnecting -> stringResource(R.string.stream_banner_reconnecting, host)
 }
 
-/** "30 seconds": how long the host waits for a pick. */
+/** "30 seconds": how long the host waits for a pick (said in the message of a stream that ended without one). */
 @Composable
 private fun pickTimeout(): String =
     pluralStringResource(R.plurals.stream_seconds, StreamStateMachine.PICK_TIMEOUT_SECONDS, StreamStateMachine.PICK_TIMEOUT_SECONDS)
@@ -277,6 +448,8 @@ fun StateBanner(
     onPick: (Int) -> Unit = {},
     front: FrontStatus = FrontStatus.IDLE,
     onBringToFront: () -> Unit = {},
+    /** A fixed countdown for the window picker (screenshots); null counts down from when the picker appeared. */
+    pickSecondsLeft: Int? = null,
 ) {
     val fillWidth = if (banner is StreamBanner.PickWindow) Modifier.fillMaxWidth() else Modifier
     val tone = when (banner) {
@@ -298,7 +471,10 @@ fun StateBanner(
         Banner(tone = tone, icon = icon) {
             Text(banner.text(host, app), style = MaterialTheme.typography.bodyMedium)
             if (banner.isBusy()) GanderProgress(fraction = null, modifier = Modifier.padding(top = 8.dp))
-            if (banner is StreamBanner.PickWindow) PickWindowList(banner, onPick)
+            if (banner is StreamBanner.PickWindow) {
+                PickCountdown(pickSecondsLeft)
+                PickWindowList(banner, onPick)
+            }
             if (banner == StreamBanner.Paused(StreamReason.FOCUS_LOST)) BringToFront(host, front, onBringToFront)
         }
     }
@@ -329,6 +505,41 @@ private fun BringToFront(host: String, front: FrontStatus, onBringToFront: () ->
     )
 }
 
+/**
+ * How long the host still waits for a pick: the seconds in tabular figures and a bar that drains, so
+ * "within 30 seconds" is something you can watch rather than a number you must remember. The host ends
+ * the session at zero. The wait starts once, when the picker appears; a new list of windows or a window
+ * that vanished (the pick starts over, the clock does not) does not restart it, because the host's 30 s
+ * run from entering the pick. It starts again only if the picker goes away and comes back.
+ */
+@Composable
+private fun PickCountdown(fixed: Int?) {
+    val total = StreamStateMachine.PICK_TIMEOUT_SECONDS
+    val left = rememberPickSecondsLeft(fixed = fixed, total = total)
+    Column(modifier = Modifier.padding(top = 8.dp).testTag(StreamTags.PICK_COUNTDOWN), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            pluralStringResource(R.plurals.stream_pick_left, left, left),
+            style = GanderTheme.type.captionNumeric,
+            color = GanderTheme.colors.text2,
+        )
+        GanderProgress(fraction = left / total.toFloat())
+    }
+}
+
+/** Whole seconds left of [total], ticking once a second from the moment this first composed (and no later: no key). */
+@Composable
+private fun rememberPickSecondsLeft(fixed: Int?, total: Int): Int {
+    if (fixed != null) return fixed.coerceIn(0, total)
+    val start = remember { SystemClock.elapsedRealtime() }
+    val now by produceState(initialValue = start) {
+        while (true) {
+            delay(1_000)
+            value = SystemClock.elapsedRealtime()
+        }
+    }
+    return (total - (now - start) / 1_000).toInt().coerceIn(0, total)
+}
+
 /** The candidate windows of a pick as tappable rows; the one just sent shows progress, and a window that vanished says so. */
 @Composable
 private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit) {
@@ -348,15 +559,17 @@ private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit)
     ) {
         pick.candidates.forEachIndexed { index, title ->
             val chosen = pick.chosen == index
+            // A row that looks like a button: its own surface on the banner's, a hairline, the window's
+            // glyph and a chevron (a spinner once it is sent and the host is checking it).
             Surface(
                 onClick = { onPick(index) },
                 shape = GanderShape.Panel,
-                color = c.surface2,
-                border = if (chosen) BorderStroke(2.dp, c.accent) else null,
-                modifier = Modifier.fillMaxWidth().testTag(StreamTags.pick(index)),
+                color = c.surface,
+                border = if (chosen) BorderStroke(2.dp, c.primary) else BorderStroke(1.dp, c.line),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(StreamTags.pick(index)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -368,6 +581,15 @@ private fun PickWindowList(pick: StreamBanner.PickWindow, onPick: (Int) -> Unit)
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (chosen) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = c.accent,
+                        )
+                    } else {
+                        Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3)
+                    }
                 }
             }
         }

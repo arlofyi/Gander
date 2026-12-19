@@ -21,26 +21,28 @@ val LocalGanderColors = staticCompositionLocalOf { LightGanderColors }
 val LocalGanderTypography = staticCompositionLocalOf { DefaultGanderTypography }
 
 /**
- * The tokens mapped onto Material 3 roles (design document 9.1). Orange is `tertiary` (the raw
- * accent) and `secondaryContainer` (selection: nav indicator, selected chips, segmented buttons);
- * commands are ink (`primary`).
+ * The tokens mapped onto Material 3 roles. Commands and selection are ink (`primary`) and tone
+ * (`primaryContainer` = surface-3); `secondary` is the teal accent (focus, links, progress, info);
+ * `tertiary` is the live orange, used only by components that say "someone is looking".
  */
 fun ganderColorScheme(c: GanderColors): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
+    // The inverse (snackbar) surface is the other theme's, so its action colour is that theme's accent.
+    val inverseAccent = if (c.isDark) LightGanderColors.accent else DarkGanderColors.accent
     return base.copy(
         primary = c.primary,
         onPrimary = c.onPrimary,
         primaryContainer = c.surface3,
         onPrimaryContainer = c.text,
-        inversePrimary = c.accent,
-        secondary = c.accentText,
-        onSecondary = c.surface,
+        inversePrimary = inverseAccent,
+        secondary = c.accent,
+        onSecondary = c.onPrimary,
         secondaryContainer = c.accentContainer,
         onSecondaryContainer = c.onAccentContainer,
-        tertiary = c.accent,
-        onTertiary = c.onAccent,
-        tertiaryContainer = c.accentContainer,
-        onTertiaryContainer = c.onAccentContainer,
+        tertiary = c.live,
+        onTertiary = c.onLive,
+        tertiaryContainer = c.liveContainer,
+        onTertiaryContainer = c.onLiveContainer,
         background = c.bg,
         onBackground = c.text,
         surface = c.bg,
@@ -51,7 +53,7 @@ fun ganderColorScheme(c: GanderColors): ColorScheme {
         inverseSurface = c.text,
         inverseOnSurface = c.bg,
         error = c.bad,
-        onError = c.surface,
+        onError = c.onDanger,
         errorContainer = c.badContainer,
         onErrorContainer = c.text,
         outline = c.outline,
@@ -69,8 +71,9 @@ fun ganderColorScheme(c: GanderColors): ColorScheme {
 
 /**
  * Material 3 with the fixed Gander palette. Dynamic colour is off (owner decision, design
- * document open question 1): the "orange means looking" rules depend on a fixed palette.
- * [dynamicColor] stays for tests and experiments only.
+ * document open question 1): the "orange means looking" rule depends on a fixed palette.
+ * [dynamicColor] stays for tests and experiments only. Motion is Gander's own spring scheme
+ * (`GanderTheme.motion`), or snaps and cross-fades when the user turned animations off.
  */
 @Composable
 fun GanderTheme(
@@ -85,9 +88,12 @@ fun GanderTheme(
     } else {
         ganderColorScheme(gander)
     }
+    val reducedMotion = rememberReducedMotionSetting()
     CompositionLocalProvider(
         LocalGanderColors provides gander,
         LocalGanderTypography provides DefaultGanderTypography,
+        LocalReducedMotion provides reducedMotion,
+        LocalGanderMotion provides if (reducedMotion) ReducedMotionScheme else SpringMotionScheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -109,4 +115,9 @@ object GanderTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalGanderTypography.current
+
+    val motion: GanderMotionScheme
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGanderMotion.current
 }
