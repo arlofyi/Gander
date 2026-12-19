@@ -110,6 +110,15 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): the pairing and dialog copy says one thing once. A request asks "Only
+  allow it if the code on your phone matches." (the button says Allow, so the text no longer says
+  "approve") and tells the owner to click Deny once, not twice. After Allow the window names the
+  device in its heading ("Pixel 9 was allowed") and says "Done." instead of "Pairing is closed."
+  The Share a folder dialog has Cancel and Share folder at the width of their words, at the right,
+  and no stray leading dot before "list, preview, fetch". The Stream approval prompt names the app
+  first ("It opens in PowerPoint (POWERPNT.EXE, signed by Microsoft Corporation)"), keeping the
+  exact program and its publisher in the text because that is the one prompt where it matters.
+  A 14-space run inside a string literal in Add a device is gone.
 - host-ui (review round 1): Devices lists the devices that are here now first (a device that
   streams, then the connected ones, then the rest by name) and no longer puts a red Revoke on every
   card. Each card has a More menu (`more_menu` in `ui/widgets.rs`) with Revoke, and the named

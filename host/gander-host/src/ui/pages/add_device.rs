@@ -102,16 +102,14 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     }
     st.seen = None;
 
-    widgets::page_header(
-        ui,
-        "Add a device",
-        if snap.open {
-            "Pairing is only possible while this window is open."
-        } else {
-            "Pairing is closed."
-        },
-        |_| {},
-    );
+    let sub = if snap.open {
+        "Pairing is only possible while this window is open."
+    } else if snap.closed_reason == Some(CloseReason::Approved) {
+        "Done."
+    } else {
+        "Pairing is closed."
+    };
+    widgets::page_header(ui, "Add a device", sub, |_| {});
     if snap.open {
         qr_view(ui, st, cx);
     } else {
@@ -174,7 +172,9 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             Bar::Warn,
             Icon::Warn,
             "Not on your private network yet.",
-            "Gander has no Tailscale (or other private network) address to put in the code. Check              that Tailscale is connected on this computer; the code appears here as soon as it is.",
+            "Gander has no Tailscale (or other private network) address to put in the code. \
+             Check that Tailscale is connected on this computer; the code appears here as soon \
+             as it is.",
         );
         return;
     }
@@ -425,22 +425,22 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
         });
     });
     ui.add_space(8.0);
+    // One verb (the button says Allow) and one instruction (Deny) per case.
+    let title = format!("Only allow it if the code on your {device_word} matches.");
     match pend.flow {
         Flow::Qr => widgets::infobar(
             ui,
             Bar::Warn,
             Icon::Warn,
-            &format!("Only approve if the code on your {device_word} matches."),
-            "This device scanned the code on this screen. If someone asked you to do this, click \
-             Deny.",
+            &title,
+            "This device scanned the code on this screen. If you did not start this, click Deny.",
         ),
         Flow::Manual => widgets::infobar(
             ui,
             Bar::Warn,
             Icon::Warn,
-            &format!("Only approve if the code on your {device_word} matches."),
-            "If someone is telling you a code over the phone, click Deny. If someone asked you to \
-             do this, click Deny.",
+            &title,
+            "If someone read you a code over the phone, or asked you to do this, click Deny.",
         ),
     }
     ui.add_space(16.0);
@@ -556,7 +556,7 @@ fn closed_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     }
 }
 
-/// The success state: a green check, "Device approved", and the device's name.
+/// The success state: a green check and the device's name ("Pixel 9 was allowed").
 fn approved(ui: &mut egui::Ui, name: Option<&str>) {
     let p = pal(ui);
     widgets::card_with(ui, Margin::symmetric(24, 32), |ui| {
@@ -570,13 +570,13 @@ fn approved(ui: &mut egui::Ui, name: Option<&str>) {
                 p.success,
             );
             ui.add_space(14.0);
-            ui.label(theme::title(ui, "Device approved").color(p.text_1));
-            ui.add_space(4.0);
             let who = name.unwrap_or("The device");
+            ui.label(theme::title(ui, format!("{who} was allowed")).color(p.text_1));
+            ui.add_space(4.0);
             ui.label(
                 theme::body(
                     ui,
-                    format!("{who} finishes pairing in a moment. You can close this window."),
+                    "It finishes pairing in a moment. You can close this window.",
                 )
                 .color(p.text_2),
             );
@@ -672,15 +672,17 @@ mod tests {
         assert!(h.query_by_label(&code).is_some(), "the SAS {code} is shown");
         assert!(h.query_by_label("alice@example.com's pixel-9").is_some());
         assert!(
-            h.query_by_label("Only approve if the code on your phone matches.")
+            h.query_by_label("Only allow it if the code on your phone matches.")
                 .is_some()
         );
         assert!(
             h.query_by_label_contains(
-                "If someone is telling you a code over the phone, click Deny."
+                "If someone read you a code over the phone, or asked you to do this, click Deny."
             )
             .is_some()
         );
+        // One instruction to Deny, and one verb: the button says Allow, so the text does too.
+        assert!(h.query_by_label_contains("approve").is_none());
         assert!(h.query_by_label("Allow Pixel 9").is_some());
         assert!(h.query_by_label("Deny").is_some());
         // While a request waits the QR code is not offered.
@@ -730,11 +732,15 @@ mod tests {
         );
         assert!(!ctrl.pairing().open, "the window closes on success");
         h.run_steps(2);
-        assert!(h.query_by_label_contains("Device approved").is_some());
-        // The success state names the device that was approved.
+        // The success state names the device that was allowed, in its heading.
+        assert!(h.query_by_label("Pixel 9 was allowed").is_some());
         assert!(
-            h.query_by_label_contains("Pixel 9 finishes pairing")
+            h.query_by_label_contains("finishes pairing in a moment")
                 .is_some()
+        );
+        assert!(
+            h.query_by_label("Pairing is closed.").is_none(),
+            "it is done, not closed"
         );
         assert!(
             !h.state().st.has_qr(),

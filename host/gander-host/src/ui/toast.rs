@@ -276,15 +276,17 @@ pub fn prompt_toast(p: &StreamPromptView) -> NewToast {
     use crate::lifecycle::PromptKind;
     let approval = p.kind == PromptKind::Approval;
     let (title, body) = if approval {
+        // The app by its name, and the program's exact file and who signed it in brackets: this
+        // is the one prompt where what runs matters, so both stay in the text.
         let by = p
             .publisher
             .as_deref()
-            .map_or_else(|| "unsigned".to_owned(), str::to_owned);
+            .map_or_else(|| "not signed".to_owned(), |who| format!("signed by {who}"));
         (
             format!("{} wants to open {}", p.device_name, p.file_name),
             format!(
-                "With {} ({by}). Allow this app for streaming? It will be shown on {} and take mouse and keyboard input.",
-                p.handler, p.device_name
+                "It opens in {} ({}, {by}). Allow it for streaming? {} will see it and control it with the mouse and keyboard.",
+                p.app_name, p.handler, p.device_name
             ),
         )
     } else {

@@ -925,9 +925,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                             let label = format!("Allow {name}");
                             widgets::check(ui, on, &label);
                             ui.label(theme::body(ui, name.as_str()).color(p.text_1));
-                            ui.label(
-                                theme::body(ui, "\u{b7} list, preview, fetch").color(p.text_3),
-                            );
+                            ui.label(theme::label(ui, "list, preview, fetch").color(p.text_3));
                         });
                     }
                     ui.add_space(12.0);
@@ -952,14 +950,16 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.columns(2, |cols| {
-                        if cols[0]
-                            .add(Btn::new("Share folder").kind(Kind::Primary).full_width())
+                    // Each as wide as its words, on the right, the main one last (the same
+                    // order as Deny and Allow in Add a device).
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add(Btn::new("Share folder").kind(Kind::Primary))
                             .clicked()
                         {
                             commit = true;
                         }
-                        if cols[1].add(Btn::new("Cancel").full_width()).clicked() {
+                        if ui.add(Btn::new("Cancel")).clicked() {
                             close = true;
                         }
                     });
