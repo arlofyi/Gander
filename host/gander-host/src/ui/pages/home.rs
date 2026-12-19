@@ -3,14 +3,19 @@
 //! now, what is left to set up, and the latest activity, on one calm page.
 //!
 //! - **Hero.** While a device streams it is the live card ("Pixel 9 is viewing Q3 review
-//!   deck.pptx", the app, the elapsed time, Stop); otherwise a status heading: "Gander is ready",
-//!   "Not reachable yet" with the reason and the fix, or "Paused".
+//!   deck.pptx", the app, the elapsed time, Stop); otherwise a status heading that tells the
+//!   truth: "Paused", "Not reachable yet" (no private network), "Needs attention" (the
+//!   self-check found a firewall rule or Tailscale Shields Up that stops devices connecting) or,
+//!   only when nothing blocks a connection, "Gander is ready". The one problem card, if any, is
+//!   the first thing under it.
 //! - **Setup checklist** while a step is open (a private network, a shared folder, a paired
-//!   device, start at sign-in), each step with one action; once all are done a "You're set up"
-//!   row with Dismiss. The dismissal lives in [`State`] and is not saved.
+//!   device, start at sign-in), each step with one action.
 //! - **Overview tiles** (shares, devices, last activity), each opening its page, and the five
-//!   latest events.
-//! - The update row (consent, "Update available") sits under the hero, see [`super::updates`].
+//!   latest events as sentences ("Pixel 9 downloaded Q3 review deck.pptx", "from Documents").
+//! - At the bottom, quiet: the update row (consent, "Update available", see [`super::updates`])
+//!   and, when everything is done and nothing blocks a connection, one line "You're set up" that
+//!   can be dismissed ([`State`], not saved). A failed install is the exception and is shown under
+//!   the hero.
 //!
 //! The page decides nothing about the host: the checklist reads the same polled data as the other
 //! pages, and every action is a call on the controller or a request in the [`super::Outbox`].
@@ -137,6 +142,30 @@ pub fn setup_steps(data: &UiData) -> [Step; 4] {
     ]
 }
 
+/// What keeps a device from connecting right now, most important first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blocker {
+    /// The listener is paused.
+    Paused,
+    /// No private network was found: nothing is listening for devices.
+    NoNetwork,
+    /// The self-check found a firewall rule or Tailscale Shields Up in the way.
+    Firewall,
+}
+
+/// The first thing that stops devices connecting, or `None` when nothing does.
+pub fn blocker(data: &UiData) -> Option<Blocker> {
+    if data.status.paused_for.is_some() {
+        Some(Blocker::Paused)
+    } else if data.network.interface.is_none() {
+        Some(Blocker::NoNetwork)
+    } else if data.network.self_check.has_problems() {
+        Some(Blocker::Firewall)
+    } else {
+        None
+    }
+}
+
 /// Draws the Home page.
 pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     egui::ScrollArea::vertical()
@@ -145,16 +174,23 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             ui.spacing_mut().item_spacing.y = 8.0;
             hero(ui, cx);
             problems(ui, cx);
-            if super::updates::home_row(ui, cx) {
+            // An install that failed is the one update thing that asks for attention here.
+            let urgent = super::updates::needs_action(cx);
+            if urgent && super::updates::home_row(ui, cx) {
                 ui.add_space(8.0);
             }
-            setup(ui, st, cx);
+            setup(ui, cx);
             // A host with nothing in it has nothing to summarise: the checklist is the page.
             let d = cx.data;
             if !(d.shares.is_empty() && d.devices.is_empty() && d.activity.is_empty()) {
                 overview(ui, cx);
                 recent(ui, cx);
             }
+            // Quiet things last: the update question, then the "set up" line.
+            if !urgent && super::updates::home_row(ui, cx) {
+                ui.add_space(8.0);
+            }
+            setup_done(ui, st, cx);
             ui.add_space(16.0);
         });
 }
@@ -168,38 +204,41 @@ fn hero(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         return;
     }
     let p = pal(ui);
-    let net = &cx.data.network;
     let incomplete = setup_steps(cx.data).iter().any(|s| !s.done);
-    let (dot, title, sub) = if let Some(left) = cx.data.status.paused_for {
-        (
+    let (dot, title, sub) = match blocker(cx.data) {
+        Some(Blocker::Paused) => (
             Dot::Off,
             "Paused",
             format!(
                 "No device can connect for another {}. Resume it from the banner above or the tray.",
-                format::countdown(left)
+                format::countdown(cx.data.status.paused_for.unwrap_or_default())
             ),
-        )
-    } else if net.interface.is_none() {
-        (
+        ),
+        // The checklist below carries the one action (Open Network).
+        Some(Blocker::NoNetwork) => (
             Dot::Warn,
             "Not reachable yet",
-            // The checklist below carries the one action (Open Network).
             "Gander only listens on a private network such as Tailscale, and none was found. \
              Start it, then check again."
                 .to_owned(),
-        )
-    } else if incomplete {
-        (
+        ),
+        // The card under this carries the cause and the way to Network.
+        Some(Blocker::Firewall) => (
+            Dot::Warn,
+            "Needs attention",
+            "Gander is listening, but your devices may not be able to reach it. Fix this first."
+                .to_owned(),
+        ),
+        None if incomplete => (
             Dot::Ok,
             "Gander is ready",
             "Finish the steps below, then open Gander on your phone.".to_owned(),
-        )
-    } else {
-        (
+        ),
+        None => (
             Dot::Ok,
             "Gander is ready",
             "Devices on your private network can reach the folders you share.".to_owned(),
-        )
+        ),
     };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
@@ -323,33 +362,12 @@ fn section_header(ui: &mut egui::Ui, title: &str, right: impl FnOnce(&mut egui::
     });
 }
 
-fn setup(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
+/// The checklist, while a step is open. Nothing when all four are done (see [`setup_done`]).
+fn setup(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     let steps = setup_steps(cx.data);
     let done = steps.iter().filter(|s| s.done).count();
     let p = pal(ui);
     if done == steps.len() {
-        if st.setup_dismissed {
-            return;
-        }
-        widgets::infobar_with(
-            ui,
-            Bar::Ok,
-            Icon::OkCircle,
-            "You're set up",
-            "Gander is reachable, a folder is shared, a device is paired and Gander starts with you.",
-            |ui| {
-                if ui
-                    .add(
-                        Btn::new("Dismiss")
-                            .kind(Kind::Ghost)
-                            .name("Dismiss the setup summary"),
-                    )
-                    .clicked()
-                {
-                    st.setup_dismissed = true;
-                }
-            },
-        );
         return;
     }
     let count = format!("{done} of {} done", steps.len());
@@ -368,6 +386,54 @@ fn setup(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             ui.push_id(i, |ui| step_row(ui, step, i < last, cx));
         }
     });
+}
+
+/// "You're set up": one quiet line, shown only when all four steps are done AND nothing blocks a
+/// connection (a paused listener, a firewall rule: then the page says what is wrong instead), and
+/// until it is dismissed.
+fn setup_done(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
+    if st.setup_dismissed
+        || blocker(cx.data).is_some()
+        || setup_steps(cx.data).iter().any(|s| !s.done)
+    {
+        return;
+    }
+    let p = pal(ui);
+    ui.add_space(8.0);
+    widgets::trailing(
+        ui,
+        true,
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                glyphs::icon(ui, Icon::OkCircle, 16.0, p.success);
+                ui.label(theme::body_strong(ui, "You're set up").color(p.text_1));
+                ui.add(
+                    egui::Label::new(
+                        theme::label(
+                            ui,
+                            "Network, a shared folder, a paired device and start at sign-in.",
+                        )
+                        .color(p.text_3),
+                    )
+                    .truncate(),
+                );
+            });
+        },
+        |ui| {
+            if ui
+                .add(
+                    Btn::new("Dismiss")
+                        .kind(Kind::Ghost)
+                        .compact()
+                        .name("Dismiss the setup summary"),
+                )
+                .clicked()
+            {
+                st.setup_dismissed = true;
+            }
+        },
+    );
 }
 
 fn step_row(ui: &mut egui::Ui, step: &Step, rule_below: bool, cx: &mut Cx<'_>) {
@@ -490,7 +556,7 @@ fn overview(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     let (when, last_sub) = match last {
         Some(e) => (
             format::ago(data.now, e.ts, data.offset),
-            activity_title(e, &data.devices),
+            event_line(e, &data.devices).what,
         ),
         None => ("None yet".to_owned(), "Nothing has happened yet".to_owned()),
     };
@@ -618,7 +684,7 @@ fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response 
         painter.galley(pos, unit, p.text_2);
     }
     // The caption, cut to the tile.
-    let sub = widgets::fit_middle(
+    let sub = fit_end(
         ctx,
         &t.sub,
         &egui::FontId::new(theme::CAPTION, theme::medium(ctx)),
@@ -636,16 +702,129 @@ fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, t: &Tile) -> egui::Response 
 
 // ---- recent activity ----
 
-/// "Pixel 9 · File access": who and what, for a tile caption and a row.
-fn activity_title(e: &AuditEvent, devices: &[crate::ui::controller::DeviceRow]) -> String {
-    let what = format::event_label(&e.event);
-    match e
+/// One event in plain words: a sentence, and a muted remainder ("Pixel 9 downloaded Q3 review
+/// deck.pptx", "from Documents"). Never `key value` pairs or node ids.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventLine {
+    /// The sentence, in `text_1`.
+    pub what: String,
+    /// Where or why, muted; may be empty.
+    pub muted: String,
+}
+
+/// The last part of a path, either separator: `/clients/acme/Q3.pptx` is `Q3.pptx`. Empty for the
+/// root.
+fn leaf(path: &str) -> &str {
+    path.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+}
+
+/// Turns an audit event into an [`EventLine`], using the device's name when it is known.
+pub fn event_line(e: &AuditEvent, devices: &[crate::ui::controller::DeviceRow]) -> EventLine {
+    let text = |key: &str| {
+        e.detail
+            .get(key)
+            .and_then(|v| v.as_str())
+            .filter(|v| !v.is_empty())
+    };
+    let who = e
         .device_id
         .as_ref()
         .and_then(|id| devices.iter().find(|d| &d.id == id))
-    {
-        Some(d) => format!("{what} \u{b7} {}", d.name),
-        None => what,
+        .map(|d| d.name.clone());
+    let device = || who.clone().unwrap_or_else(|| "A device".to_owned());
+    let line = |what: String, muted: &str| EventLine {
+        what,
+        muted: muted.to_owned(),
+    };
+    let share = text("share");
+    let file = text("path").map(leaf).filter(|f| !f.is_empty());
+    let in_share = |prefix: &str| share.map(|s| format!("{prefix} {s}")).unwrap_or_default();
+    match e.event.as_str() {
+        "access" if matches!(e.outcome, Outcome::Refused | Outcome::Error) => {
+            let thing = file.or(share).unwrap_or("a file");
+            let why = text("reason")
+                .map(|r| r.replace('_', " "))
+                .unwrap_or_default();
+            line(format!("{} was refused {thing}", device()), &why)
+        }
+        "access" => {
+            let (verb, thing) = match text("action") {
+                Some("fetch") => ("downloaded", file.unwrap_or("a file")),
+                Some("hash") => ("checked", file.unwrap_or("a file")),
+                Some("stream") => ("streamed", file.unwrap_or("a file")),
+                Some("preview" | "thumbnail") => ("previewed", file.unwrap_or("a file")),
+                Some("list") => ("browsed", file.or(share).unwrap_or("a folder")),
+                _ => ("opened", file.or(share).unwrap_or("a file")),
+            };
+            let prefix = if verb == "browsed" { "in" } else { "from" };
+            // A listing of the share's top has no file name: the share is the thing, nothing more.
+            let muted = if file.is_none() && verb == "browsed" {
+                String::new()
+            } else {
+                in_share(prefix)
+            };
+            line(format!("{} {verb} {thing}", device()), &muted)
+        }
+        "pair.approved" => line(
+            format!(
+                "{} was paired",
+                text("name").map_or_else(device, str::to_owned)
+            ),
+            text("login").unwrap_or(""),
+        ),
+        "pair.window_opened" => line("Pairing opened".into(), ""),
+        "pair.window_closed" => line("Pairing closed".into(), text("reason").unwrap_or("")),
+        "pair.denied" => line("A pairing request was denied".into(), ""),
+        "pair.expired" => line("A pairing request timed out".into(), ""),
+        "pair.collected" => line(format!("{} finished pairing", device()), ""),
+        "pair.abandoned" => line("An approved device never finished pairing".into(), ""),
+        "device.revoked" => line(format!("{} was revoked", device()), ""),
+        "device.purged" => line("Old revoked devices were removed".into(), ""),
+        "token.rotated" => line(format!("{} renewed its token", device()), ""),
+        "auth.refused" => line(
+            "A request was refused".into(),
+            &text("reason").unwrap_or("").replace('_', " "),
+        ),
+        "identity.mismatch" => line(
+            format!("{} came from an unexpected network identity", device()),
+            "",
+        ),
+        "identity.node_changed" => line(
+            format!("{} is on a new network node", device()),
+            text("node").unwrap_or(""),
+        ),
+        "kill_switch" => line("Everyone was disconnected".into(), ""),
+        "listener.paused" => {
+            let minutes = e
+                .detail
+                .get("seconds")
+                .and_then(|v| v.as_u64())
+                .map(|s| format!("for {} min", s.div_ceil(60)))
+                .unwrap_or_default();
+            line("Listening was paused".into(), &minutes)
+        }
+        "listener.resumed" => line("Listening resumed".into(), ""),
+        "listener.changed" => line("The network listeners changed".into(), ""),
+        "shares.changed" => line("Shared folders were changed".into(), ""),
+        "settings.changed" => line(
+            "A setting was changed".into(),
+            text("setting").unwrap_or(""),
+        ),
+        "cache.purged" => line("The preview cache was emptied".into(), ""),
+        "stream.started" => line(
+            format!(
+                "{} started viewing {}",
+                device(),
+                text("app").unwrap_or("a window")
+            ),
+            file.unwrap_or(""),
+        ),
+        "stream.ended" => line(format!("{} stopped viewing", device()), ""),
+        "stream.refused" => line(format!("{} was refused a stream", device()), ""),
+        other => line(format::event_label(other), ""),
     }
 }
 
@@ -682,8 +861,7 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
     const HEIGHT: f32 = 36.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEIGHT), Sense::hover());
     let pad = 16.0;
-    let time_w = 68.0;
-    let body_w = ((rect.width() - 2.0 * pad - time_w) * 0.5).max(120.0);
+    let time_w = 48.0;
     let cell = |ui: &mut egui::Ui, from: f32, to: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
         let r = Rect::from_min_max(pos2(from, rect.top()), pos2(to, rect.bottom()));
         let mut child = ui.new_child(
@@ -695,19 +873,19 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
         add(&mut child);
     };
     let x0 = rect.left() + pad;
-    // Time, as tabular figures so the column lines up.
+    // The time as "14:29", tabular so the column lines up; the seconds are in Activity.
     cell(ui, x0, x0 + time_w, &mut |ui| {
         widgets::tabular(
             ui,
-            &format::clock(e.ts, data.offset),
+            &clock_hm(e.ts, data.offset),
             egui::FontId::new(theme::LABEL, theme::medium(ui.ctx())),
             p.text_3,
         );
     });
-    // What happened and to whom; a problem carries its own icon.
-    let x1 = x0 + time_w;
-    cell(ui, x1, x1 + body_w, &mut |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    // What happened, in words, with where or why behind it, muted. A problem carries its icon.
+    let x1 = x0 + time_w + 8.0;
+    cell(ui, x1, rect.right() - pad, &mut |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
         match e.outcome {
             Outcome::Error | Outcome::Refused => {
                 glyphs::icon(ui, Icon::Error, 14.0, p.danger);
@@ -717,18 +895,29 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
             }
             Outcome::Ok => {}
         }
-        ui.add(
-            egui::Label::new(theme::body(ui, activity_title(e, &data.devices)).color(p.text_1))
-                .truncate(),
+        let line = event_line(e, &data.devices);
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            &line.what,
+            0.0,
+            egui::TextFormat {
+                font_id: egui::FontId::new(theme::BODY, egui::FontFamily::Proportional),
+                color: p.text_1,
+                ..Default::default()
+            },
         );
-    });
-    // The detail.
-    let x2 = x1 + body_w + 8.0;
-    cell(ui, x2, rect.right() - pad, &mut |ui| {
-        ui.add(
-            egui::Label::new(theme::label(ui, format::detail_summary(&e.detail)).color(p.text_3))
-                .truncate(),
-        );
+        if !line.muted.is_empty() {
+            job.append(
+                &line.muted,
+                8.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::new(theme::LABEL, theme::medium(ui.ctx())),
+                    color: p.text_3,
+                    ..Default::default()
+                },
+            );
+        }
+        ui.add(egui::Label::new(job).truncate());
     });
     if rule_below {
         ui.painter().hline(
@@ -737,6 +926,36 @@ fn event_row(ui: &mut egui::Ui, p: &Palette, data: &UiData, e: &AuditEvent, rule
             Stroke::new(1.0_f32, p.line),
         );
     }
+}
+
+/// `text` cut to fit `max_width` in `font`, with an ellipsis at the end: a sentence loses its
+/// tail, unlike a path (see [`widgets::fit_middle`]), which keeps both ends.
+fn fit_end(ctx: &egui::Context, text: &str, font: &egui::FontId, max_width: f32) -> String {
+    let width_of =
+        |s: &str| ctx.fonts_mut(|f| s.chars().map(|c| f.glyph_width(font, c)).sum::<f32>());
+    if width_of(text) <= max_width {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    // The most characters that still fit with the ellipsis behind them.
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate: String = chars[..mid].iter().collect::<String>() + "\u{2026}";
+        if width_of(&candidate) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let head: String = chars[..lo].iter().collect();
+    format!("{}\u{2026}", head.trim_end())
+}
+
+/// `14:29`: hours and minutes in the owner's time zone.
+fn clock_hm(ts: gander_core::protocol::Timestamp, offset: time::UtcOffset) -> String {
+    let t = ts.to_offset(offset);
+    format!("{:02}:{:02}", t.hour(), t.minute())
 }
 
 #[cfg(test)]
@@ -766,6 +985,8 @@ mod tests {
             .build_ui_state(
                 move |ui, fx: &mut Fx| {
                     let mut data = UiData::fetch(&*fx.ctrl);
+                    // Times are shown in the owner's zone; the tests live in UTC.
+                    data.offset = time::UtcOffset::UTC;
                     data.stream_elapsed = fx.elapsed;
                     let mut cx = Cx {
                         data: &data,
@@ -789,6 +1010,24 @@ mod tests {
 
     fn sample() -> Arc<DemoController> {
         Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()))
+    }
+
+    /// The sample host with the firewall problem its self-check finds cleared: nothing blocks a
+    /// connection.
+    fn healthy() -> Arc<DemoController> {
+        let ctrl = sample();
+        ctrl.edit_network(|n| {
+            n.self_check = crate::ui::controller::SelfCheckView {
+                done: true,
+                ..Default::default()
+            }
+        });
+        ctrl
+    }
+
+    /// The top of the widget labelled `label`.
+    fn top(h: &Harness<'_, Fx>, label: &str) -> f32 {
+        h.get_by_label(label).rect().top()
     }
 
     #[test]
@@ -846,10 +1085,13 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_checklist_says_so_and_can_be_dismissed() {
-        let mut h = harness(sample());
+    fn a_finished_checklist_is_one_quiet_line_that_can_be_dismissed() {
+        let mut h = harness(healthy());
         assert!(h.query_by_label("Get set up").is_none());
-        h.get_by_label("You're set up");
+        let line = h.get_by_label("You're set up").rect();
+        // One line, not a card: about a control row high, and below the activity list.
+        assert!(line.height() < 24.0, "{line:?}");
+        assert!(line.top() > top(&h, "Recent activity"));
         h.get_by_label("Dismiss the setup summary").click();
         h.run();
         assert!(h.query_by_label("You're set up").is_none());
@@ -857,22 +1099,119 @@ mod tests {
     }
 
     #[test]
-    fn a_ready_host_says_so_and_a_host_without_a_network_says_why() {
-        let ctrl = sample();
+    fn set_up_is_not_claimed_while_something_blocks_a_connection() {
+        // The sample's self-check found a firewall rule.
+        let h = harness(sample());
+        assert!(h.query_by_label("You're set up").is_none());
+        // Nor while the listener is paused.
+        let ctrl = healthy();
+        ctrl.pause_listener(std::time::Duration::from_secs(592));
+        let h = harness(ctrl);
+        assert!(h.query_by_label("You're set up").is_none());
+        // Nor while a step is open.
+        let h = harness(Arc::new(DemoController::empty()));
+        assert!(h.query_by_label("You're set up").is_none());
+    }
+
+    #[test]
+    fn a_host_with_nothing_in_its_way_is_ready_and_one_without_a_network_says_why() {
+        let ctrl = healthy();
         let mut h = harness(Arc::clone(&ctrl));
         h.get_by_label("Gander is ready");
-        assert!(h.query_by_label("Not reachable yet").is_none());
-        // A firewall rule or Tailscale Shields Up is a warning, not an outage.
-        h.get_by_label("Devices may not be able to connect");
+        for not in ["Not reachable yet", "Needs attention"] {
+            assert!(h.query_by_label(not).is_none(), "{not}");
+        }
+        assert!(
+            h.query_by_label("Devices may not be able to connect")
+                .is_none()
+        );
         ctrl.edit_network(|n| n.interface = None);
         h.run();
         h.get_by_label("Not reachable yet");
+        assert!(h.query_by_label("Gander is ready").is_none());
         h.get_by_label_contains("none was found");
         // The fix is the checklist's first step, with exactly one button for it.
         h.get_by_label("Private network: not done");
         h.get_by_label("Open Network").click();
         h.run();
         assert_eq!(h.state().out.open_page, Some(Page::Network));
+    }
+
+    #[test]
+    fn a_firewall_problem_is_the_heading_and_its_card_is_the_first_thing_under_it() {
+        // The sample's self-check found a firewall rule that stops devices connecting.
+        let mut h = harness(sample());
+        h.get_by_label("Needs attention");
+        assert!(
+            h.query_by_label("Gander is ready").is_none(),
+            "never 'ready' beside a warning that devices cannot connect"
+        );
+        let heading = top(&h, "Needs attention");
+        let card = top(&h, "Devices may not be able to connect");
+        assert!(card > heading, "the card is under the heading");
+        // Nothing sits between them: everything else on the page is below the card.
+        for later in ["Overview", "Recent activity"] {
+            assert!(top(&h, later) > card, "{later} is below the card");
+        }
+        h.get_by_label("See details").click();
+        h.run();
+        assert_eq!(h.state().out.open_page, Some(Page::Network));
+    }
+
+    #[test]
+    fn at_most_one_problem_card_and_the_update_question_is_a_quiet_row_below_the_overview() {
+        let ctrl = sample();
+        ctrl.set_updates(crate::update::UpdateView {
+            supported: true,
+            consent: None,
+            ..crate::update::UpdateView::unsupported()
+        });
+        let h = harness(ctrl);
+        let question = top(&h, crate::ui::pages::updates::CONSENT_TITLE);
+        // Below the overview and the recent events, not above them.
+        assert!(question > top(&h, "Open Activity"), "below the tiles");
+        assert!(question > top(&h, "Recent activity"), "below the events");
+        // The one card on the page is the problem; the update is a row of text with a hairline
+        // above it (a title and its two lines of explanation), with no fill.
+        let row = h
+            .get_by_label(crate::ui::pages::updates::CONSENT_TITLE)
+            .rect();
+        let body = h
+            .get_by_label(crate::ui::pages::updates::CONSENT_BODY)
+            .rect();
+        assert!(body.bottom() - row.top() < 64.0, "slim: {row:?} {body:?}");
+    }
+
+    #[test]
+    fn a_failed_install_is_the_one_update_that_is_shown_high() {
+        use crate::update::{AvailableView, InstallPhase};
+        let ctrl = healthy();
+        ctrl.set_updates(crate::update::UpdateView {
+            supported: true,
+            consent: Some(true),
+            available: Some(AvailableView {
+                version: "0.3.0".into(),
+                notes: String::new(),
+            }),
+            phase: InstallPhase::Failed("disk full".into()),
+            ..crate::update::UpdateView::unsupported()
+        });
+        let h = harness(ctrl);
+        let failed = top(&h, "Update available: Gander 0.3.0");
+        assert!(failed < top(&h, "Overview"), "above the overview");
+        // A plain offer is not: it waits at the bottom.
+        let ctrl = healthy();
+        ctrl.set_updates(crate::update::UpdateView {
+            supported: true,
+            consent: Some(true),
+            available: Some(AvailableView {
+                version: "0.3.0".into(),
+                notes: String::new(),
+            }),
+            ..crate::update::UpdateView::unsupported()
+        });
+        let h = harness(ctrl);
+        assert!(top(&h, "Update available: Gander 0.3.0") > top(&h, "Recent activity"));
     }
 
     #[test]
@@ -886,7 +1225,7 @@ mod tests {
 
     #[test]
     fn a_live_session_is_the_hero_and_stop_ends_it() {
-        let ctrl = sample();
+        let ctrl = healthy();
         ctrl.set_stream(Some(crate::ui::controller::StreamSessionView {
             device_name: "Pixel 9".into(),
             file_name: "Q3 review deck.pptx".into(),
@@ -922,13 +1261,80 @@ mod tests {
     fn recent_activity_lists_the_latest_five_newest_first_and_links_to_all() {
         let mut h = harness(sample());
         h.get_by_label("Recent activity");
-        // The sample log has six events; the oldest ("Add a device opened") is left out.
-        assert!(h.query_by_label_contains("Add a device opened").is_none());
-        assert!(h.query_by_label_contains("Device node changed").is_some());
-        assert!(h.query_by_label_contains("Request refused").is_some());
+        // The sample log has six events; the oldest ("Pairing opened") is left out.
+        assert!(h.query_by_label_contains("Pairing opened").is_none());
+        assert!(
+            h.query_by_label_contains("Galaxy Tab S9 is on a new network node")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("A request was refused").is_some());
         h.get_by_label("See all activity").click();
         h.run();
         assert_eq!(h.state().out.open_page, Some(Page::Activity));
+    }
+
+    #[test]
+    fn recent_activity_reads_as_sentences_with_clock_times_and_no_raw_details() {
+        let h = harness(sample());
+        // "14:29", not "14:29:00"; the newest event is a minute before the fixed clock.
+        h.get_by_label("14:29");
+        h.get_by_label_contains("Pixel 9 downloaded Quarterly review.pptx");
+        h.get_by_label_contains("from Documents");
+        // The raw key/value details of the audit log stay in Activity.
+        for raw in ["node tab-s9-2", "action fetch", "path /", "share Documents"] {
+            assert!(
+                h.query_by_label_contains(raw).is_none(),
+                "{raw} leaked into Home"
+            );
+        }
+        assert!(h.query_by_label("14:29:00").is_none());
+    }
+
+    #[test]
+    fn events_become_sentences() {
+        let ctrl = sample();
+        let data = UiData::fetch(&*ctrl);
+        let line = |kind: &str| {
+            let e = data.activity.iter().find(|e| e.event == kind).unwrap();
+            event_line(e, &data.devices)
+        };
+        assert_eq!(
+            line("access"),
+            EventLine {
+                what: "Pixel 9 browsed acme".into(),
+                muted: "in Projects".into(),
+            },
+            "the first access event is the listing"
+        );
+        assert_eq!(
+            line("pair.approved"),
+            EventLine {
+                what: "Pixel 9 was paired".into(),
+                muted: "alice@example.com".into(),
+            }
+        );
+        assert_eq!(
+            line("auth.refused"),
+            EventLine {
+                what: "A request was refused".into(),
+                muted: "unknown token".into(),
+            }
+        );
+        assert_eq!(
+            line("identity.node_changed"),
+            EventLine {
+                what: "Galaxy Tab S9 is on a new network node".into(),
+                muted: "tab-s9-2".into(),
+            }
+        );
+        // Unknown kinds fall back to the label, and a path is cut to its file name either way.
+        assert_eq!(leaf("/clients/acme/Q3 deck.pptx"), "Q3 deck.pptx");
+        assert_eq!(leaf("C:\\Projects\\Q3.pptx"), "Q3.pptx");
+        assert_eq!(leaf("/"), "");
+        assert_eq!(
+            clock_hm(crate::ui::shot::fixed_now(), time::UtcOffset::UTC),
+            "14:30"
+        );
     }
 
     #[test]

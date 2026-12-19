@@ -525,10 +525,13 @@ fn flyout_content(
         });
         ui.add_space(10.0);
         let (dot, text) = status_line(data);
-        let text = if dot == Dot::Ok {
-            format!("Ready \u{b7} {}", lower_first(&text))
+        // "Ready" only when nothing stands between a device and this computer.
+        let (dot, text) = if dot == Dot::Ok && data.network.self_check.has_problems() {
+            (Dot::Warn, "Devices may not be able to connect".to_owned())
+        } else if dot == Dot::Ok {
+            (dot, format!("Ready \u{b7} {}", lower_first(&text)))
         } else {
-            text
+            (dot, text)
         };
         let chip = vec2(ui.available_width(), 28.0);
         let (rect, _) = ui.allocate_exact_size(chip, Sense::hover());
@@ -790,16 +793,13 @@ fn pill_width(ctx: &egui::Context, stream: &StreamSessionView) -> f32 {
         .size()
         .x;
     let time = widgets::tabular_width(ctx, "88:88", &font);
-    let sep = ctx
-        .fonts_mut(|f| f.layout_no_wrap("\u{b7}".to_owned(), font, Color32::WHITE))
-        .size()
-        .x;
     let w = PILL_PAD_LEFT
         + 12.0
         + 10.0
         + text
+        // 8 either side of the 3 point separator dot.
         + 8.0
-        + sep
+        + 3.0
         + 8.0
         + time
         + 10.0
@@ -863,7 +863,8 @@ pub fn viewing_pill(
             );
             if let Some(e) = elapsed {
                 row.spacing_mut().item_spacing.x = 8.0;
-                row.label(theme::body(&row, "\u{b7}").color(p.text_2));
+                let (dot, _) = row.allocate_exact_size(vec2(3.0, PILL_HEIGHT), Sense::hover());
+                row.painter().circle_filled(dot.center(), 1.5, p.text_3);
                 widgets::tabular(&mut row, &format::countdown(e), font, p.text_2);
             }
             row.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1093,6 +1094,23 @@ mod tests {
         h.get_by_label("Disconnect everyone").click();
         h.run();
         assert!(h.state().1.kill);
+    }
+
+    #[test]
+    fn the_flyout_is_not_ready_while_a_firewall_rule_blocks_devices() {
+        // The sample's self-check found a firewall rule.
+        let h = flyout_harness(sample());
+        h.get_by_label("Devices may not be able to connect");
+        assert!(h.query_by_label_contains("Ready").is_none());
+        let ctrl = sample();
+        ctrl.edit_network(|n| {
+            n.self_check = crate::ui::controller::SelfCheckView {
+                done: true,
+                ..Default::default()
+            }
+        });
+        let h = flyout_harness(ctrl);
+        h.get_by_label_contains("Ready \u{b7} listening on Tailscale");
     }
 
     #[test]

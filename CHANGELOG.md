@@ -65,6 +65,17 @@
   green check, "Device approved" and the device's name. The window is 640 px tall (it was 600) so
   the footer is not scrolled away; `cargo run -p gander-host -- --ui-smoke` writes a new
   `add-device-approved` screenshot.
+- host-ui: Home tells the truth and is calmer. When the self-check finds a firewall rule or Tailscale
+  Shields Up that stops devices connecting, the heading is "Needs attention" (amber dot) instead of
+  "Gander is ready", and the one problem card is the first thing under it; "Gander is ready" appears
+  only when nothing blocks a connection. "You're set up" is no longer a green card: it is one
+  quiet, dismissable line at the bottom, and never shows while something is blocked or paused. The
+  update question and "Update available" are a slim row (a hairline, no card) at the bottom, below
+  the overview and the recent events; only a failed install is shown higher. Recent activity reads as
+  sentences with the where or why muted ("Pixel 9 downloaded Quarterly review.pptx", "from
+  Documents"; "Galaxy Tab S9 is on a new network node") and times as `14:29`, not raw `key value`
+  pairs; Activity keeps the full detail. The tray flyout no longer says "Ready" while a firewall rule
+  blocks devices.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the
