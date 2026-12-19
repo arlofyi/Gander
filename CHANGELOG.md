@@ -65,6 +65,39 @@
   Firewall line only appears on Windows. Settings uses the new dropdown for the theme and the
   clipboard direction (no more `ComboBox`), a one-line description under the title, and names
   your desktop instead of Windows for the theme on Linux.
+- host-ui: the tray flyout, the toasts and the viewing pill are redrawn (`ui/overlays.rs`). They are
+  transparent windows with a clear gutter for their shadow, and the application now clears them to
+  nothing instead of eframe's 70 % dark grey, so the corners are really round. The flyout is a
+  320 px card: the Lens, the computer and a gear; where Gander stands; one row per connected device
+  (what it is doing, how it reaches this computer, Stop on the row that streams, on a
+  `live_container` tint); Add a device and Pause; Disconnect everyone in the same place every time
+  (filled while someone is connected, an outline when nobody is); and a footer with Open Gander and
+  Quit. Open Gander now opens Home, not Shares. The flyout fades in over 160 ms while it rises 8
+  points. Toasts are as tall as their text (each is measured, so a long prompt is no longer
+  clipped), slide in from the edge and sit on a raised card. The pill is a round ink capsule in
+  both themes with the breathing orange dot, "Pixel 9 is viewing PowerPoint", the elapsed time
+  and Stop, as wide as its sentence. The screenshots of the three keep their alpha channel
+  (`ui::raster::Backdrop::Transparent`), and the tray flyout has a second one while a device streams.
+- host-ui: Add a device is a two-column ceremony (`ui/pages/add_device.rs`). The QR code sits in a
+  white, round card on the left (pure black on pure white in both themes, never tinted, drawn at
+  a whole number of points per module so the modules stay crisp) with three numbered steps and,
+  for a phone without a camera, the address to type in large mono beside it. A request shows who
+  is asking (device, platform, network identity) next to the six-digit code, large, mono and in
+  its two groups of three, with the warning, Deny and Allow below. After Allow the window shows a
+  green check, "Device approved" and the device's name. The window is 640 px tall (it was 600) so
+  the footer is not scrolled away; `cargo run -p gander-host -- --ui-smoke` writes a new
+  `add-device-approved` screenshot.
+- host-ui: Home tells the truth and is calmer. When the self-check finds a firewall rule or Tailscale
+  Shields Up that stops devices connecting, the heading is "Needs attention" (amber dot) instead of
+  "Gander is ready", and the one problem card is the first thing under it; "Gander is ready" appears
+  only when nothing blocks a connection. "You're set up" is no longer a green card: it is one
+  quiet, dismissable line at the bottom, and never shows while something is blocked or paused. The
+  update question and "Update available" are a slim row (a hairline, no card) at the bottom, below
+  the overview and the recent events; only a failed install is shown higher. Recent activity reads as
+  sentences with the where or why muted ("Pixel 9 downloaded Quarterly review.pptx", "from
+  Documents"; "Galaxy Tab S9 is on a new network node") and times as `14:29`, not raw `key value`
+  pairs; Activity keeps the full detail. The tray flyout no longer says "Ready" while a firewall rule
+  blocks devices.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

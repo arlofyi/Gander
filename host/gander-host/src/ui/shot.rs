@@ -13,13 +13,15 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use gander_core::pairing::window::Flow;
+use gander_core::protocol::PairingId;
 
 use super::controller::{FolderPicker, HostController, StreamSessionView};
 use super::demo::{DemoController, sample_pending};
 use super::model::{Page, UiData};
+use super::overlays::headless;
 use super::pages::{Cx, Outbox};
 use super::picker::ScriptedPicker;
-use super::raster::{self, Image};
+use super::raster::{self, Backdrop, Image};
 use super::toast::{NewToast, ToastAction, ToastKind, ToastQueue};
 use super::windows::{self, KillReport, PageStates};
 
@@ -51,8 +53,12 @@ pub enum Shot {
     AddDeviceQr,
     /// The Add a device window with a request waiting for Allow or Deny.
     AddDevicePending,
+    /// The Add a device window after Allow: the success state.
+    AddDeviceApproved,
     /// The tray flyout.
     Flyout,
+    /// The tray flyout while a device streams.
+    FlyoutLive,
     /// The top-of-screen pill while a device streams.
     Pill,
     /// The notifications that need buttons.
@@ -63,7 +69,7 @@ pub enum Shot {
 
 impl Shot {
     /// Every screenshot, in the order they are written.
-    pub const ALL: [Shot; 16] = [
+    pub const ALL: [Shot; 18] = [
         Shot::Page(Page::Home),
         Shot::HomeLive,
         Shot::HomeFirstRun,
@@ -73,10 +79,12 @@ impl Shot {
         Shot::DevicesLive,
         Shot::AddDeviceQr,
         Shot::AddDevicePending,
+        Shot::AddDeviceApproved,
         Shot::Page(Page::Activity),
         Shot::Page(Page::Network),
         Shot::Page(Page::Settings),
         Shot::Flyout,
+        Shot::FlyoutLive,
         Shot::Pill,
         Shot::Toasts,
         Shot::Kill,
@@ -97,7 +105,9 @@ impl Shot {
             Shot::DevicesLive => "devices-live",
             Shot::AddDeviceQr => "add-device",
             Shot::AddDevicePending => "add-device-pending",
+            Shot::AddDeviceApproved => "add-device-approved",
             Shot::Flyout => "tray-flyout",
+            Shot::FlyoutLive => "tray-flyout-live",
             Shot::Pill => "viewing-pill",
             Shot::Toasts => "toasts",
             Shot::Kill => "kill-switch",
@@ -113,13 +123,33 @@ impl Shot {
             | Shot::HomeLive
             | Shot::HomeFirstRun
             | Shot::Kill => (1040, 700),
-            Shot::AddDeviceQr => (720, 600),
+            Shot::AddDeviceQr => (720, 640),
             Shot::AddDevicePending => (720, 520),
-            Shot::Flyout => (windows::FLYOUT_WIDTH as u32, 350),
-            Shot::Pill => (windows::PILL_SIZE.x as u32, windows::PILL_SIZE.y as u32),
-            Shot::Toasts => (364, 3 * (windows::TOAST_HEIGHT as u32 + 8)),
+            Shot::AddDeviceApproved => (720, 430),
+            // The overlays are as big as their content, gutters included.
+            Shot::Flyout | Shot::FlyoutLive => {
+                let ctrl = DemoController::sample_at(fixed_now());
+                size_of(windows::flyout_size(&ctrl.status()))
+            }
+            Shot::Pill => size_of(headless(|ctx| windows::pill_size(ctx, &demo_stream()))),
+            Shot::Toasts => size_of(headless(|ctx| {
+                windows::toast_stack_size(ctx, toasts().items())
+            })),
         }
     }
+
+    /// Whether the real window is transparent (its image keeps an alpha channel: round corners,
+    /// soft shadows).
+    pub fn transparent(self) -> bool {
+        matches!(
+            self,
+            Shot::Flyout | Shot::FlyoutLive | Shot::Pill | Shot::Toasts
+        )
+    }
+}
+
+fn size_of(v: egui::Vec2) -> (u32, u32) {
+    (v.x.ceil() as u32, v.y.ceil() as u32)
 }
 
 /// One image written.
@@ -194,7 +224,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
         Shot::AddDeviceQr => {
             ctrl.open_pairing_window();
         }
-        Shot::AddDevicePending => {
+        Shot::AddDevicePending | Shot::AddDeviceApproved => {
             ctrl.open_pairing_window();
             ctrl.receive_pairing_request(sample_pending(
                 "pair_demo",
@@ -203,7 +233,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
                 true,
             ));
         }
-        Shot::DevicesLive | Shot::HomeLive | Shot::Pill => {
+        Shot::DevicesLive | Shot::HomeLive | Shot::FlyoutLive | Shot::Pill => {
             ctrl.set_stream(Some(demo_stream()));
             elapsed = Some(Duration::from_secs(if shot == Shot::Pill {
                 41
@@ -230,10 +260,21 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             }
         });
     }
+    // The success state names the device it saw asking: that frame first, then Allow.
+    let pending_data = (shot == Shot::AddDeviceApproved).then(|| {
+        let mut d = UiData::fetch(&*ctrl);
+        d.now = fixed_now();
+        d.offset = time::UtcOffset::UTC;
+        d
+    });
+    if shot == Shot::AddDeviceApproved {
+        let _ = ctrl.approve_pairing(&PairingId::from("pair_demo"));
+    }
     let mut data = UiData::fetch(&*ctrl);
     data.now = fixed_now();
     data.offset = time::UtcOffset::UTC;
     data.stream_elapsed = elapsed;
+    let mut pass = 0u32;
     let mut states = PageStates::default();
     if shot == Shot::HomeLive {
         states.home.setup_dismissed = true;
@@ -247,9 +288,19 @@ pub fn render(shot: Shot, dark: bool) -> Image {
     }
     let mut out = Outbox::default();
     let toasts = toasts();
-    raster::render(shot.size(), 1.0, dark, |ctx| {
+    let backdrop = if shot.transparent() {
+        Backdrop::Transparent
+    } else {
+        Backdrop::Panel
+    };
+    raster::render_over(shot.size(), 1.0, dark, backdrop, |ctx| {
+        pass += 1;
+        let shown = match (&pending_data, pass) {
+            (Some(before), 1) => before,
+            _ => &data,
+        };
         let mut cx = Cx {
-            data: &data,
+            data: shown,
             ctrl: &*ctrl,
             picker: &picker,
             out: &mut out,
@@ -278,15 +329,15 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::Kill => {
                 windows::main_window(ctx, Page::Home, &mut states, &mut cx);
             }
-            Shot::AddDeviceQr | Shot::AddDevicePending => {
+            Shot::AddDeviceQr | Shot::AddDevicePending | Shot::AddDeviceApproved => {
                 windows::add_device_window(ctx, &mut states, &mut cx);
                 // Past the anti-reflex delay, so Allow shows as it does after two seconds.
                 states
                     .add_device
                     .backdate_request(super::pages::add_device::ALLOW_DELAY);
             }
-            Shot::Flyout => {
-                windows::tray_flyout(ctx, &data, super::tray::PAUSE_MINUTES);
+            Shot::Flyout | Shot::FlyoutLive => {
+                windows::tray_flyout(ctx, &data, super::tray::PAUSE_MINUTES, 1.0);
             }
             Shot::Pill => {
                 windows::viewing_pill(ctx, &demo_stream(), elapsed);

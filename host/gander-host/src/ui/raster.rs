@@ -25,7 +25,8 @@ pub struct Image {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// RGBA8, row-major, straight (not premultiplied) alpha; always opaque.
+    /// RGBA8, row-major, straight (not premultiplied) alpha; opaque unless the image was rendered
+    /// with [`Backdrop::Transparent`].
     pub rgba: Vec<u8>,
 }
 
@@ -99,7 +100,18 @@ impl Texture {
     }
 }
 
-/// Renders what `ui` draws into an image of `size` pixels at `pixels_per_point`.
+/// What a window is drawn over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backdrop {
+    /// The theme's panel colour: an ordinary opaque window.
+    Panel,
+    /// Nothing: the image keeps an alpha channel, for the windows that are transparent for real
+    /// (the tray flyout, the toasts, the viewing pill), so their rounded corners and shadows show.
+    Transparent,
+}
+
+/// Renders what `ui` draws into an image of `size` pixels at `pixels_per_point`, over the theme's
+/// panel colour (see [`render_over`]).
 ///
 /// `ui` runs several passes, as a real frame loop would, so layouts that need a second pass (auto
 /// sized areas, wrapped text) settle. The theme is light unless `dark`.
@@ -107,6 +119,17 @@ pub fn render(
     size: (u32, u32),
     pixels_per_point: f32,
     dark: bool,
+    ui: impl FnMut(&egui::Context),
+) -> Image {
+    render_over(size, pixels_per_point, dark, Backdrop::Panel, ui)
+}
+
+/// [`render`] over a chosen [`Backdrop`].
+pub fn render_over(
+    size: (u32, u32),
+    pixels_per_point: f32,
+    dark: bool,
+    backdrop: Backdrop,
     mut ui: impl FnMut(&egui::Context),
 ) -> Image {
     let ctx = egui::Context::default();
@@ -145,15 +168,17 @@ pub fn render(
 
     let clear = ctx.style().visuals.panel_fill;
     let (w, h) = (size.0 as usize, size.1 as usize);
-    let mut buf = vec![[0.0f32; 4]; w * h];
-    for px in &mut buf {
-        *px = [
+    // Premultiplied, like everything egui tessellates.
+    let start = match backdrop {
+        Backdrop::Panel => [
             f32::from(clear.r()) / 255.0,
             f32::from(clear.g()) / 255.0,
             f32::from(clear.b()) / 255.0,
             1.0,
-        ];
-    }
+        ],
+        Backdrop::Transparent => [0.0; 4],
+    };
+    let mut buf = vec![start; w * h];
     for prim in &primitives {
         let Primitive::Mesh(mesh) = &prim.primitive else {
             continue;
@@ -183,11 +208,18 @@ pub fn render(
 
     let mut rgba = Vec::with_capacity(w * h * 4);
     for px in &buf {
-        // Over an opaque clear colour the result is opaque; premultiplied equals straight.
+        // Over an opaque clear colour the result is opaque and premultiplied equals straight;
+        // over nothing the colour is divided by its coverage.
+        let a = px[3].clamp(0.0, 1.0);
         for c in &px[..3] {
-            rgba.push((c.clamp(0.0, 1.0) * 255.0).round() as u8);
+            let straight = if a > 0.0 {
+                (c / a).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            rgba.push((straight * 255.0).round() as u8);
         }
-        rgba.push(255);
+        rgba.push((a * 255.0).round() as u8);
     }
     Image {
         width: size.0,
@@ -287,7 +319,7 @@ fn fill_triangle(
             }
             let dst = &mut buf[y as usize * width + x as usize];
             let inv = 1.0 - src[3];
-            for i in 0..3 {
+            for i in 0..4 {
                 dst[i] = src[i] + dst[i] * inv;
             }
         }
@@ -365,6 +397,34 @@ mod tests {
             .filter(|p| **p != dominant(&big))
             .count();
         assert!(ink2 > ink * 2, "{ink2} vs {ink}");
+    }
+
+    #[test]
+    fn a_transparent_backdrop_keeps_what_is_not_drawn_clear() {
+        let img = render_over((100, 60), 1.0, false, Backdrop::Transparent, |ctx| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ctx, |ui| {
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_max(egui::pos2(20.0, 10.0), egui::pos2(80.0, 50.0)),
+                        egui::CornerRadius::same(20),
+                        Color32::from_rgb(200, 30, 40),
+                    );
+                });
+        });
+        assert_eq!(img.pixel(0, 0)[3], 0, "outside the shape");
+        assert_eq!(
+            img.pixel(50, 30),
+            [200, 30, 40, 255],
+            "inside, straight colour"
+        );
+        // The corner of the rounded rectangle is clear, its middle is not.
+        assert_eq!(img.pixel(20, 10)[3], 0, "the rounded corner is transparent");
+        assert_eq!(
+            img.pixel(24, 30)[3],
+            255,
+            "just inside the left edge is drawn"
+        );
     }
 
     #[test]

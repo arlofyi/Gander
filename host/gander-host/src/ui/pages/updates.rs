@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Updates (ADR-0010): the row on Home and the "Updates" section of Settings.
 //!
-//! - The Home row asks once whether Gander may check GitHub ("Turn on" / "Not now"); later it
+//! - The Home row (slim and quiet, at the bottom of the page) asks once whether Gander may check GitHub ("Turn on" / "Not now"); later it
 //!   announces a found version with its notes and Install / Later, and shows the install's
 //!   progress (downloading, waiting for a stream or transfer to end, restarting).
 //! - Settings has the switch, Check now and the last check's result. Only a failed Check now is
@@ -10,7 +10,8 @@
 
 use super::Cx;
 use crate::ui::format;
-use crate::ui::glyphs::Icon;
+use crate::ui::glyphs::{self, Icon};
+use crate::ui::theme::{self, pal};
 use crate::ui::widgets::{self, Bar, Btn, Kind};
 use crate::update::{CheckOutcome, InstallPhase, UpdateView};
 
@@ -25,7 +26,7 @@ pub const CONSENT_BODY: &str = "Nothing is installed without asking. Gander only
 pub const MANAGED_BY_BUILD: &str = "Updates are managed by your build.";
 
 /// Longest notes shown in the banner (characters); Settings shows them all.
-const BANNER_NOTES: usize = 280;
+const BANNER_NOTES: usize = 160;
 
 /// The install's progress, or `None` when idle.
 pub fn phase_text(phase: &InstallPhase) -> Option<String> {
@@ -87,24 +88,81 @@ fn cut(text: &str, max: usize) -> String {
     }
 }
 
-/// The update row on Home, under the page's heading (it used to sit above every page). Draws
-/// nothing, and returns `false`, when there is nothing to say.
+/// Whether the update row on Home must be seen at once: an install that failed. Everything else
+/// about updates is a question or an offer, and waits at the bottom of the page.
+pub fn needs_action(cx: &Cx<'_>) -> bool {
+    let v = &cx.data.updates;
+    v.announced().is_some() && matches!(v.phase, InstallPhase::Failed(_))
+}
+
+/// A slim, quiet row: no card, a hairline above it, a small icon in the tone colour, a medium
+/// title with its explanation in `text_3` under it, and compact buttons on the right. An offer to
+/// update is not a problem, so it does not get the weight of an infobar.
+fn slim_row(
+    ui: &mut egui::Ui,
+    tone: Bar,
+    icon: Icon,
+    title: &str,
+    body: &str,
+    buttons: impl FnOnce(&mut egui::Ui),
+) {
+    let p = pal(ui);
+    let tint = match tone {
+        Bar::Ok => p.success,
+        Bar::Danger => p.danger,
+        _ => p.text_3,
+    };
+    let rule_y = ui.cursor().top() + 4.0;
+    ui.painter().hline(
+        ui.max_rect().x_range(),
+        rule_y,
+        egui::Stroke::new(1.0_f32, p.line),
+    );
+    ui.add_space(14.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.add_space(2.0);
+        glyphs::icon(ui, icon, 16.0, tint);
+        widgets::trailing(
+            ui,
+            true,
+            |ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(theme::body_strong(ui, title).color(p.text_1));
+                if !body.is_empty() {
+                    ui.label(theme::label(ui, body).color(p.text_3));
+                }
+            },
+            buttons,
+        );
+    });
+}
+
+/// The update row on Home. It is slim and sits at the bottom of the page, below the overview
+/// (an offer is not urgent); only a failed install ([`needs_action`]) is placed higher, by the
+/// page. Draws nothing, and returns `false`, when there is nothing to say.
 pub fn home_row(ui: &mut egui::Ui, cx: &mut Cx<'_>) -> bool {
     let v = &cx.data.updates;
     if v.wants_consent() {
-        widgets::infobar_with(
+        slim_row(
             ui,
             Bar::Neutral,
             Icon::Refresh,
             CONSENT_TITLE,
             CONSENT_BODY,
             |ui| {
-                // Home already has its one primary action (Add a device): these are tonal.
-                if ui.add(Btn::new("Not now").kind(Kind::Ghost)).clicked() {
-                    let _ = cx.ctrl.set_update_checks(false);
-                }
-                if ui.add(Btn::new("Turn on").kind(Kind::Tonal)).clicked() {
+                // Home already has its one primary action (Add a device): these are quiet.
+                if ui
+                    .add(Btn::new("Turn on").kind(Kind::Tonal).compact())
+                    .clicked()
+                {
                     let _ = cx.ctrl.set_update_checks(true);
+                }
+                if ui
+                    .add(Btn::new("Not now").kind(Kind::Ghost).compact())
+                    .clicked()
+                {
+                    let _ = cx.ctrl.set_update_checks(false);
                 }
             },
         );
@@ -128,20 +186,26 @@ pub fn home_row(ui: &mut egui::Ui, cx: &mut Cx<'_>) -> bool {
         }
         body.push_str(MANAGED_BY_BUILD);
     }
-    let bar = if matches!(v.phase, InstallPhase::Failed(_)) {
-        Bar::Danger
+    let (tone, icon) = if matches!(v.phase, InstallPhase::Failed(_)) {
+        (Bar::Danger, Icon::Error)
     } else {
-        Bar::Ok
+        (Bar::Ok, Icon::Refresh)
     };
     let can_act =
         !v.managed_by_build && matches!(v.phase, InstallPhase::Idle | InstallPhase::Failed(_));
-    widgets::infobar_with(ui, bar, Icon::Refresh, &title, &body, |ui| {
+    slim_row(ui, tone, icon, &title, &body, |ui| {
         if can_act {
-            if ui.add(Btn::new("Later").kind(Kind::Ghost)).clicked() {
-                cx.ctrl.dismiss_update();
-            }
-            if ui.add(Btn::new("Install").kind(Kind::Tonal)).clicked() {
+            if ui
+                .add(Btn::new("Install").kind(Kind::Tonal).compact())
+                .clicked()
+            {
                 cx.ctrl.install_update();
+            }
+            if ui
+                .add(Btn::new("Later").kind(Kind::Ghost).compact())
+                .clicked()
+            {
+                cx.ctrl.dismiss_update();
             }
         }
     });

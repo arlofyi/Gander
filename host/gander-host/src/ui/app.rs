@@ -69,8 +69,6 @@ pub const POLL_OPEN: Duration = Duration::from_millis(500);
 /// Poll interval while only the tray is showing.
 pub const POLL_IDLE: Duration = Duration::from_millis(1000);
 
-const TOAST_WIDTH: f32 = 364.0;
-
 /// Set by [`request_open_window`], taken by the next tick of either phase.
 static OPEN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -171,6 +169,8 @@ pub struct GanderApp {
     flyout_open: bool,
     /// The flyout has had focus since it opened (it closes when it loses it).
     flyout_focused: bool,
+    /// When the flyout opened, for its 160 ms entrance.
+    flyout_since: Option<Instant>,
     /// The stream on screen (device, file) and when it was first seen, for the elapsed time.
     stream_since: Option<((String, String), Instant)>,
     /// A session failed while only the pill needed it: do not retry until the stream changes.
@@ -247,6 +247,7 @@ impl GanderApp {
             sessions: 0,
             flyout_open: false,
             flyout_focused: false,
+            flyout_since: None,
             stream_since: None,
             pill_suppressed: false,
             theme: theme::ThemeChoice::System,
@@ -635,7 +636,7 @@ impl GanderApp {
     fn draw_add_device(&mut self, ctx: &egui::Context) {
         let builder = ViewportBuilder::default()
             .with_title("Add a device")
-            .with_inner_size([720.0, 600.0])
+            .with_inner_size([720.0, 640.0])
             .with_min_inner_size([560.0, 480.0])
             .with_decorations(false)
             .with_icon(window_icon());
@@ -666,8 +667,8 @@ impl GanderApp {
     }
 
     fn draw_toasts(&mut self, ctx: &egui::Context) {
-        let n = self.toasts.items().len();
-        let size = egui::vec2(TOAST_WIDTH, n as f32 * (windows::TOAST_HEIGHT + 8.0));
+        // As tall as the cards are: each is measured from its own text.
+        let size = windows::toast_stack_size(ctx, self.toasts.items());
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::bottom_right(super::screen::work_area(), ppp, size);
         let builder = ViewportBuilder::default()
@@ -677,6 +678,7 @@ impl GanderApp {
             .with_decorations(false)
             .with_resizable(false)
             .with_taskbar(false)
+            .with_transparent(true)
             .with_always_on_top()
             .with_active(false);
         let items = self.toasts.items().to_vec();
@@ -704,10 +706,7 @@ impl GanderApp {
     }
 
     fn draw_flyout(&mut self, ctx: &egui::Context) {
-        let size = egui::vec2(
-            windows::FLYOUT_WIDTH,
-            windows::flyout_height(&self.data.status),
-        );
+        let size = windows::flyout_size(&self.data.status);
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::bottom_right(super::screen::work_area(), ppp, size);
         let builder = ViewportBuilder::default()
@@ -721,6 +720,7 @@ impl GanderApp {
             .with_always_on_top()
             .with_active(true);
         let mut out = windows::FlyoutOut::default();
+        let since = *self.flyout_since.get_or_insert_with(Instant::now);
         ctx.show_viewport_immediate(flyout_id(), builder, |ctx, _class| {
             self.touch("flyout");
             let focused = ctx.input(|i| i.viewport().focused);
@@ -733,7 +733,8 @@ impl GanderApp {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.viewport().close_requested()) {
                 self.flyout_open = false;
             }
-            out = windows::tray_flyout(ctx, &self.data, PAUSE_MINUTES);
+            let reveal = windows::reveal(ctx, since);
+            out = windows::tray_flyout(ctx, &self.data, PAUSE_MINUTES, reveal);
         });
         if out != windows::FlyoutOut::default() {
             self.flyout_open = false;
@@ -763,7 +764,7 @@ impl GanderApp {
         let Some(stream) = self.data.status.stream.clone() else {
             return;
         };
-        let size = windows::PILL_SIZE;
+        let size = windows::pill_size(ctx, &stream);
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::top_centre(super::screen::work_area(), ppp, size);
         let builder = ViewportBuilder::default()
@@ -945,6 +946,8 @@ impl eframe::App for Session<'_> {
         app.data.stream_elapsed = app.stream_since.as_ref().map(|(_, at)| at.elapsed());
         if app.flyout_open {
             app.draw_flyout(ctx);
+        } else {
+            app.flyout_since = None;
         }
         if app.pill_shown() {
             app.draw_pill(ctx);
@@ -957,6 +960,13 @@ impl eframe::App for Session<'_> {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         ctx.request_repaint_after(app.next_wake());
+    }
+
+    /// Nothing: the flyout, the toasts and the viewing pill are transparent windows whose corners
+    /// and shadows must show what is behind them (eframe's default clear colour is a 70 % dark
+    /// grey). The Gander and Add a device windows cover themselves with opaque panels.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
