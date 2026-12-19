@@ -405,7 +405,7 @@ fun Segmented(
                             selected = on
                             role = Role.Tab
                         }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -413,7 +413,7 @@ fun Segmented(
                     if (option.icon != null) Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
                     Text(
                         option.label,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.bodySmall,
                         color = tint,
                         maxLines = 1,
                     )
