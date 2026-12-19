@@ -11,6 +11,7 @@
 
 use egui::{Align, CornerRadius, Layout, Margin, Sense, Stroke, StrokeKind, Vec2};
 
+use super::chrome;
 use super::controller::HostStatus;
 use super::format;
 use super::glyphs::{self, Icon};
@@ -95,6 +96,7 @@ pub fn main_window(
 ) -> MainOut {
     let mut out = MainOut::default();
     let p = pal_ctx(ctx);
+    chrome::title_bar(ctx, "Gander", Some(&cx.data.status.host_name));
     live_band(ctx, cx);
     egui::SidePanel::left("nav")
         .exact_width(212.0)
@@ -447,6 +449,7 @@ fn kill_band(ui: &mut egui::Ui, states: &mut PageStates, cx: &Cx<'_>) {
 
 /// The Add a device window.
 pub fn add_device_window(ctx: &egui::Context, states: &mut PageStates, cx: &mut Cx<'_>) {
+    chrome::dialog_title_bar(ctx, "Gander", Some(&cx.data.status.host_name));
     live_band(ctx, cx);
     page_layer(ctx, |ui| {
         egui::ScrollArea::vertical()

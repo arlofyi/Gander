@@ -22,6 +22,12 @@
   against `bg`, `surface-1` and `surface-2` in both themes (light `#7d8b93`, dark `#607178`; it was
   2.77:1 on `bg` in light and 2.83:1 on `surface-1` in dark). A test pins it, and the spec table
   (`docs/design/2026-12-19-slate-and-signal.md` 3.1) carries the new values and ratios.
+- host-ui: the Gander and Add a device windows draw their own 40 px title bar (`ui/chrome.rs`)
+  instead of the system's: the Lens, "Gander" and the computer's name on the left, Minimise,
+  Maximise or Restore (not on Add a device) and Close on the right (Close turns red on hover).
+  The empty part of the bar drags the window and a double click maximises; a 5 px band round the
+  window (10 px at the corners) starts a native resize. Not verified here: Windows rendering,
+  Snap layouts and maximise against the taskbar.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

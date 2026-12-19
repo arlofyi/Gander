@@ -51,6 +51,7 @@ use std::time::{Duration, Instant};
 
 use egui::{ViewportBuilder, ViewportCommand, ViewportId};
 
+use super::chrome;
 use super::controller::{FolderPicker, HostController};
 use super::model::{Page, UiData};
 use super::motion;
@@ -588,6 +589,7 @@ impl GanderApp {
             .with_title("Gander")
             .with_inner_size([1040.0, 700.0])
             .with_min_inner_size([860.0, 540.0])
+            .with_decorations(false)
             .with_icon(window_icon());
         let builder = with_app_id(builder);
         ctx.show_viewport_immediate(main_id(), builder, |ctx, _class| {
@@ -600,6 +602,7 @@ impl GanderApp {
             let key = format!("main@{}", self.sessions);
             self.touch(&key);
             self.main_ui(ctx);
+            chrome::resize_edges(ctx);
         });
     }
 
@@ -633,6 +636,7 @@ impl GanderApp {
             .with_title("Add a device")
             .with_inner_size([720.0, 600.0])
             .with_min_inner_size([560.0, 480.0])
+            .with_decorations(false)
             .with_icon(window_icon());
         let builder = with_app_id(builder);
         ctx.show_viewport_immediate(add_device_id(), builder, |ctx, _class| {
@@ -656,6 +660,7 @@ impl GanderApp {
                 out: outbox,
             };
             windows::add_device_window(ctx, states, &mut cx);
+            chrome::resize_edges(ctx);
         });
     }
 
