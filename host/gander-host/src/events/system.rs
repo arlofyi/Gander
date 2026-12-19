@@ -166,6 +166,13 @@ mod tests {
     /// (`cargo test -p gander-host --lib events::system -- --nocapture`).
     #[tokio::test(flavor = "multi_thread")]
     async fn real_monitor_reports_this_computer() {
+        // A headless Linux machine (CI) has no screensaver or logind session to ask: there is
+        // nothing real to report, so the test says so instead of failing.
+        #[cfg(target_os = "linux")]
+        if let Err(e) = session::query_session_state() {
+            eprintln!("skipped: no desktop session on this machine ({e})");
+            return;
+        }
         let monitor = host_state_monitor(&HostStateConfig::default()).expect("monitor");
         let state = monitor.current();
         eprintln!("WP-17 host.state on this machine: {state:?}");

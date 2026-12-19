@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### CI
+
+- host-windows: `gander-stream`'s `build.rs` exports the GPU-selection symbols from every test
+  and example, but the Linux-only `linux_gst` test and `portal_probe` example linked nothing from
+  the crate on Windows, so `link.exe` failed (LNK2001 `NvOptimusEnablement`). Both now keep the
+  symbols linked there; the `linux_gst` suite moved to `tests/linux_gst/suite.rs`.
+- host-linux: `real_monitor_reports_this_computer` skips on a machine with no desktop session
+  (the CI runner has neither GNOME ScreenSaver nor a logind session) instead of panicking.
+- Tests that had never run in CI (an earlier failure stopped `cargo test`): the index test marks
+  `.hidden` with the hidden attribute on Windows (Windows hides by attribute, not by a leading
+  dot); the worker's wall-clock test raises the memory cap so the 1 GB picture cannot hit it
+  first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
+- The test window's pipe-DACL check accepts SDDL's `LA` alias: the Windows runner runs as the
+  built-in Administrator (RID 500), which SDDL does not write as a full SID.
+- `cargo deny`: `proc-macro-error` (RUSTSEC-2024-0370, unmaintained) arrives at compile time
+  through gtk 0.18, which the Linux tray needs; it is ignored with that reason and a way out, and
+  the zvariant reasons no longer say the host is Windows-only.
+- `owned_ttf_parser` 0.25.1 was yanked (`cargo deny` refuses yanked crates): updated to 0.25.3,
+  with `ab_glyph` 0.2.33, which builds against it (egui's text rendering; UI tests and
+  `--ui-smoke` pass).
+- client-android and docs run on every pull request (no path filter), so they can be required
+  checks on `main`.
+
 ### Docs
 
 - ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in

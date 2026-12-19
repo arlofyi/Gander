@@ -8,15 +8,17 @@ all-features = true
 # RustSec advisory database; fetched from GitHub on first use.
 version = 2
 yanked = "deny"
-# Every entry needs a reason and a way out. All four are "unmaintained" notices (no known
-# vulnerability, no unsafe upgrade path) that arrive through the UI stack (WP-18, eframe 0.33.3).
-# Reviewed 2026-11-02. Remove them when eframe moves past these crates (eframe 0.34+ needs Rust
-# 1.92 and 0.36+ needs 1.95, above this workspace's MSRV of 1.90: raise the MSRV, then upgrade).
+# Every entry needs a reason and a way out. All five are "unmaintained" notices (no known
+# vulnerability, no safe upgrade path). The first four arrive through the UI stack (WP-18, eframe
+# 0.33.3): remove them when eframe moves past these crates (eframe 0.34+ needs Rust 1.92 and 0.36+
+# needs 1.95, above this workspace's MSRV of 1.90: raise the MSRV, then upgrade). The fifth comes
+# with the Linux tray (ADR-0009). Reviewed 2026-11-02; Linux paths re-reviewed 2026-12-19.
 ignore = [
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: font parser inside egui's epaint (ab_glyph); parses only the bundled fonts and system fonts the owner already has; replaced by skrifa in later egui releases" },
-    { id = "RUSTSEC-2026-0370", reason = "zvariant: reached only through accesskit_unix, which is compiled on Linux and BSD only; the host is Windows-only until the Linux host exists" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: reached only through accesskit_unix (egui accessibility on Linux and BSD); used to talk to the AT-SPI bus, not to parse untrusted input" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: same Linux-only accesskit_unix path as zvariant" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: same Linux-only accesskit_unix path as zvariant" },
+    { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: compile-time only, through glib-macros of gtk 0.18, which the Linux tray (libappindicator) needs; nothing of it runs in Gander. Way out: a tray without GTK 3 (a StatusNotifierItem over D-Bus) or a libappindicator on gtk4-rs" },
 ]
 
 [licenses]
