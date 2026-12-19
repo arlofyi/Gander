@@ -14,7 +14,8 @@
 //!    the Windows PowerShell 5.1 parser (`powershell.exe`) and with `pwsh` when present; and
 //!    `verify-rules.ps1 -SelfTest` (pure functions: CIDR and port validation, config reading, the
 //!    rule plan, refusing Any) passes under both. Neither reads or writes the firewall.
-//! 4. `cargo xtask notices` runs, and its output carries the font and Boost licence texts.
+//! 4. `cargo xtask notices` runs, and its output carries the font (egui's, Inter, JetBrains Mono)
+//!    and Boost licence texts.
 //! 5. The host embeds its icon (`build.rs`, `assets/gander.ico`) and no cargo-wix metadata is left;
 //!    both executables' build scripts embed their dependency list (`.dep-v0`, WP-82).
 //! 6. `cargo xtask sbom` writes a CycloneDX 1.5 SBOM that validates against the schema; the MSI
@@ -751,6 +752,12 @@ fn check_notices(root: &Path) -> Vec<Check> {
         ),
         ("the Boost Software License text", "Boost Software License"),
         ("epaint_default_fonts", "epaint_default_fonts"),
+        ("the bundled-fonts section", "Fonts bundled in gander-host"),
+        ("the Inter licence", "The Inter Project Authors"),
+        (
+            "the JetBrains Mono licence",
+            "JetBrains Mono Project Authors",
+        ),
         ("clipboard-win", "clipboard-win"),
         ("error-code", "error-code"),
         ("the Apache-2.0 text", "Apache License"),

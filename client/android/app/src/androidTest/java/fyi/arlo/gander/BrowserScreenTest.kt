@@ -151,10 +151,15 @@ class BrowserScreenTest {
         composeRule.onNodeWithText("Clients").performClick()
         awaitText("contract.pdf")
         composeRule.onNodeWithText("Deck.pptx").assertDoesNotExist()
-        composeRule.onNode(hasText("Clients") and hasAnyAncestor(hasTestTag(BrowserTags.BREADCRUMB))).assertIsDisplayed()
+        // the folder you are in is the title, not repeated as the last crumb; the way back is the crumb above it
+        composeRule.onNodeWithText("Clients").assertIsDisplayed()
+        composeRule.onNode(hasText("Clients") and hasAnyAncestor(hasTestTag(BrowserTags.BREADCRUMB))).assertDoesNotExist()
+        composeRule.onNode(hasText("Projects") and hasAnyAncestor(hasTestTag(BrowserTags.BREADCRUMB))).assertIsDisplayed()
 
         composeRule.onNodeWithText("Acme").performClick()
         awaitText("Invoice 7.pdf")
+        // two levels down the crumbs are the share and Clients; Acme is the title
+        composeRule.onNode(hasText("Clients") and hasAnyAncestor(hasTestTag(BrowserTags.BREADCRUMB))).assertIsDisplayed()
 
         // a tap on the root crumb jumps straight back
         composeRule.onNode(hasText("Projects") and hasAnyAncestor(hasTestTag(BrowserTags.BREADCRUMB))).performClick()
@@ -204,7 +209,7 @@ class BrowserScreenTest {
     }
 
     @Test
-    fun aSnapshotShownBecauseTheHostIsUnreachableCarriesTheCachedChip() {
+    fun aSnapshotShownBecauseTheHostIsUnreachableSaysItIsCachedInItsBanner() {
         seed()
         fake.offlineCachedAtMillis = System.currentTimeMillis() - 3 * 3_600_000L
         launch()
@@ -214,7 +219,7 @@ class BrowserScreenTest {
     }
 
     @Test
-    fun aLiveListingHasNoCachedChip() {
+    fun aLiveListingHasNoCachedBanner() {
         seed()
         launch()
         awaitText("Deck.pptx")

@@ -3,11 +3,13 @@ package fyi.arlo.gander.ui.preview
 import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -15,7 +17,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
-import androidx.navigation.compose.composable
+import coil3.BitmapImage
+import coil3.memory.MemoryCache
 import androidx.navigation.navArgument
 import fyi.arlo.gander.AppGraph
 import fyi.arlo.gander.core.data.browse.EntryTarget
@@ -25,7 +28,10 @@ import fyi.arlo.gander.core.net.GanderJson
 import fyi.arlo.gander.core.net.protocol.Entry
 import fyi.arlo.gander.core.net.protocol.PreviewKind
 import fyi.arlo.gander.ui.filesheet.FileActionHandlers
+import fyi.arlo.gander.ui.navigation.LocalThumbHandoff
 import fyi.arlo.gander.ui.navigation.Routes
+import fyi.arlo.gander.ui.navigation.sharedComposable
+import fyi.arlo.gander.ui.navigation.thumbSharedKey
 
 /**
  * The preview viewers' destination. The route carries the file sheet's [EntryTarget]: host, share
@@ -62,7 +68,7 @@ fun NavGraphBuilder.previewGraph(
     navController: NavController,
     fileActions: FileActionHandlers,
 ) {
-    composable(
+    sharedComposable(
         PreviewRoutes.PREVIEW,
         arguments = listOf(
             navArgument(Routes.ARG_HOST_ID) { type = NavType.StringType },
@@ -109,6 +115,31 @@ fun PreviewDestination(
     val title = target.entry.name
     // One ViewModel per file and viewer, so reopening another file never shows the last one's state.
     val key = "preview-${target.hostId}|${target.shareId}|${target.path}"
+    // The picture the browser drew for this file is the viewer's first frame and the element that
+    // flew in; without one (never loaded, or a kind with no picture) the viewer simply fades in.
+    val handoff = LocalThumbHandoff.current
+    val hero = remember(handoff, key, target.entry.preview) {
+        val sharedKey = thumbSharedKey(target.hostId, target.shareId, target.path)
+        val hasPicture = target.entry.preview in setOf(PreviewKind.IMAGE, PreviewKind.PDF, PreviewKind.OFFICE, PreviewKind.VIDEO_POSTER)
+        val cached = if (hasPicture) handoff?.cacheKeyFor(sharedKey) else null
+        val image = cached?.let { graph.imageLoader.memoryCache?.get(MemoryCache.Key(it))?.image }
+        (image as? BitmapImage)?.bitmap?.let { PreviewHeroSpec(sharedKey, it.asImageBitmap()) }
+    }
+    CompositionLocalProvider(LocalPreviewHero provides hero, LocalPreviewChromeAutoHide provides true) {
+        PreviewViewer(target, graph, onBack, onFetch, modifier, title, key)
+    }
+}
+
+@Composable
+private fun PreviewViewer(
+    target: EntryTarget,
+    graph: AppGraph,
+    onBack: () -> Unit,
+    onFetch: () -> Unit,
+    modifier: Modifier,
+    title: String,
+    key: String,
+) {
     when (target.entry.preview) {
         PreviewKind.PDF, PreviewKind.OFFICE -> {
             val viewModel: PagesViewModel = viewModel(

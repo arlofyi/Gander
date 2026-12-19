@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -59,6 +61,9 @@ class FileSheetTest {
 
     private fun str(id: Int, vararg args: Any) =
         InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
+
+    private fun plural(id: Int, quantity: Int) =
+        InstrumentationRegistry.getInstrumentation().targetContext.resources.getQuantityString(id, quantity, quantity)
 
     private fun state(
         entry: Entry,
@@ -118,9 +123,10 @@ class FileSheetTest {
         composeRule.onNodeWithText("Report.pdf").assertIsDisplayed()
         // "studio-pc > Projects/..." (the action hints name the computer too, so match the location line)
         composeRule.onNodeWithText(str(R.string.sheet_where, "studio-pc", ""), substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("2 MB").assertIsDisplayed() // the size row; the fetch hint says it too
+        // The size and the page count share one summary line under the name (the fetch hint says "2 MB" too).
+        composeRule.onNodeWithTag(FileSheetTags.META).assertIsDisplayed().assertTextContains("2 MB", substring = true)
+        composeRule.onNodeWithTag(FileSheetTags.META).assertTextContains(plural(R.plurals.sheet_pages, 42), substring = true)
         composeRule.onNodeWithText("application/pdf").assertIsDisplayed()
-        composeRule.onNodeWithText("42").assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.sheet_chip_cloud_only)).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.sheet_chip_readonly)).assertIsDisplayed()
     }
@@ -172,7 +178,38 @@ class FileSheetTest {
         show(state(pdf, permissions = setOf(Permission.LIST, Permission.PREVIEW)))
         composeRule.onNodeWithTag(FileSheetTags.action(FileAction.PREVIEW)).performClick()
         composeRule.onNodeWithTag(FileSheetTags.action(FileAction.FETCH)).performClick()
+        composeRule.onNodeWithTag(FileSheetTags.RUN).performClick()
         assertEquals(listOf(FileAction.PREVIEW), ran)
+    }
+
+    @Test
+    fun theRunButtonUsesTheSuggestedActionByDefault() {
+        show(state(pdf))
+        composeRule.onNodeWithTag(FileSheetTags.action(FileAction.PREVIEW)).assertIsSelected()
+        composeRule.onNodeWithTag(FileSheetTags.RUN).assertIsEnabled().performClick()
+        assertEquals(listOf(FileAction.PREVIEW), ran)
+    }
+
+    @Test
+    fun choosingAnOptionOnlySelectsItAndTheRunButtonSaysWhatItWillDo() {
+        show(state(pdf))
+        composeRule.onNodeWithTag(FileSheetTags.RUN).assertTextContains(str(R.string.sheet_run_preview))
+        composeRule.onNodeWithTag(FileSheetTags.action(FileAction.FETCH)).performClick()
+        assertTrue("choosing runs nothing", ran.isEmpty())
+        composeRule.onNodeWithTag(FileSheetTags.action(FileAction.FETCH)).assertIsSelected()
+        composeRule.onNodeWithTag(FileSheetTags.RUN).assertTextContains(str(R.string.sheet_run_fetch, "2 MB"))
+        composeRule.onNodeWithTag(FileSheetTags.action(FileAction.STREAM)).performClick()
+        composeRule.onNodeWithTag(FileSheetTags.RUN).assertTextContains(str(R.string.sheet_run_stream, "studio-pc"))
+        composeRule.onNodeWithTag(FileSheetTags.RUN).performClick()
+        assertEquals(listOf(FileAction.STREAM), ran)
+    }
+
+    @Test
+    fun aStreamOnlyFileStartsOnStreamAndTheRunButtonRunsIt() {
+        show(state(SampleData.file("rig.blend", size = 5 * 1024 * 1024).copy(stream = StreamDecision.ALLOWED)))
+        composeRule.onNodeWithTag(FileSheetTags.action(FileAction.STREAM)).assertIsSelected()
+        composeRule.onNodeWithTag(FileSheetTags.RUN).performClick()
+        assertEquals(listOf(FileAction.STREAM), ran)
     }
 
     @Test

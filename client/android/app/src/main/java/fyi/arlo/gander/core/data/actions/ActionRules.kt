@@ -311,8 +311,10 @@ enum class DefaultSource {
 }
 
 /**
- * The answer: [options] in display order (the default first, then the rest by what suits the
- * network, enabled before disabled), and the [default]. It is null only when no action is possible.
+ * The answer: [options] in the fixed display order Preview, Fetch, Stream (the same for every file, so
+ * the rows never move; a disabled one keeps its place and its reason), and the [default], which is
+ * only marked ([ActionOption.isDefault]) and preselected, never reordered. [default] is null only when
+ * no action is possible.
  */
 data class ActionPlan(
     val options: List<ActionOption>,
@@ -364,10 +366,9 @@ data class ActionInput(
  *    else                                                                                           -> Fetch (cellular warning on metered)
  *    ```
  *    A branch whose action is off is skipped, so the default is never a disabled button; when the
- *    table leaves nothing, the first enabled action in display order is the default.
- * 3. Display order: default first; the rest as Preview, Fetch, Stream, except that on a metered
- *    network a file of [RuleConfig.meteredHandlerFetchBytes] or more lists Stream before Fetch
- *    ("metered -> Preview/Stream first"); enabled actions come before disabled ones.
+ *    table leaves nothing, the first enabled action of Preview, Fetch, Stream is the default.
+ * 3. Display order: always Preview, Fetch, Stream. The suggestion is a tag and the preselection, not a
+ *    position (2026-12-19, review: rows that move per file cost a re-read every time).
  */
 class ActionRules(private val config: RuleConfig = RuleConfig()) {
 
@@ -385,7 +386,7 @@ class ActionRules(private val config: RuleConfig = RuleConfig()) {
             else -> null
         }
 
-        val options = displayOrder(input, default, enabled).map { action ->
+        val options = DISPLAY_ORDER.map { action ->
             val e = evaluated.getValue(action)
             val reason = e.reason
             ActionOption(
@@ -533,26 +534,16 @@ class ActionRules(private val config: RuleConfig = RuleConfig()) {
         }
         if (FileAction.PREVIEW in enabled) return FileAction.PREVIEW
         if (FileAction.FETCH in enabled) return FileAction.FETCH
-        return baseOrder(i).firstOrNull { it in enabled }
+        return FileAction.STREAM.takeIf { it in enabled }
     }
 
     private fun isPreviewType(e: Entry, ext: String?): Boolean =
         (ext != null && ext in PREVIEW_EXTENSIONS) || e.preview in HOST_PREVIEWED_KINDS
 
-    private fun baseOrder(i: ActionInput): List<FileAction> =
-        if (i.network.metered && i.entry.size >= config.meteredHandlerFetchBytes) {
-            listOf(FileAction.PREVIEW, FileAction.STREAM, FileAction.FETCH)
-        } else {
-            listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM)
-        }
-
-    private fun displayOrder(i: ActionInput, default: FileAction?, enabled: Set<FileAction>): List<FileAction> {
-        val rest = baseOrder(i).filter { it != default }
-        val (on, off) = rest.partition { it in enabled }
-        return listOfNotNull(default) + on + off
-    }
-
     companion object {
+        /** The rows' order never depends on the file, the network or what is enabled. */
+        private val DISPLAY_ORDER = listOf(FileAction.PREVIEW, FileAction.FETCH, FileAction.STREAM)
+
         private val HOST_PREVIEWED_KINDS =
             setOf(PreviewKind.IMAGE, PreviewKind.PDF, PreviewKind.TEXT, PreviewKind.VIDEO_POSTER)
 

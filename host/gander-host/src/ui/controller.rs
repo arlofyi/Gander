@@ -348,6 +348,11 @@ pub trait HostController: Send + Sync + 'static {
         gander_core::config::UiGpu::default()
     }
 
+    /// `[ui] reduce_motion`: the owner turned the host's window animations off.
+    fn ui_reduce_motion(&self) -> bool {
+        false
+    }
+
     // ---- network ----
 
     /// The Network window's data (the self-check part is the last finished result).

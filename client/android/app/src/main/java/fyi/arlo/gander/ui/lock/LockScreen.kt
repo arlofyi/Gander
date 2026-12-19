@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.components.ButtonKind
 import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.theme.GanderIcons
@@ -153,10 +152,10 @@ fun LockScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LensMark(size = 104.dp)
+                LensMark(size = 88.dp)
                 Text(
                     stringResource(R.string.lock_title),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
+                    style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 12.dp),
                 )
@@ -189,17 +188,22 @@ fun LockScreen(
                             text = stringResource(R.string.lock_unlock),
                             onClick = ::ask,
                             icon = GanderIcons.Fingerprint,
-                            modifier = Modifier.padding(top = 24.dp).testTag(LockTags.UNLOCK),
-                        )
-                        Text(
-                            stringResource(R.string.lock_downloads_note),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                            color = c.text3,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 28.dp).widthIn(max = 300.dp),
+                            modifier = Modifier.padding(top = 24.dp).widthIn(min = 200.dp).testTag(LockTags.UNLOCK),
                         )
                     }
                 }
+            }
+            if (availability == AuthAvailability.AVAILABLE) {
+                Text(
+                    stringResource(R.string.lock_downloads_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.text3,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(max = 320.dp)
+                        .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                )
             }
             if (availability == AuthAvailability.NOT_SET_UP) {
                 // "If the phone lock was removed" (mockup 27): the way out, in a panel at the bottom.

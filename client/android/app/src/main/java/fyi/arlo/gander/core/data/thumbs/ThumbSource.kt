@@ -6,8 +6,10 @@ import fyi.arlo.gander.core.net.GanderHttpClients
 import fyi.arlo.gander.core.net.ThumbPriority
 import fyi.arlo.gander.core.net.await
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.ByteString
@@ -50,9 +52,10 @@ class ClientThumbSource(
     }
 }
 
-internal suspend fun OkHttpClient.fetchThumb(request: Request): ThumbData {
+/** Runs on IO: the body is read after `await()`, which resumes on the caller's dispatcher. */
+internal suspend fun OkHttpClient.fetchThumb(request: Request): ThumbData = withContext(Dispatchers.IO) {
     try {
-        return newCall(request).await().use { response ->
+        newCall(request).await().use { response ->
             if (!response.isSuccessful) {
                 val body = response.peekBody(MAX_ERROR_BYTES).string()
                 throw GanderError.fromResponse(response.code, body, response.header("Retry-After"))

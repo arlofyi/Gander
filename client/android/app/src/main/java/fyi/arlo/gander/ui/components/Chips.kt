@@ -37,7 +37,7 @@ enum class ChipStyle {
     /** Filled `surface-3`: an allowed permission, a fact about a file. */
     FILLED,
 
-    /** `accent-container`: selected filter, cached state. */
+    /** `surface-3` with ink text: the selected choice of a group, a cached state. */
     SELECTED,
 
     /** Outlined in `warn`: relayed, metered. */
@@ -58,7 +58,7 @@ private fun ChipStyle.colors(): ChipColors {
     return when (this) {
         ChipStyle.OUTLINED -> ChipColors(Color.Transparent, c.text2, c.outline)
         ChipStyle.FILLED -> ChipColors(c.surface3, c.text, null)
-        ChipStyle.SELECTED -> ChipColors(c.accentContainer, c.onAccentContainer, null)
+        ChipStyle.SELECTED -> ChipColors(c.surface3, c.text, null)
         ChipStyle.WARN -> ChipColors(Color.Transparent, c.warn, c.warn)
         ChipStyle.OK -> ChipColors(c.okContainer, c.ok, null)
         ChipStyle.NOT_ALLOWED -> ChipColors(Color.Transparent, c.text2, c.outline)
@@ -95,7 +95,7 @@ fun GanderChip(
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(if (small) 14.dp else 18.dp))
             Text(
                 text = text,
-                style = (if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
+                style = (if (small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelLarge)
                     .copy(textDecoration = if (crossed) TextDecoration.LineThrough else null),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -141,21 +141,23 @@ fun ChoiceChip(
     )
 }
 
-/** The small uppercase tag ("DEFAULT"): orange fill, on-accent text. [neutral] draws it in `surface-3`. */
+/**
+ * The small tag ("Suggested"): ink fill with on-primary text, the one mark that says "this is the
+ * suggested choice" without borrowing orange. [neutral] draws it in `surface-3` instead.
+ */
 @Composable
 fun Tag(text: String, modifier: Modifier = Modifier, neutral: Boolean = false) {
     val c = GanderTheme.colors
     Surface(
-        // Drawn in capitals, announced and found by tests as written.
         modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
         shape = GanderShape.Tag,
-        color = if (neutral) c.surface3 else c.accent,
-        contentColor = if (neutral) c.text2 else c.onAccent,
+        color = if (neutral) c.surface3 else c.primary,
+        contentColor = if (neutral) c.text2 else c.onPrimary,
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             style = GanderTheme.type.tag,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }

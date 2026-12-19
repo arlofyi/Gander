@@ -45,6 +45,10 @@ unused-allowed-license = "allow"
 # Shipping a binary that embeds these fonts needs their licence texts in the installer's third-party
 # notices: `cargo xtask notices` (WP-1A) writes them into THIRD-PARTY-NOTICES.txt, and
 # `cargo xtask installer-check` fails if the OFL-1.1, Ubuntu-font-1.0 or Boost texts are missing.
+# The fonts embedded in gander-host (Inter, JetBrains Mono; SIL OFL 1.1) are files under
+# host/gander-host/assets/fonts, not crates, so cargo-deny never sees them. Their licence texts
+# are appended to THIRD-PARTY-NOTICES.txt by `cargo xtask notices` (checked by `installer-check`)
+# and ship in the Linux archive; their provenance and hashes are in that folder's README.md.
 [[licenses.exceptions]]
 name = "epaint_default_fonts"   # egui's bundled fonts: Ubuntu-Light, Hack, NotoEmoji, emoji-icon-font
 allow = ["OFL-1.1", "Ubuntu-font-1.0"]

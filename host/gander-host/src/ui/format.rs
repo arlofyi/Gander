@@ -21,17 +21,61 @@ pub fn clock(ts: Timestamp, offset: UtcOffset) -> String {
     format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
 }
 
-/// `2026-11-02 14:03` in `offset`.
+/// The short English name of a month, `Nov`.
+fn month_abbr(m: time::Month) -> &'static str {
+    use time::Month::*;
+    match m {
+        January => "Jan",
+        February => "Feb",
+        March => "Mar",
+        April => "Apr",
+        May => "May",
+        June => "Jun",
+        July => "Jul",
+        August => "Aug",
+        September => "Sep",
+        October => "Oct",
+        November => "Nov",
+        December => "Dec",
+    }
+}
+
+/// `2 Nov 2026` in `offset`: the day, the month spelled out and the year, so it reads the same in
+/// every locale (`2026-11-02` is for machines, `11/02/2026` is ambiguous).
+pub fn date(ts: Timestamp, offset: UtcOffset) -> String {
+    let t = ts.to_offset(offset);
+    format!("{} {} {}", t.day(), month_abbr(t.month()), t.year())
+}
+
+/// `2 Nov 2026, 14:03` in `offset`.
 pub fn date_time(ts: Timestamp, offset: UtcOffset) -> String {
     let t = ts.to_offset(offset);
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        t.year(),
-        u8::from(t.month()),
-        t.day(),
-        t.hour(),
-        t.minute()
-    )
+    format!("{}, {:02}:{:02}", date(ts, offset), t.hour(), t.minute())
+}
+
+/// A day's name for a heading: "Today", "Yesterday", `Sat 31 Oct` within `today`'s year, and
+/// `31 Oct 2025` before it.
+pub fn day_heading(day: time::Date, today: time::Date) -> String {
+    if day == today {
+        return "Today".to_owned();
+    }
+    if today.previous_day() == Some(day) {
+        return "Yesterday".to_owned();
+    }
+    if day.year() == today.year() {
+        let weekday = match day.weekday() {
+            time::Weekday::Monday => "Mon",
+            time::Weekday::Tuesday => "Tue",
+            time::Weekday::Wednesday => "Wed",
+            time::Weekday::Thursday => "Thu",
+            time::Weekday::Friday => "Fri",
+            time::Weekday::Saturday => "Sat",
+            time::Weekday::Sunday => "Sun",
+        };
+        format!("{weekday} {} {}", day.day(), month_abbr(day.month()))
+    } else {
+        format!("{} {} {}", day.day(), month_abbr(day.month()), day.year())
+    }
 }
 
 /// "just now", "5 min ago", "3 h ago", "2 days ago", or the date for older times.
@@ -48,7 +92,7 @@ pub fn ago(now: OffsetDateTime, then: Timestamp, offset: UtcOffset) -> String {
             let d = secs / 86_400;
             format!("{d} day{} ago", if d == 1 { "" } else { "s" })
         }
-        _ => date_time(then, offset),
+        _ => date(then, offset),
     }
 }
 
@@ -102,8 +146,8 @@ pub fn identity_line(identity: Option<(&str, &str)>) -> String {
 pub fn relay_text(path: Option<RelayState>) -> &'static str {
     match path {
         Some(RelayState::Direct) => "direct",
-        Some(RelayState::PeerRelay) => "through a peer relay",
-        Some(RelayState::Derp) => "through a DERP relay (slow: a few Mbit/s)",
+        Some(RelayState::PeerRelay) => "through a relay",
+        Some(RelayState::Derp) => "through a relay server (slow: a few Mbit/s)",
         None => "unknown",
     }
 }
@@ -136,6 +180,27 @@ pub fn event_label(kind: &str) -> String {
         "settings.changed" => "Setting changed",
         "cache.purged" => "Cache emptied",
         other => return other.to_owned(),
+    };
+    known.to_owned()
+}
+
+/// A refusal or closing reason from the audit log (`token_invalid`, `host_locked`, `owner`) in
+/// plain words. Codes this does not know are shown with their underscores as spaces.
+pub fn plain_reason(code: &str) -> String {
+    let known = match code {
+        "token_invalid" | "unknown_token" | "unknown token" => "not a paired device",
+        "token_revoked" => "that device was revoked",
+        "owner" => "you closed it",
+        "expired" => "it timed out",
+        "approved" => "a device was allowed",
+        "denied" => "you denied it",
+        "file_changed" => "the file changed",
+        "disabled" => "turned off in Settings",
+        "host_locked" => "this computer was locked",
+        "timer" => "its time ran out",
+        "permission_denied" => "no permission for it",
+        "not_found" => "not found",
+        other => return other.replace('_', " "),
     };
     known.to_owned()
 }
@@ -191,7 +256,8 @@ mod tests {
         assert_eq!(clock(ts, UtcOffset::UTC), "14:03:22");
         let plus1 = UtcOffset::from_hms(1, 0, 0).unwrap();
         assert_eq!(clock(ts, plus1), "15:03:22");
-        assert_eq!(date_time(ts, plus1), "2026-11-02 15:03");
+        assert_eq!(date_time(ts, plus1), "2 Nov 2026, 15:03");
+        assert_eq!(date(ts, plus1), "2 Nov 2026");
     }
 
     #[test]
@@ -203,11 +269,36 @@ mod tests {
         assert_eq!(ago(now, now - time::Duration::hours(3), off), "3 h ago");
         assert_eq!(ago(now, now - time::Duration::days(1), off), "1 day ago");
         assert_eq!(ago(now, now - time::Duration::days(3), off), "3 days ago");
-        assert_eq!(
-            ago(now, now - time::Duration::days(30), off),
-            "2026-10-03 12:00"
-        );
+        // Older than two weeks: the date, with the month spelled out.
+        assert_eq!(ago(now, now - time::Duration::days(30), off), "3 Oct 2026");
         assert_eq!(ago(now, now + time::Duration::minutes(1), off), "just now");
+    }
+
+    #[test]
+    fn days_are_named_for_a_heading() {
+        use time::{Date, Month};
+        let day = |y, m, d| Date::from_calendar_date(y, m, d).unwrap();
+        let today = day(2026, Month::November, 2);
+        assert_eq!(day_heading(today, today), "Today");
+        assert_eq!(
+            day_heading(day(2026, Month::November, 1), today),
+            "Yesterday"
+        );
+        // This year: the weekday and the day, no year.
+        assert_eq!(
+            day_heading(day(2026, Month::October, 31), today),
+            "Sat 31 Oct"
+        );
+        // Another year: the whole date.
+        assert_eq!(
+            day_heading(day(2025, Month::December, 9), today),
+            "9 Dec 2025"
+        );
+        // Across a year boundary, yesterday is still yesterday.
+        assert_eq!(
+            day_heading(day(2025, Month::December, 31), day(2026, Month::January, 1)),
+            "Yesterday"
+        );
     }
 
     #[test]
@@ -271,6 +362,16 @@ mod tests {
         ] {
             assert_ne!(event_label(kind), kind, "{kind} has no label");
         }
+    }
+
+    #[test]
+    fn reasons_read_as_words() {
+        assert_eq!(plain_reason("token_invalid"), "not a paired device");
+        assert_eq!(plain_reason("unknown token"), "not a paired device");
+        assert_eq!(plain_reason("owner"), "you closed it");
+        assert_eq!(plain_reason("host_locked"), "this computer was locked");
+        // Unknown codes lose their underscores and nothing else.
+        assert_eq!(plain_reason("some_new_reason"), "some new reason");
     }
 
     #[test]

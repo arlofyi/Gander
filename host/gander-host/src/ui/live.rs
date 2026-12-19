@@ -280,6 +280,10 @@ impl HostController for LiveController {
         self.config().ui.gpu
     }
 
+    fn ui_reduce_motion(&self) -> bool {
+        self.config().ui.reduce_motion
+    }
+
     fn shares(&self) -> Vec<ShareConfig> {
         self.config().shares.clone()
     }

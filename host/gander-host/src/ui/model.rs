@@ -21,6 +21,8 @@ pub const ACTIVITY_ROWS: usize = 300;
 /// The pages of the settings window. Add device is its own window ([`super::pages::add_device`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
+    /// The overview: what is happening now, the setup checklist and the latest activity.
+    Home,
     /// Shared folders and per-device permissions.
     Shares,
     /// Paired devices.
@@ -35,7 +37,8 @@ pub enum Page {
 
 impl Page {
     /// The pages in sidebar order.
-    pub const ALL: [Page; 5] = [
+    pub const ALL: [Page; 6] = [
+        Page::Home,
         Page::Shares,
         Page::Devices,
         Page::Activity,
@@ -46,6 +49,7 @@ impl Page {
     /// Sidebar and window title.
     pub fn title(self) -> &'static str {
         match self {
+            Page::Home => "Home",
             Page::Shares => "Shares",
             Page::Devices => "Devices",
             Page::Activity => "Activity",

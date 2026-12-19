@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -25,6 +26,7 @@ import fyi.arlo.gander.ui.navigation.GanderNavHost
 import fyi.arlo.gander.ui.navigation.Routes
 import fyi.arlo.gander.ui.preview.PreviewRoutes
 import fyi.arlo.gander.ui.shell.GanderAppShell
+import fyi.arlo.gander.ui.shell.LocalWindowHeightClass
 import fyi.arlo.gander.ui.shell.LocalWindowWidthClass
 import fyi.arlo.gander.ui.shell.navigateTop
 import fyi.arlo.gander.ui.shell.shellChrome
@@ -44,6 +46,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var authenticator: DeviceAuthenticator
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // First, so the launch theme (the Lens on `bg`) hands over to Theme.Gander.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val graph = appGraph
@@ -65,6 +69,7 @@ class MainActivity : FragmentActivity() {
             GanderTheme {
                 CompositionLocalProvider(
                     LocalWindowWidthClass provides windowSize.widthSizeClass,
+                    LocalWindowHeightClass provides windowSize.heightSizeClass,
                     LocalDeviceAuthenticator provides authenticator,
                 ) {
                     AppLockGate(

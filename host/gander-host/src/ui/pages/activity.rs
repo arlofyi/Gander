@@ -2,15 +2,22 @@
 //! The Activity page (mockup 43, `hActivity`): the tail of the audit log (security.md principle
 //! 8: "Viewable in the tray UI"). The audit log never holds tokens or file contents, so everything
 //! in it can be shown.
+//!
+//! Each event reads as the same sentence Home uses ("Pixel 9 downloaded Quarterly review.pptx",
+//! "from Documents") with its time as `14:29` and a heading per day. The technical record of an
+//! event (its kind, the address it came from, every field, the seconds) is one hover away, not
+//! on the page.
 
+use egui::{Align, Layout, Margin, Sense, Stroke, Vec2};
 use gander_core::protocol::DeviceId;
 
 use super::Cx;
+use super::home::event_row;
 use crate::audit::{AuditEvent, Outcome};
+use crate::ui::controller::DeviceRow;
 use crate::ui::format;
-use crate::ui::glyphs::{self, Icon};
-use crate::ui::theme::{self, Palette, pal};
-use crate::ui::widgets::{self, Col};
+use crate::ui::theme::{self, pal};
+use crate::ui::widgets::{self, Btn};
 
 /// What the window remembers.
 #[derive(Debug, Default)]
@@ -55,31 +62,36 @@ pub fn matches(
     hay.contains(&needle)
 }
 
-/// The icon and its colour for an event (design doc: status is never colour alone).
-fn event_icon(p: &Palette, e: &AuditEvent) -> (Icon, egui::Color32) {
-    match e.outcome {
-        Outcome::Error | Outcome::Refused => return (Icon::Error, p.bad),
-        Outcome::Warning => return (Icon::Warn, p.warn),
-        Outcome::Ok => {}
+/// The technical record of an event, for its hover: what Home and this page leave out of the
+/// sentence. `(name, value)` pairs, in the order a person would look for them.
+pub fn technical_details(
+    e: &AuditEvent,
+    devices: &[DeviceRow],
+    offset: time::UtcOffset,
+) -> Vec<(String, String)> {
+    let mut out = vec![
+        ("When".to_owned(), format::date_time(e.ts, offset)),
+        ("Event".to_owned(), e.event.clone()),
+    ];
+    if let Some(id) = &e.device_id {
+        let name = devices
+            .iter()
+            .find(|d| &d.id == id)
+            .map_or_else(|| "unknown".to_owned(), |d| d.name.clone());
+        out.push(("Device".to_owned(), format!("{name} ({id})")));
     }
-    let action = e
-        .detail
-        .get("action")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    match e.event.as_str() {
-        k if k.starts_with("stream.") => (Icon::Stream, p.accent),
-        "pair.approved" | "pair.collected" => (Icon::OkCircle, p.ok),
-        "pair.denied" | "pair.expired" | "pair.abandoned" => (Icon::Warn, p.warn),
-        k if k.starts_with("pair.") => (Icon::Phone, p.text_2),
-        "device.revoked" | "kill_switch" => (Icon::Power, p.bad),
-        k if k.starts_with("listener.") => (Icon::Net, p.text_2),
-        "access" if action == "fetch" => (Icon::Fetch, p.text_2),
-        "access" if action == "preview" || action == "thumbnail" => (Icon::Preview, p.text_2),
-        "access" | "shares.changed" => (Icon::Folder, p.text_2),
-        "settings.changed" | "cache.purged" => (Icon::Gear, p.text_2),
-        _ => (Icon::Pulse, p.text_2),
+    if let Some(a) = e.source_addr {
+        out.push(("From".to_owned(), a.to_string()));
     }
+    for (key, value) in &e.detail {
+        let text = match value {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Null => continue,
+            other => other.to_string(),
+        };
+        out.push((key.clone(), text));
+    }
+    out
 }
 
 /// Draws the Activity page.
@@ -98,7 +110,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             st.only_problems = sel == 1;
         }
         ui.add(
-            widgets::text_field(&mut st.filter)
+            widgets::field(&mut st.filter)
                 .hint_text("Filter by device, file or event")
                 .desired_width(f32::INFINITY),
         );
@@ -127,115 +139,91 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     );
 
     if rows.is_empty() {
+        let nothing_yet = cx.data.activity.is_empty();
         widgets::card(ui, |ui| {
-            ui.label(theme::text(
-                if cx.data.activity.is_empty() {
+            widgets::empty_state(
+                ui,
+                if nothing_yet {
                     "Nothing has happened yet."
                 } else {
                     "No events match."
                 },
-                theme::BODY,
-                p.text_2,
-            ));
+                |ui| {
+                    if !nothing_yet && ui.add(Btn::new("Clear the filter")).clicked() {
+                        st.filter.clear();
+                        st.only_problems = false;
+                    }
+                },
+            );
         });
+        ui.add_space(8.0);
         widgets::caption(ui, &footer);
         return;
     }
 
-    let cols = [
-        Col {
-            width: 70.0,
-            centred: false,
-        },
-        Col {
-            width: 250.0,
-            centred: false,
-        },
-        Col {
-            width: 140.0,
-            centred: false,
-        },
-        Col {
-            width: 0.0,
-            centred: false,
-        },
-    ];
-    let footer_h = 28.0;
-    widgets::card_with(ui, egui::Margin::symmetric(10, 2), |ui| {
-        widgets::table_header(ui, &cols, &["Time", "Event", "Device", "Detail"]);
+    let footer_h = 32.0;
+    let offset = cx.data.offset;
+    let today = cx.data.now.to_offset(offset).date();
+    let day_of = |e: &AuditEvent| e.ts.to_offset(offset).date();
+    // A little air above and below the rows keeps a tinted first or last row off the card's
+    // rounded corners.
+    widgets::card_with(ui, Margin::symmetric(0, 6), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
         egui::ScrollArea::vertical()
             .max_height((ui.available_height() - footer_h).max(120.0))
             .auto_shrink([false, true])
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let mut day = None;
                 for (n, e) in rows.iter().enumerate() {
+                    let this_day = day_of(e);
+                    if day != Some(this_day) {
+                        day_row(ui, &format::day_heading(this_day, today), day.is_some());
+                        day = Some(this_day);
+                    }
+                    let tint = match e.outcome {
+                        Outcome::Error | Outcome::Refused => Some(p.danger_c.gamma_multiply(0.55)),
+                        Outcome::Warning => Some(p.warning_c.gamma_multiply(0.55)),
+                        Outcome::Ok => None,
+                    };
+                    // A hairline between the rows of a day; the heading separates days.
+                    let rule = rows.get(n + 1).is_some_and(|next| day_of(next) == this_day);
                     ui.push_id(n, |ui| {
-                        widgets::table_row(
-                            ui,
-                            &cols,
-                            30.0,
-                            |_| None,
-                            |c, ui| {
-                                event_cell(ui, p, cx, e, c, &name_of);
-                            },
-                        );
+                        event_row(ui, p, cx.data, e, rule, tint).on_hover_ui(|ui| {
+                            ui.set_max_width(360.0);
+                            for (name, value) in technical_details(e, &cx.data.devices, offset) {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+                                    ui.label(theme::label(ui, name).color(p.text_3));
+                                    ui.label(theme::mono_at(value, theme::CAPTION, p.text_1));
+                                });
+                            }
+                        });
                     });
                 }
             });
     });
-    ui.add_space(4.0);
+    ui.add_space(8.0);
     widgets::caption(ui, &footer);
 }
 
-fn event_cell(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    cx: &Cx<'_>,
-    e: &AuditEvent,
-    column: usize,
-    name_of: &dyn Fn(&DeviceId) -> Option<String>,
-) {
-    match column {
-        0 => {
-            ui.label(theme::text(
-                format::clock(e.ts, cx.data.offset),
-                12.5,
-                p.text_2,
-            ));
-        }
-        1 => {
-            let (icon, color) = event_icon(p, e);
-            ui.spacing_mut().item_spacing.x = 6.0;
-            glyphs::icon(ui, icon, 14.0, color);
-            ui.add(
-                egui::Label::new(theme::text(format::event_label(&e.event), 12.5, p.text))
-                    .truncate(),
-            );
-        }
-        2 => {
-            let who = e
-                .device_id
-                .as_ref()
-                .map(|id| name_of(id).unwrap_or_else(|| id.to_string()));
-            match who {
-                Some(w) => {
-                    ui.add(egui::Label::new(theme::text(w, 12.5, p.text)).truncate());
-                }
-                None => {
-                    ui.label(theme::text("unknown", 12.5, p.text_3));
-                }
-            }
-        }
-        _ => {
-            let mut detail = format::detail_summary(&e.detail);
-            if let Some(a) = e.source_addr {
-                if !detail.is_empty() {
-                    detail.push_str(" \u{b7} ");
-                }
-                detail.push_str(&format!("from {a}"));
-            }
-            ui.add(egui::Label::new(theme::text(detail, 12.5, p.text_2)).truncate());
-        }
+/// A day's heading inside the list: its name in Label type over a hairline (none for the first).
+fn day_row(ui: &mut egui::Ui, text: &str, rule_above: bool) {
+    let p = pal(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::hover());
+    if rule_above {
+        ui.painter().hline(
+            rect.x_range(),
+            rect.top() + 0.5,
+            Stroke::new(1.0_f32, p.line),
+        );
     }
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(Vec2::new(16.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.label(theme::semi(&child, text, theme::LABEL, p.text_2));
 }
 
 #[cfg(test)]
@@ -285,6 +273,84 @@ mod tests {
 
     #[test]
     fn the_window_lists_events_newest_first_with_device_names() {
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
+        let mut h = Harness::new_ui_state(
+            |ui, (ctrl, st, out): &mut (Arc<DemoController>, State, Outbox)| {
+                let mut data = UiData::fetch(&**ctrl);
+                // The clock and the zone of the screenshots, so the day and the times are known.
+                data.now = crate::ui::shot::fixed_now();
+                data.offset = time::UtcOffset::UTC;
+                let mut cx = Cx {
+                    data: &data,
+                    ctrl: &**ctrl,
+                    picker: &picker,
+                    out,
+                };
+                show(ui, st, &mut cx);
+            },
+            (ctrl, State::default(), Outbox::default()),
+        );
+        h.set_size(egui::vec2(1000.0, 700.0));
+        h.run();
+        // The same sentences Home uses, with the device named, not "Device approved" and a
+        // `key value` dump.
+        assert!(h.query_by_label_contains("Pixel 9 was paired").is_some());
+        assert!(h.query_by_label_contains("Kill switch").is_none());
+        assert!(h.query_by_label_contains("A request was refused").is_some());
+        assert!(
+            h.query_by_label_contains("Pixel 9 downloaded Quarterly review.pptx")
+                .is_some(),
+            "device id resolved to its name"
+        );
+        assert!(
+            h.query_by_label_contains("Showing 6 of the last 6 events.")
+                .is_some()
+        );
+        // Times as 14:29, under a heading for the day; no raw details on the page.
+        assert!(h.query_by_label("14:29").is_some());
+        assert!(h.query_by_label("Today").is_some());
+        for raw in ["action fetch", "path /", "flow qr", "generation 1"] {
+            assert!(
+                h.query_by_label_contains(raw).is_none(),
+                "{raw} on the page"
+            );
+        }
+
+        h.state_mut().1.only_problems = true;
+        h.run();
+        assert!(h.query_by_label_contains("Pixel 9 was paired").is_none());
+        assert!(h.query_by_label_contains("A request was refused").is_some());
+        assert!(
+            h.query_by_label_contains("Showing 2 of the last 6 events.")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn the_technical_record_is_kept_for_the_hover() {
+        let ctrl = DemoController::sample_at(crate::ui::shot::fixed_now());
+        let data = UiData::fetch(&ctrl);
+        let node = data
+            .activity
+            .iter()
+            .find(|e| e.event == "identity.node_changed")
+            .unwrap();
+        let details = technical_details(node, &data.devices, time::UtcOffset::UTC);
+        let get = |k: &str| {
+            details
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.as_str())
+        };
+        assert_eq!(get("Event"), Some("identity.node_changed"));
+        assert_eq!(get("node"), Some("tab-s9-2"));
+        assert!(get("Device").is_some_and(|d| d.starts_with("Galaxy Tab S9")));
+        assert!(get("When") == Some("2 Nov 2026, 14:29"), "{details:?}");
+    }
+
+    #[test]
+    fn a_filter_with_no_matches_offers_to_clear_itself() {
         let ctrl = Arc::new(DemoController::sample());
         let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
         let mut h = Harness::new_ui_state(
@@ -301,33 +367,13 @@ mod tests {
             (ctrl, State::default(), Outbox::default()),
         );
         h.set_size(egui::vec2(1000.0, 700.0));
+        h.state_mut().1.filter = "zzzz".into();
         h.run();
-        assert!(h.query_by_label("Device approved").is_some());
-        assert!(h.query_by_label("Kill switch used").is_none());
-        assert!(
-            h.query_by_label("Request refused (no valid token)")
-                .is_some()
-        );
-        assert!(
-            h.query_all_by_label("Pixel 9").count() > 0,
-            "device id resolved to its name"
-        );
-        assert!(
-            h.query_by_label_contains("Showing 6 of the last 6 events.")
-                .is_some()
-        );
-
-        h.state_mut().1.only_problems = true;
+        assert!(h.query_by_label("No events match.").is_some());
+        h.get_by_label("Clear the filter").click();
         h.run();
-        assert!(h.query_by_label("Device approved").is_none());
-        assert!(
-            h.query_by_label("Request refused (no valid token)")
-                .is_some()
-        );
-        assert!(
-            h.query_by_label_contains("Showing 2 of the last 6 events.")
-                .is_some()
-        );
+        assert!(h.state().1.filter.is_empty());
+        assert!(h.query_by_label_contains("Pixel 9 was paired").is_some());
     }
 
     #[test]

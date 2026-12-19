@@ -320,7 +320,7 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun anUnreachableHostShowsTheSnapshotWithACachedChip() = runTest {
+    fun anUnreachableHostShowsTheSnapshotAndHowOldItIs() = runTest {
         seedTree()
         viewModel() // an earlier visit stores the snapshot at now = 10_000
         now = 99_000

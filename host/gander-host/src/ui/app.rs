@@ -29,7 +29,8 @@
 //!
 //! # Windows
 //!
-//! - **Gander**: the settings window with a sidebar (Shares, Devices, Activity, Network, Settings).
+//! - **Gander**: the main window with a custom title bar and a sidebar (Home, Shares, Devices,
+//!   Activity, Network, Settings); it opens on Home.
 //! - **Add a device**: its own window, because the pairing window exists only while it is open:
 //!   opening it opens the pairing window, closing it (or the kill switch) closes it.
 //! - **Toast**: a small always-on-top window in the corner for what needs a button (pairing
@@ -51,8 +52,10 @@ use std::time::{Duration, Instant};
 
 use egui::{ViewportBuilder, ViewportCommand, ViewportId};
 
+use super::chrome;
 use super::controller::{FolderPicker, HostController};
 use super::model::{Page, UiData};
+use super::motion;
 use super::pages::{self, Cx, Outbox};
 use super::smoke::{SmokeDriver, Step};
 use super::theme;
@@ -65,8 +68,6 @@ use super::windows::{self, PageStates};
 pub const POLL_OPEN: Duration = Duration::from_millis(500);
 /// Poll interval while only the tray is showing.
 pub const POLL_IDLE: Duration = Duration::from_millis(1000);
-
-const TOAST_WIDTH: f32 = 364.0;
 
 /// Set by [`request_open_window`], taken by the next tick of either phase.
 static OPEN_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -154,6 +155,9 @@ pub struct GanderApp {
     last_poll: Instant,
     main_open: bool,
     add_open: bool,
+    /// `[ui] reduce_motion` as the running session read it (the system's own setting is read apart,
+    /// off the UI thread, see [`motion::refresh_os_preference`]).
+    reduce_motion: bool,
     page: Page,
     pages: PageStates,
     outbox: Outbox,
@@ -168,6 +172,8 @@ pub struct GanderApp {
     flyout_open: bool,
     /// The flyout has had focus since it opened (it closes when it loses it).
     flyout_focused: bool,
+    /// When the flyout opened, for its 160 ms entrance.
+    flyout_since: Option<Instant>,
     /// The stream on screen (device, file) and when it was first seen, for the elapsed time.
     stream_since: Option<((String, String), Instant)>,
     /// A session failed while only the pill needed it: do not retry until the stream changes.
@@ -231,7 +237,8 @@ impl GanderApp {
             last_poll: Instant::now(),
             main_open: false,
             add_open: false,
-            page: Page::Shares,
+            reduce_motion: false,
+            page: Page::Home,
             pages: PageStates::default(),
             outbox: Outbox::default(),
             toasts: ToastQueue::new(),
@@ -244,12 +251,16 @@ impl GanderApp {
             sessions: 0,
             flyout_open: false,
             flyout_focused: false,
+            flyout_since: None,
             stream_since: None,
             pill_suppressed: false,
             theme: theme::ThemeChoice::System,
         };
         // Baseline for the toast watcher, and the first tray state.
         app.apply_poll(false);
+        // Ask the system about animations now, on a thread of its own: the answer is cached by the
+        // time a window opens, and nothing on the UI thread ever waits for it.
+        motion::refresh_os_preference();
         app
     }
 
@@ -485,6 +496,7 @@ impl GanderApp {
             title: title.to_owned(),
             body: body.to_owned(),
             action: ToastAction::None,
+            detail: None,
         });
     }
 
@@ -587,6 +599,7 @@ impl GanderApp {
             .with_title("Gander")
             .with_inner_size([1040.0, 700.0])
             .with_min_inner_size([860.0, 540.0])
+            .with_decorations(false)
             .with_icon(window_icon());
         let builder = with_app_id(builder);
         ctx.show_viewport_immediate(main_id(), builder, |ctx, _class| {
@@ -599,6 +612,8 @@ impl GanderApp {
             let key = format!("main@{}", self.sessions);
             self.touch(&key);
             self.main_ui(ctx);
+            chrome::resize_edges(ctx);
+            chrome::polish_native_window("Gander");
         });
     }
 
@@ -630,8 +645,9 @@ impl GanderApp {
     fn draw_add_device(&mut self, ctx: &egui::Context) {
         let builder = ViewportBuilder::default()
             .with_title("Add a device")
-            .with_inner_size([720.0, 600.0])
+            .with_inner_size([720.0, 640.0])
             .with_min_inner_size([560.0, 480.0])
+            .with_decorations(false)
             .with_icon(window_icon());
         let builder = with_app_id(builder);
         ctx.show_viewport_immediate(add_device_id(), builder, |ctx, _class| {
@@ -655,12 +671,14 @@ impl GanderApp {
                 out: outbox,
             };
             windows::add_device_window(ctx, states, &mut cx);
+            chrome::resize_edges(ctx);
+            chrome::polish_native_window("Add a device");
         });
     }
 
     fn draw_toasts(&mut self, ctx: &egui::Context) {
-        let n = self.toasts.items().len();
-        let size = egui::vec2(TOAST_WIDTH, n as f32 * (windows::TOAST_HEIGHT + 8.0));
+        // As tall as the cards are: each is measured from its own text.
+        let size = windows::toast_stack_size(ctx, self.toasts.items());
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::bottom_right(super::screen::work_area(), ppp, size);
         let builder = ViewportBuilder::default()
@@ -670,6 +688,7 @@ impl GanderApp {
             .with_decorations(false)
             .with_resizable(false)
             .with_taskbar(false)
+            .with_transparent(true)
             .with_always_on_top()
             .with_active(false);
         let items = self.toasts.items().to_vec();
@@ -697,14 +716,12 @@ impl GanderApp {
     }
 
     fn draw_flyout(&mut self, ctx: &egui::Context) {
-        let size = egui::vec2(
-            windows::FLYOUT_WIDTH,
-            windows::flyout_height(&self.data.status),
-        );
+        let size = windows::flyout_size(&self.data.status);
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::bottom_right(super::screen::work_area(), ppp, size);
+        // Not "Gander": the main window is found by that exact title (`chrome::polish_native_window`).
         let builder = ViewportBuilder::default()
-            .with_title("Gander")
+            .with_title("Gander menu")
             .with_inner_size(size)
             .with_position(pos)
             .with_decorations(false)
@@ -714,6 +731,7 @@ impl GanderApp {
             .with_always_on_top()
             .with_active(true);
         let mut out = windows::FlyoutOut::default();
+        let since = *self.flyout_since.get_or_insert_with(Instant::now);
         ctx.show_viewport_immediate(flyout_id(), builder, |ctx, _class| {
             self.touch("flyout");
             let focused = ctx.input(|i| i.viewport().focused);
@@ -726,7 +744,8 @@ impl GanderApp {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.viewport().close_requested()) {
                 self.flyout_open = false;
             }
-            out = windows::tray_flyout(ctx, &self.data, PAUSE_MINUTES);
+            let reveal = windows::reveal(ctx, since);
+            out = windows::tray_flyout(ctx, &self.data, PAUSE_MINUTES, reveal);
         });
         if out != windows::FlyoutOut::default() {
             self.flyout_open = false;
@@ -756,7 +775,7 @@ impl GanderApp {
         let Some(stream) = self.data.status.stream.clone() else {
             return;
         };
-        let size = windows::PILL_SIZE;
+        let size = windows::pill_size(ctx, &stream);
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::top_centre(super::screen::work_area(), ppp, size);
         let builder = ViewportBuilder::default()
@@ -810,6 +829,7 @@ impl GanderApp {
                         title: "Pixel 9 connected".to_owned(),
                         body: "A paired device is now using this computer.".to_owned(),
                         action: ToastAction::OpenDevices,
+                        detail: None,
                     },
                     Instant::now(),
                 ),
@@ -904,6 +924,11 @@ impl<'a> Session<'a> {
     /// wake it.
     pub fn new(cc: &eframe::CreationContext<'_>, app: &'a mut GanderApp) -> Self {
         theme::install(&cc.egui_ctx);
+        // Animation follows the owner's `[ui] reduce_motion` and the operating system's own
+        // "reduce animations" setting; off, everything snaps to its final state.
+        app.reduce_motion = app.ctrl.ui_reduce_motion();
+        motion::refresh_os_preference();
+        motion::set_enabled(&cc.egui_ctx, motion::resolve_enabled(app.reduce_motion));
         app.theme = app.data.settings.theme;
         theme::set_choice(&cc.egui_ctx, app.theme);
         *app.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(cc.egui_ctx.clone());
@@ -916,6 +941,12 @@ impl eframe::App for Session<'_> {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let app = &mut *self.app;
         app.root_updates += 1;
+        // The system's answer about animations may arrive after the session started (it is asked
+        // for on a thread of its own): take it up on the next frame.
+        let animate = motion::resolve_enabled(app.reduce_motion);
+        if motion::enabled(ctx) != animate {
+            motion::set_enabled(ctx, animate);
+        }
         app.drain_commands(Some(ctx));
         if app.poll_due() {
             app.poll(app.windows_open());
@@ -932,6 +963,8 @@ impl eframe::App for Session<'_> {
         app.data.stream_elapsed = app.stream_since.as_ref().map(|(_, at)| at.elapsed());
         if app.flyout_open {
             app.draw_flyout(ctx);
+        } else {
+            app.flyout_since = None;
         }
         if app.pill_shown() {
             app.draw_pill(ctx);
@@ -944,6 +977,13 @@ impl eframe::App for Session<'_> {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         ctx.request_repaint_after(app.next_wake());
+    }
+
+    /// Nothing: the flyout, the toasts and the viewing pill are transparent windows whose corners
+    /// and shadows must show what is behind them (eframe's default clear colour is a 70 % dark
+    /// grey). The Gander and Add a device windows cover themselves with opaque panels.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

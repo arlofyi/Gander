@@ -2,7 +2,6 @@
 <!-- Search everywhere, filters, recent searches and the offline notices (spec 2026-12-10, Part 3). -->
 <resources>
     <!-- Offline -->
-    <string name="offline_copy">Offline: showing the copy from %1$s.</string>
     <string name="offline_never_saved">This folder hasn\'t been opened before, so there is no saved copy. Gander can\'t reach %1$s right now.</string>
     <string name="connection_help">Connection help</string>
 
@@ -33,7 +32,7 @@
     <string name="type_text">Text</string>
     <string name="type_code">Code</string>
     <string name="type_archive">Archives</string>
-    <string name="search_filtered_on_phone">This computer can\'t filter searches yet, so the phone filtered the results.</string>
+    <string name="search_filtered_on_phone">This computer can\'t filter searches yet, so this device filtered the results.</string>
 
     <!-- Recent searches -->
     <string name="search_recent">Recent searches</string>

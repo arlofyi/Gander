@@ -113,6 +113,16 @@ fn builds_through_the_resolver_rules_and_searches() {
     t.file("Docs/old/budget-2025.pdf");
     t.file("Docs/R\u{e9}sum\u{e9}.pdf");
     t.file(".hidden/budget.txt");
+    // Linux hides dot-files; Windows hides by the attribute, so set it there.
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("attrib")
+            .arg("+h")
+            .arg(t.root().join(".hidden"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "attrib +h failed");
+    }
     t.file("Docs/secret/budget.txt");
     t.file("node_modules/budget/index.js");
     t.file("app/build/intermediates/budget.bin");

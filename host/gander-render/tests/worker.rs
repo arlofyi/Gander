@@ -548,6 +548,9 @@ fn host_wall_clock_kill_reports_timeout() {
     std::fs::write(&path, zero_png(16_000, 16_000)).unwrap();
     let mut cfg = config();
     cfg.limits.wall_timeout = Duration::from_millis(150);
+    // The decoded picture needs about 1 GB: raise the memory cap so only the wall clock can stop
+    // the worker (with the default 512 MiB a fast machine fails the allocation first).
+    cfg.limits.memory_bytes = 4 << 30;
     let report = run_with(&path, RenderKind::Image, 256, cfg, |_| {});
     assert_eq!(report.outcome, WorkerOutcome::TimedOut, "{}", report.stderr);
     // Windows terminates the job with exit code 3; Linux kills the group with SIGKILL.

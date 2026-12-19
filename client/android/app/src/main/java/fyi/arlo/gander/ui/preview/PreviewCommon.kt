@@ -1,8 +1,10 @@
 package fyi.arlo.gander.ui.preview
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +32,7 @@ import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.GanderTopBar
 import fyi.arlo.gander.ui.components.WorkRail
 import fyi.arlo.gander.ui.theme.GanderIcons
+import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
 import fyi.arlo.gander.ui.theme.Immersive
 
@@ -74,6 +78,11 @@ fun PreviewScaffold(
     val body: @Composable () -> Unit = {
         val c = GanderTheme.colors
         val contentColor = if (immersive) Immersive.Content else c.text
+        // Opened from the browser, an immersive viewer starts from the thumbnail and its bars fade
+        // away by themselves; drawn on its own it keeps everything where it is.
+        val autoHide = immersive && LocalPreviewChromeAutoHide.current
+        val chrome = rememberPreviewChrome(autoHide)
+        val hero = if (immersive) LocalPreviewHero.current else null
         Scaffold(
             modifier = modifier,
             containerColor = if (immersive) Immersive.Background else c.bg,
@@ -87,7 +96,7 @@ fun PreviewScaffold(
                     onNavigate = onBack,
                     contentColor = contentColor,
                     subtitleColor = if (immersive) Immersive.ContentMuted else c.text3,
-                    modifier = Modifier.statusBarsPadding(),
+                    modifier = Modifier.statusBarsPadding().then(if (autoHide) Modifier.chromeFade(chrome) else Modifier),
                 ) {
                     if (onFetch != null) {
                         GanderIconButton(
@@ -102,11 +111,16 @@ fun PreviewScaffold(
             },
             bottomBar = {
                 if (footer != null) {
-                    Column(Modifier.navigationBarsPadding()) { footer() }
+                    Column(Modifier.navigationBarsPadding().then(if (autoHide) Modifier.chromeFade(chrome) else Modifier)) { footer() }
                 }
             },
-            content = content,
-        )
+        ) { padding ->
+            // A plain tap on the picture (not on a button) shows or hides the bars; nothing is consumed.
+            Box(Modifier.fillMaxSize().then(if (autoHide) Modifier.onPlainTap { chrome.toggle() } else Modifier)) {
+                if (hero != null) PreviewHero(hero, Modifier.padding(padding))
+                content(padding)
+            }
+        }
     }
     // The immersive viewers use the dark tokens whatever the system theme (progress, panels, text).
     if (immersive && !GanderTheme.colors.isDark) GanderTheme(darkTheme = true) { body() } else body()
@@ -175,24 +189,33 @@ fun PreviewFailurePanel(
     }
 }
 
-/** A progress bar with one line saying what is going on (the computer rendering, asking). */
+/**
+ * A progress bar with one line saying what is going on (the computer rendering, asking), on a card
+ * card so it reads over the thumbnail a viewer opens with as well as over the empty viewer.
+ */
 @Composable
 fun PreviewProgress(text: String?, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .widthIn(max = 320.dp)
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        modifier = modifier.padding(24.dp),
+        shape = GanderShape.Card,
+        color = GanderTheme.colors.surface.copy(alpha = 0.94f),
     ) {
-        GanderProgress(fraction = null)
-        if (text != null) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = GanderTheme.colors.text2,
-                textAlign = TextAlign.Center,
-            )
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            GanderProgress(fraction = null)
+            if (text != null) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GanderTheme.colors.text2,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

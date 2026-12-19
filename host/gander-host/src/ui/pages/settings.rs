@@ -44,11 +44,16 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.cap_mib = s.cache_cap_mib;
         st.loaded = true;
     }
-    widgets::page_header(ui, "Settings", "", |_| {});
+    widgets::page_header(
+        ui,
+        "Settings",
+        "Start-up, appearance, listening and storage on this computer.",
+        |_| {},
+    );
     if let Some(problem) = &s.previews_problem {
         widgets::infobar(
             ui,
-            Bar::Bad,
+            Bar::Danger,
             Icon::Error,
             "Previews and thumbnails are off",
             problem,
@@ -57,7 +62,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     if let Some((tone, text)) = &st.notice {
         let (bar, icon) = match tone {
             Tone::Ok => (Bar::Ok, Icon::OkCircle),
-            Tone::Bad => (Bar::Bad, Icon::Error),
+            Tone::Bad => (Bar::Danger, Icon::Error),
             Tone::Warn => (Bar::Warn, Icon::Warn),
             Tone::Info => (Bar::Neutral, Icon::Info),
         };
@@ -84,67 +89,77 @@ fn general(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         desc.push(' ');
         desc.push_str(note);
     }
-    widgets::setting_row(
-        ui,
-        Some(Icon::Power),
-        "Start Gander when I sign in",
-        &desc,
-        |ui| {
-            let mut on = s.autostart.enabled;
-            if widgets::toggle(ui, &mut on, "Start Gander when I sign in").changed() {
-                match cx.ctrl.set_autostart(on) {
-                    Ok(()) => st.notice = None,
-                    Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
-                }
-            }
-        },
-    );
-    widgets::setting_row(
-        ui,
-        Some(Icon::Window),
-        "Theme",
-        "Light, dark, or the same as Windows.",
-        |ui| {
-            let mut choice = s.theme;
-            egui::ComboBox::from_id_salt("theme")
-                .selected_text(choice.label())
-                .width(170.0)
-                .show_ui(ui, |ui| {
-                    for c in ThemeChoice::ALL {
-                        ui.selectable_value(&mut choice, c, c.label());
+    let system = if cfg!(windows) {
+        "Windows"
+    } else {
+        "your desktop"
+    };
+    widgets::group_card(ui, |ui| {
+        widgets::setting_line(
+            ui,
+            true,
+            Some(Icon::Power),
+            "Start Gander when I sign in",
+            &desc,
+            |ui| {
+                let mut on = s.autostart.enabled;
+                if widgets::toggle(ui, &mut on, "Start Gander when I sign in").changed() {
+                    match cx.ctrl.set_autostart(on) {
+                        Ok(()) => st.notice = None,
+                        Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
                     }
-                });
-            if choice != s.theme {
-                match cx.ctrl.set_theme(choice) {
-                    Ok(()) => cx.out.theme = Some(choice),
-                    Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
                 }
-            }
-        },
-    );
+            },
+        );
+        widgets::setting_line(
+            ui,
+            false,
+            Some(Icon::Window),
+            "Theme",
+            &format!("Light, dark, or the same as {system}."),
+            |ui| {
+                // Wide enough for "Use system setting".
+                ui.spacing_mut().combo_width = 192.0;
+                let labels = ThemeChoice::ALL.map(ThemeChoice::label);
+                let mut idx = ThemeChoice::ALL
+                    .iter()
+                    .position(|c| *c == s.theme)
+                    .unwrap_or(0);
+                if widgets::dropdown(ui, "theme", s.theme.label(), &labels, &mut idx).changed() {
+                    let choice = ThemeChoice::ALL[idx];
+                    match cx.ctrl.set_theme(choice) {
+                        Ok(()) => cx.out.theme = Some(choice),
+                        Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
+                    }
+                }
+            },
+        );
+    });
 }
 
 fn listener(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let s = &cx.data.settings;
-    widgets::section(ui, "Listener");
+    widgets::section(ui, "Connection");
     let parsed = parse_port(&st.port_text);
     let desc = if parsed.is_none() {
         "Enter a port from 1 to 65535"
     } else {
-        "Takes effect after Gander restarts. Paired devices remember the port they paired with."
+        "Applies after a restart. Paired devices keep the port they paired with."
     };
-    widgets::setting_row(ui, Some(Icon::Net), "Port", desc, |ui| {
-        let can = parsed.is_some_and(|p| p != s.port);
-        if ui.add_enabled(can, Btn::new("Save port")).clicked()
-            && let Some(p) = parsed
-        {
-            report(st, cx.ctrl.set_port(p), "Port saved");
-        }
-        ui.add(
-            widgets::text_field(&mut st.port_text)
-                .desired_width(70.0)
-                .font(egui::TextStyle::Monospace),
-        );
+    widgets::group_card(ui, |ui| {
+        widgets::setting_line(ui, true, Some(Icon::Net), "Port", desc, |ui| {
+            let can = parsed.is_some_and(|p| p != s.port);
+            if ui.add_enabled(can, Btn::new("Save port")).clicked()
+                && let Some(p) = parsed
+            {
+                report(st, cx.ctrl.set_port(p), "Port saved");
+            }
+            ui.add(
+                widgets::field(&mut st.port_text)
+                    .desired_width(70.0)
+                    .font(egui::TextStyle::Monospace),
+            );
+        });
     });
 }
 
@@ -167,33 +182,35 @@ fn clipboard_description(mode: ClipboardMode) -> &'static str {
 fn streaming(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let s = &cx.data.settings;
     widgets::section(ui, "Streaming");
-    widgets::setting_row(
-        ui,
-        Some(Icon::Stream),
-        "Clipboard text",
-        &format!(
-            "{} Text only, up to 64 KiB, and only while the stream is active and the computer is unlocked.",
-            clipboard_description(s.clipboard)
-        ),
-        |ui| {
-            let mut mode = s.clipboard;
-            egui::ComboBox::from_id_salt("clipboard")
-                .selected_text(mode.label())
-                .width(170.0)
-                .show_ui(ui, |ui| {
-                    for m in ClipboardMode::ALL {
-                        ui.selectable_value(&mut mode, m, m.label());
-                    }
-                });
-            if mode != s.clipboard {
-                report(
-                    st,
-                    cx.ctrl.set_clipboard_mode(mode),
-                    "Clipboard setting saved",
-                );
-            }
-        },
-    );
+    widgets::group_card(ui, |ui| {
+        widgets::setting_line(
+            ui,
+            true,
+            Some(Icon::Stream),
+            "Clipboard text",
+            &format!(
+                "{} Text only, up to 64 KiB, and only while the stream is active and the computer is unlocked.",
+                clipboard_description(s.clipboard)
+            ),
+            |ui| {
+                ui.spacing_mut().combo_width = 192.0;
+                let labels = ClipboardMode::ALL.map(ClipboardMode::label);
+                let mut idx = ClipboardMode::ALL
+                    .iter()
+                    .position(|m| *m == s.clipboard)
+                    .unwrap_or(0);
+                if widgets::dropdown(ui, "clipboard", s.clipboard.label(), &labels, &mut idx)
+                    .changed()
+                {
+                    report(
+                        st,
+                        cx.ctrl.set_clipboard_mode(ClipboardMode::ALL[idx]),
+                        "Clipboard setting saved",
+                    );
+                }
+            },
+        );
+    });
 }
 
 fn storage(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
@@ -208,62 +225,67 @@ fn storage(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         ),
         None => "The cache is not available.".to_owned(),
     };
-    widgets::setting_row(
-        ui,
-        Some(Icon::Storage),
-        "Thumbnail and preview cache",
-        &used,
-        |ui| {
-            if st.confirm_purge {
-                if ui.add(Btn::new("Cancel")).clicked() {
-                    st.confirm_purge = false;
-                }
-                if ui
-                    .add(Btn::new("Yes, empty it").kind(Kind::Danger))
+    widgets::group_card(ui, |ui| {
+        widgets::setting_line(
+            ui,
+            true,
+            Some(Icon::Storage),
+            "Thumbnail and preview cache",
+            &used,
+            |ui| {
+                if st.confirm_purge {
+                    if ui.add(Btn::new("Cancel")).clicked() {
+                        st.confirm_purge = false;
+                    }
+                    if ui
+                        .add(Btn::new("Yes, empty it").kind(Kind::Danger))
+                        .clicked()
+                    {
+                        match cx.ctrl.purge_cache() {
+                            Ok(freed) => {
+                                st.notice = Some((
+                                    Tone::Ok,
+                                    format!("Cache emptied, {} freed.", format::bytes(freed)),
+                                ));
+                            }
+                            Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
+                        }
+                        st.confirm_purge = false;
+                    }
+                    ui.label(theme::text(
+                        "Delete every cached thumbnail and preview?",
+                        theme::LABEL,
+                        p.text_2,
+                    ));
+                } else if ui
+                    .add_enabled(s.cache_used.is_some(), Btn::new("Empty cache"))
                     .clicked()
                 {
-                    match cx.ctrl.purge_cache() {
-                        Ok(freed) => {
-                            st.notice = Some((
-                                Tone::Ok,
-                                format!("Cache emptied, {} freed.", format::bytes(freed)),
-                            ));
-                        }
-                        Err(e) => st.notice = Some((Tone::Bad, e.to_string())),
-                    }
-                    st.confirm_purge = false;
+                    st.confirm_purge = true;
                 }
-                ui.label(theme::text(
-                    "Delete every cached thumbnail and preview?",
-                    theme::CAPTION,
-                    p.text_2,
-                ));
-            } else if ui
-                .add_enabled(s.cache_used.is_some(), Btn::new("Empty cache"))
-                .clicked()
-            {
-                st.confirm_purge = true;
-            }
-        },
-    );
-    widgets::setting_row(
-        ui,
-        None,
-        "Cache limit",
-        "Applies after Gander restarts. Old entries are dropped first.",
-        |ui| {
-            let can = st.cap_mib != s.cache_cap_mib;
-            if ui.add_enabled(can, Btn::new("Save limit")).clicked() {
-                report(st, cx.ctrl.set_cache_cap_mib(st.cap_mib), "Limit saved");
-            }
-            ui.add(
-                egui::DragValue::new(&mut st.cap_mib)
-                    .range(MIN_CACHE_CAP_MIB..=1_048_576)
-                    .speed(32.0)
-                    .suffix(" MiB"),
-            );
-        },
-    );
+            },
+        );
+        widgets::setting_line(
+            ui,
+            false,
+            Some(Icon::Storage),
+            "Cache limit",
+            "Applies after Gander restarts. Old entries are dropped first.",
+            |ui| {
+                let can = st.cap_mib != s.cache_cap_mib;
+                if ui.add_enabled(can, Btn::new("Save limit")).clicked() {
+                    report(st, cx.ctrl.set_cache_cap_mib(st.cap_mib), "Limit saved");
+                }
+                ui.add_sized(
+                    [120.0, 32.0],
+                    egui::DragValue::new(&mut st.cap_mib)
+                        .range(MIN_CACHE_CAP_MIB..=1_048_576)
+                        .speed(32.0)
+                        .suffix(" MiB"),
+                );
+            },
+        );
+    });
 }
 
 fn report(st: &mut State, result: crate::ui::controller::ControlResult<Applied>, ok: &str) {
@@ -308,7 +330,8 @@ mod tests {
             },
             (ctrl, State::default(), Outbox::default()),
         );
-        h.set_size(egui::vec2(700.0, 800.0));
+        // Tall enough for the whole page: the last rows are clicked in the tests.
+        h.set_size(egui::vec2(700.0, 1000.0));
         h
     }
 
@@ -325,17 +348,44 @@ mod tests {
 
     #[test]
     fn shows_cache_use_and_the_autostart_caveat() {
-        let mut h = harness(Arc::new(DemoController::sample()));
+        let ctrl = Arc::new(DemoController::sample());
+        // A real caveat the Task Scheduler reading produces: the task points at another copy.
+        ctrl.edit_settings(|s| {
+            s.autostart.note = Some(
+                "The sign-in task starts C:\\Old\\gander-host.exe, not this copy. Turn the \
+                 switch off and on to point it here."
+                    .into(),
+            );
+        });
+        let mut h = harness(ctrl);
         h.run();
         assert!(
             h.query_by_label("Using 412 MiB of the 2048 MiB limit.")
                 .is_some()
         );
-        assert!(
-            h.query_by_label_contains("This switch is not saved.")
-                .is_some()
-        );
+        assert!(h.query_by_label_contains("not this copy").is_some());
         assert!(h.query_by_label("Gander 0.0.0").is_some());
+    }
+
+    #[test]
+    fn every_title_starts_at_the_same_edge() {
+        let mut h = harness(Arc::new(DemoController::sample()));
+        h.run();
+        let left = |label: &str| h.get_by_label(label).rect().left();
+        let edge = left("Theme");
+        for title in [
+            "Port",
+            "Version",
+            "Cache limit",
+            "Clipboard text",
+            "Thumbnail and preview cache",
+        ] {
+            assert!(
+                (left(title) - edge).abs() < 0.5,
+                "{title} is at {} not {edge}",
+                left(title)
+            );
+        }
     }
 
     #[test]
@@ -456,6 +506,18 @@ mod tests {
             h.query_by_label_contains("The phone can copy text from this computer")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn the_theme_row_names_this_platforms_own_setting() {
+        let mut h = harness(Arc::new(DemoController::empty()));
+        h.run();
+        let want = if cfg!(windows) {
+            "the same as Windows"
+        } else {
+            "the same as your desktop"
+        };
+        assert!(h.query_by_label_contains(want).is_some());
     }
 
     #[test]

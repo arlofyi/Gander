@@ -64,6 +64,69 @@ pub enum Icon {
     Storage,
     /// Search.
     Search,
+    /// A house (the Home page).
+    Home,
+    /// Chevron right (rows that open something).
+    ChevRight,
+    /// An arrow leaving a box (opens elsewhere).
+    External,
+    /// Two sheets (copy).
+    Copy,
+    /// Three dots (more actions).
+    More,
+    /// A sun (light theme).
+    Sun,
+    /// A crescent (dark theme).
+    Moon,
+    /// A dash (minimise a window).
+    Minimise,
+    /// A square (maximise a window).
+    Maximise,
+    /// Two squares (restore a maximised window).
+    Restore,
+}
+
+impl Icon {
+    /// Every icon, for tests and galleries.
+    pub const ALL: [Icon; 37] = [
+        Icon::Folder,
+        Icon::Phone,
+        Icon::Tablet,
+        Icon::Pulse,
+        Icon::Net,
+        Icon::Gear,
+        Icon::Plus,
+        Icon::Power,
+        Icon::Preview,
+        Icon::Fetch,
+        Icon::Stream,
+        Icon::Check,
+        Icon::ChevDown,
+        Icon::Warn,
+        Icon::Info,
+        Icon::Error,
+        Icon::OkCircle,
+        Icon::Refresh,
+        Icon::Shield,
+        Icon::Clock,
+        Icon::Lock,
+        Icon::Window,
+        Icon::Pause,
+        Icon::Close,
+        Icon::User,
+        Icon::Storage,
+        Icon::Search,
+        Icon::Home,
+        Icon::ChevRight,
+        Icon::External,
+        Icon::Copy,
+        Icon::More,
+        Icon::Sun,
+        Icon::Moon,
+        Icon::Minimise,
+        Icon::Maximise,
+        Icon::Restore,
+    ];
 }
 
 #[derive(Clone, Copy)]
@@ -316,6 +379,73 @@ fn draw(g: &Pen<'_>, icon: Icon) {
             g.circle(11.0, 11.0, 6.5);
             g.line(&[(20.0, 20.0), (15.8, 15.8)]);
         }
+        Icon::Home => {
+            g.line(&[(3.5, 11.5), (12.0, 4.0), (20.5, 11.5)]);
+            g.line(&[(5.5, 10.0), (5.5, 20.5), (18.5, 20.5), (18.5, 10.0)]);
+            g.line(&[(10.0, 20.5), (10.0, 14.5), (14.0, 14.5), (14.0, 20.5)]);
+        }
+        Icon::ChevRight => g.line(&[(9.0, 6.0), (15.0, 12.0), (9.0, 18.0)]),
+        Icon::External => {
+            g.line(&[(14.0, 4.0), (20.0, 4.0), (20.0, 10.0)]);
+            g.line(&[(20.0, 4.0), (11.0, 13.0)]);
+            g.line(&[
+                (10.0, 5.0),
+                (6.0, 5.0),
+                (4.0, 7.0),
+                (4.0, 19.0),
+                (6.0, 21.0),
+                (17.0, 21.0),
+                (19.0, 19.0),
+                (19.0, 15.0),
+            ]);
+        }
+        Icon::Copy => {
+            g.rrect(9.0, 9.0, 20.0, 21.0, 2.0);
+            g.line(&[
+                (5.5, 15.5),
+                (4.5, 15.5),
+                (3.5, 14.5),
+                (3.5, 4.5),
+                (4.5, 3.5),
+                (14.5, 3.5),
+                (15.5, 4.5),
+                (15.5, 5.5),
+            ]);
+        }
+        Icon::More => {
+            g.dot(5.0, 12.0, 1.7);
+            g.dot(12.0, 12.0, 1.7);
+            g.dot(19.0, 12.0, 1.7);
+        }
+        Icon::Sun => {
+            g.circle(12.0, 12.0, 4.0);
+            for i in 0..8 {
+                let a = (i as f32 * 45.0).to_radians();
+                let (c, s) = (a.cos(), a.sin());
+                g.line(&[
+                    (12.0 + 7.0 * c, 12.0 + 7.0 * s),
+                    (12.0 + 9.5 * c, 12.0 + 9.5 * s),
+                ]);
+            }
+        }
+        Icon::Moon => {
+            // The outer circle from the top notch round the bottom to the right, then the
+            // inner arc back: a crescent open to the upper right.
+            g.arc(12.0, 12.0, 9.0, 9.0, 5.0, 265.0);
+            g.arc(16.85, 7.15, 7.0, 7.0, 216.4, 53.7);
+        }
+        Icon::Minimise => g.line(&[(5.0, 12.0), (19.0, 12.0)]),
+        Icon::Maximise => g.rrect(5.0, 5.0, 19.0, 19.0, 1.5),
+        Icon::Restore => {
+            g.rrect(5.0, 8.0, 16.0, 19.0, 1.5);
+            g.line(&[
+                (8.0, 8.0),
+                (8.0, 5.0),
+                (19.0, 5.0),
+                (19.0, 16.0),
+                (16.0, 16.0),
+            ]);
+        }
     }
 }
 
@@ -328,12 +458,57 @@ pub fn icon(ui: &mut egui::Ui, icon: Icon, size: f32, color: Color32) -> Respons
     response
 }
 
-/// The Lens app icon (the committed `assets/gander-window-64.png`, see [`super::icons`]) at
-/// `size` points. The texture is made once per context.
-pub fn lens(ui: &mut egui::Ui, size: f32) -> Response {
+/// The Lens as a light, one-colour line mark for empty states: the ring, the handle, the
+/// goose's neck and head, drawn as strokes in `text_3` (never the dark app-icon tile, which is
+/// heavy on a card, and never orange: orange is for someone looking). `size` points square.
+pub fn lens_muted(ui: &mut egui::Ui, size: f32) -> Response {
+    let p = super::theme::pal(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_lens_mark(ui.painter(), rect, p.text_3, p.surface_1);
+    }
+    response
+}
+
+/// The strokes of [`lens_muted`] in `rect` (a square), in `color`, with the goose's eye cut out in
+/// `eye` (the colour of the surface behind). Coordinates are the brand SVG's 100-unit grid with
+/// the strokes at 60 % of its weight, so the mark reads as an outline.
+fn paint_lens_mark(painter: &Painter, rect: Rect, color: Color32, eye: Color32) {
+    let k = rect.width() / 100.0;
+    let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * k;
+    // The ring and the handle.
+    painter.circle_stroke(at(44.0, 44.0), 31.0 * k, Stroke::new(5.0 * k, color));
+    painter.line_segment(
+        [at(66.0, 66.0), at(84.0, 84.0)],
+        Stroke::new(6.5 * k, color),
+    );
+    painter.circle_filled(at(84.0, 84.0), 3.8 * k, color);
+    // The neck, a soft S inside the ring.
+    painter.add(CubicBezierShape::from_points_stroke(
+        [
+            at(37.5, 73.5),
+            at(31.0, 60.0),
+            at(44.0, 55.0),
+            at(46.5, 38.0),
+        ],
+        false,
+        Color32::TRANSPARENT,
+        Stroke::new(5.5 * k, color),
+    ));
+    // The head, its eye, and the beak.
+    painter.circle_filled(at(47.0, 33.5), 9.5 * k, color);
+    painter.circle_filled(at(51.2, 30.7), 2.2 * k, eye);
+    painter.add(egui::Shape::convex_polygon(
+        vec![at(54.0, 28.5), at(73.5, 34.5), at(54.0, 39.5)],
+        color,
+        Stroke::NONE,
+    ));
+}
+
+fn lens_texture(ui: &egui::Ui) -> egui::TextureHandle {
     let id = egui::Id::new("gander-lens-texture");
     let tex = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(id));
-    let tex = tex.unwrap_or_else(|| {
+    tex.unwrap_or_else(|| {
         let px = super::icons::window_icon();
         let image = egui::ColorImage::from_rgba_unmultiplied(
             [px.width as usize, px.height as usize],
@@ -344,6 +519,60 @@ pub fn lens(ui: &mut egui::Ui, size: f32) -> Response {
             .load_texture("gander-lens", image, egui::TextureOptions::LINEAR);
         ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
         t
-    });
+    })
+}
+
+/// The Lens app icon (the committed `assets/gander-window-64.png`, see [`super::icons`]) at
+/// `size` points. The texture is made once per context.
+pub fn lens(ui: &mut egui::Ui, size: f32) -> Response {
+    let tex = lens_texture(ui);
     ui.add(egui::Image::new(&tex).fit_to_exact_size(Vec2::splat(size)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many shapes `icon` paints in a 24 px box.
+    fn shapes_of(icon: Icon) -> usize {
+        let ctx = egui::Context::default();
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            paint(
+                &painter,
+                Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::splat(24.0)),
+                icon,
+                Color32::WHITE,
+            );
+        });
+        out.shapes.len()
+    }
+
+    #[test]
+    fn every_icon_draws_something() {
+        let mut seen = std::collections::HashSet::new();
+        for icon in Icon::ALL {
+            assert!(seen.insert(icon), "{icon:?} is listed twice");
+            assert!(shapes_of(icon) > 0, "{icon:?} drew nothing");
+        }
+        assert_eq!(seen.len(), Icon::ALL.len());
+    }
+
+    #[test]
+    fn the_window_and_navigation_icons_exist() {
+        for icon in [
+            Icon::Home,
+            Icon::ChevRight,
+            Icon::External,
+            Icon::Copy,
+            Icon::More,
+            Icon::Sun,
+            Icon::Moon,
+            Icon::Minimise,
+            Icon::Maximise,
+            Icon::Restore,
+        ] {
+            assert!(Icon::ALL.contains(&icon), "{icon:?} is missing from ALL");
+        }
+    }
 }

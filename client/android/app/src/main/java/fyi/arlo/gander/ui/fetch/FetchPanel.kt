@@ -1,11 +1,16 @@
 package fyi.arlo.gander.ui.fetch
 
 import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +21,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,13 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.util.Consumer
 import fyi.arlo.gander.AppGraph
 import fyi.arlo.gander.R
@@ -74,9 +82,12 @@ import fyi.arlo.gander.ui.components.ListRow
 import fyi.arlo.gander.ui.components.SectionHeader
 import fyi.arlo.gander.ui.components.TypeTile
 import fyi.arlo.gander.ui.components.icon
+import fyi.arlo.gander.ui.components.rememberGanderHaptics
+import fyi.arlo.gander.ui.theme.GanderDurations
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
 import fyi.arlo.gander.ui.theme.GanderTheme
+import fyi.arlo.gander.ui.theme.isReducedMotion
 
 object FetchTags {
     /** The Downloads screen (was the fetch panel sheet; the tag keeps its name). */
@@ -217,6 +228,10 @@ fun DownloadsScreen(controller: FetchController, graph: AppGraph, onOpenStorage:
     val c = GanderTheme.colors
     val inProgress = jobs.filter { it.status.active }
     val finished = jobs.filter { !it.status.active }
+    // A fetch that finishes while this screen is open gets a success moment; one that was already
+    // done when the screen opened does not.
+    val watched = remember { mutableSetOf<Long>() }
+    inProgress.forEach { watched += it.id }
     Scaffold(
         modifier = modifier.testTag(FetchTags.PANEL),
         containerColor = c.bg,
@@ -259,7 +274,11 @@ fun DownloadsScreen(controller: FetchController, graph: AppGraph, onOpenStorage:
                 item { SectionHeader(stringResource(R.string.fetch_finished)) }
                 items(finished, key = { it.id }) { job ->
                     val copy = cachedByKey[job.key]
-                    if (job.status == FetchStatus.DONE && copy != null) DoneCard(job, copy, controller) else EndedRow(job, controller)
+                    if (job.status == FetchStatus.DONE && copy != null) {
+                        DoneCard(job, copy, controller, celebrate = job.id in watched, onCelebrated = { watched -= job.id })
+                    } else {
+                        EndedRow(job, controller)
+                    }
                 }
             }
         }
@@ -270,13 +289,25 @@ fun DownloadsScreen(controller: FetchController, graph: AppGraph, onOpenStorage:
 @Composable
 private fun ActiveRow(job: FetchJob, controller: FetchController) {
     val c = GanderTheme.colors
+    // The time left comes from the speed measured while this row is on screen; nothing is promised before it is known.
+    val rate = remember(job.id) { TransferRate() }
+    var secondsLeft by remember(job.id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(job.bytesDone, job.status) {
+        if (job.status == FetchStatus.RUNNING) {
+            rate.sample(SystemClock.elapsedRealtime(), job.bytesDone)
+            secondsLeft = rate.secondsLeft(job.size - job.bytesDone)
+        } else {
+            rate.reset()
+            secondsLeft = null
+        }
+    }
     ListRow(
         headline = job.name,
         alignTop = true,
         modifier = Modifier.testTag(FetchTags.job(job.id)),
         leading = { TypeTile(glyphKindForName(job.name).icon()) },
         supportingContent = {
-            Text(statusLine(job), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.text3)
+            Text(statusLine(job, secondsLeft), style = statusStyle(), color = c.text3)
             if (job.changedOnHost) {
                 Text(stringResource(R.string.fetch_changed_on_host), style = MaterialTheme.typography.bodySmall, color = c.warn)
             }
@@ -297,7 +328,7 @@ private fun ActiveRow(job: FetchJob, controller: FetchController) {
 /** A verified copy (mockup 23, "done"): Open with, Share, Save to device, Keep offline. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DoneCard(job: FetchJob, cached: CachedFile, controller: FetchController) {
+private fun DoneCard(job: FetchJob, cached: CachedFile, controller: FetchController, celebrate: Boolean, onCelebrated: () -> Unit) {
     val c = GanderTheme.colors
     Surface(
         shape = GanderShape.Panel,
@@ -310,15 +341,15 @@ private fun DoneCard(job: FetchJob, cached: CachedFile, controller: FetchControl
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                TypeTile(glyphKindForName(job.name).icon(), saved = true)
+                FetchedTile(job.name, celebrate, onCelebrated)
                 Column(Modifier.weight(1f)) {
                     Text(
                         job.name,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.MiddleEllipsis,
                     )
-                    Text(statusLine(job), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = c.ok)
+                    Text(statusLine(job), style = statusStyle(), color = c.ok)
                 }
                 GanderIconButton(GanderIcons.Close, stringResource(R.string.fetch_remove), { controller.remove(job) })
             }
@@ -343,7 +374,7 @@ private fun DoneCard(job: FetchJob, cached: CachedFile, controller: FetchControl
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.fetch_keep_offline),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = c.text2,
                     modifier = Modifier.weight(1f),
                 )
@@ -376,7 +407,7 @@ private fun EndedRow(job: FetchJob, controller: FetchController) {
         supportingContent = {
             Text(
                 statusLine(job),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = statusStyle(),
                 color = if (failed) c.text else c.text3,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -395,13 +426,83 @@ private fun EndedRow(job: FetchJob, controller: FetchController) {
     )
 }
 
+/** The status line's style: Label, with tabular figures so the sizes and the time left do not shimmer as they change. */
 @Composable
-private fun statusLine(job: FetchJob): String {
+private fun statusStyle() = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+
+/** "2 min left": the estimate in the unit that reads best. */
+@Composable
+private fun timeLeftText(seconds: Long): String = when {
+    seconds < 60 -> stringResource(R.string.fetch_time_left_seconds, seconds)
+    seconds < 3600 -> stringResource(R.string.fetch_time_left_minutes, (seconds + 59) / 60)
+    else -> stringResource(R.string.fetch_time_left_hours, seconds / 3600, (seconds % 3600 + 59) / 60)
+}
+
+/**
+ * The tile of a finished fetch: the type glyph with a green check at its corner. When the fetch
+ * finished while the screen was open ([celebrate]) the check springs in, a ring spreads once from the
+ * tile (not with reduced motion), and the phone gives one confirming tick.
+ */
+@Composable
+private fun FetchedTile(name: String, celebrate: Boolean, onCelebrated: () -> Unit) {
+    val c = GanderTheme.colors
+    val motion = GanderTheme.motion
+    val haptics = rememberGanderHaptics()
+    val reduced = isReducedMotion()
+    val pop = remember { Animatable(if (celebrate) 0f else 1f) }
+    val ring = remember { Animatable(if (celebrate && !reduced) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (!celebrate) return@LaunchedEffect
+        haptics.confirm()
+        pop.animateTo(1f, motion.defaultSpatialSpec())
+        onCelebrated()
+    }
+    LaunchedEffect(Unit) {
+        if (celebrate && !reduced) ring.animateTo(1f, tween(GanderDurations.Screen + 200))
+    }
+    val ringColor = c.ok
+    Box(Modifier.size(42.dp)) {
+        TypeTile(glyphKindForName(name).icon())
+        if (ring.value < 1f) {
+            Canvas(Modifier.matchParentSize()) {
+                val spread = 10.dp.toPx() * ring.value
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.45f * (1f - ring.value)),
+                    radius = size.minDimension / 2f + spread,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 2.dp, y = 2.dp)
+                .size(18.dp)
+                .graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                }
+                .clip(CircleShape)
+                .background(c.ok),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(GanderIcons.Check, contentDescription = null, tint = if (c.isDark) c.bg else c.surface, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun statusLine(job: FetchJob, secondsLeft: Long? = null): String {
     val done = formatFileSize(job.bytesDone)
     val total = formatFileSize(job.size)
     return when (job.status) {
         FetchStatus.QUEUED -> stringResource(R.string.fetch_status_queued)
-        FetchStatus.RUNNING -> stringResource(R.string.fetch_progress_of, done, total)
+        FetchStatus.RUNNING ->
+            if (secondsLeft != null) {
+                stringResource(R.string.fetch_progress_left, done, total, timeLeftText(secondsLeft))
+            } else {
+                stringResource(R.string.fetch_progress_of, done, total)
+            }
         FetchStatus.VERIFYING -> stringResource(R.string.fetch_status_verifying)
         FetchStatus.WAITING -> stringResource(R.string.fetch_status_waiting, done, total)
         FetchStatus.PAUSED -> stringResource(R.string.fetch_status_paused, done, total)

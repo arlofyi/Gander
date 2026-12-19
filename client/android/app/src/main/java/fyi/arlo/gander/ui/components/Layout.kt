@@ -1,8 +1,11 @@
 package fyi.arlo.gander.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,11 +36,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -45,13 +58,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
+import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 
 // Structural pieces shared by the screens: the 64 dp top bar, the large screen title, section
 // labels, list rows, the type tile, buttons and the segmented control.
+
+/**
+ * Centres a screen in a column no wider than [GanderSpacing.ReadableMaxWidth], on the `bg` colour. Forms
+ * and long text must not run the whole width of a tablet (about 600 dp holds a comfortable measure and
+ * keeps a field next to its label). On a phone it is the whole width, so nothing changes there. The app
+ * shell applies the same width around the screens it hosts; a screen that wants it whatever it is
+ * hosted in (and in the screenshot tests, which draw it alone) wraps itself.
+ */
+@Composable
+fun ReadingWidth(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier.fillMaxSize().background(GanderTheme.colors.bg),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(Modifier.widthIn(max = GanderSpacing.ReadableMaxWidth).fillMaxWidth().fillMaxHeight()) { content() }
+    }
+}
 
 /**
  * The 64 dp top bar of the mockups: an optional navigation icon, a title with an optional
@@ -96,7 +126,7 @@ fun GanderTopBar(
                 if (title.isNotEmpty()) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 25.sp),
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -104,7 +134,7 @@ fun GanderTopBar(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -116,7 +146,7 @@ fun GanderTopBar(
     }
 }
 
-/** An icon button in a top bar or row, 44 dp drawn in a 48 dp target, with an optional orange dot. */
+/** An icon button in a top bar or row, 44 dp drawn in a 48 dp target, with an optional teal dot (something to look at here). */
 @Composable
 fun GanderIconButton(
     icon: ImageVector,
@@ -149,7 +179,7 @@ fun GanderIconButton(
 fun LargeTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.2).sp),
+        style = MaterialTheme.typography.headlineMedium,
         modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 10.dp),
     )
 }
@@ -224,7 +254,8 @@ fun TypeTile(
 
 /**
  * A full-bleed list row (not a card): [leading], a primary line, optional secondary lines and a
- * [trailing] slot, at least 64 dp tall. [selected] uses `accent-container`, [dimmed] draws the
+ * [trailing] slot, at least 64 dp tall. [selected] is a `surface-3` tone (selection is ink and tone,
+ * never orange), [dimmed] draws the
  * row at 48 % (unavailable offline).
  */
 @Composable
@@ -251,7 +282,7 @@ fun ListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.background(c.accentContainer) else Modifier)
+            .then(if (selected) Modifier.background(c.surface3) else Modifier)
             .then(click)
             .semantics { if (selected) this.selected = true }
             .heightIn(min = minHeight)
@@ -264,7 +295,7 @@ fun ListRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = headline,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 22.sp),
+                style = MaterialTheme.typography.bodyLarge,
                 color = c.text,
                 maxLines = headlineMaxLines,
                 overflow = TextOverflow.MiddleEllipsis,
@@ -272,8 +303,9 @@ fun ListRow(
             if (supporting != null) {
                 Text(
                     text = supporting,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = supportingColor ?: c.text3,
+                    style = MaterialTheme.typography.labelLarge,
+                    // text-3 is 4.1:1 on surface-3, so a selected row's detail steps up to text-2.
+                    color = supportingColor ?: if (selected) c.text2 else c.text3,
                     maxLines = supportingMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -284,10 +316,18 @@ fun ListRow(
     }
 }
 
-/** What a [GanderButton] looks like. Commands are ink; destructive actions are red; orange is never a command colour. */
-enum class ButtonKind { PRIMARY, TONAL, OUTLINED, TEXT, DANGER }
+/**
+ * What a [GanderButton] looks like. Commands are ink; destructive actions are red; orange is never a
+ * command colour. [DANGER] is filled, for the action that confirms the destruction; [DANGER_OUTLINED] is the
+ * quiet way into it (the button that opens the confirmation), so red stays rare.
+ */
+enum class ButtonKind { PRIMARY, TONAL, OUTLINED, TEXT, DANGER, DANGER_OUTLINED }
 
-/** A fully rounded 44 dp button with an optional leading icon. */
+/**
+ * A fully rounded 48 dp button (40 dp when [small]) with an optional leading icon. Pressing it
+ * moves the fill one step toward the label colour over the motion scheme's fast effects spec
+ * (100 ms with reduced motion), on top of the ripple.
+ */
 @Composable
 fun GanderButton(
     text: String,
@@ -299,38 +339,63 @@ fun GanderButton(
     small: Boolean = false,
 ) {
     val c = GanderTheme.colors
-    val height = if (small) 38.dp else 44.dp
-    val padding = PaddingValues(horizontal = if (kind == ButtonKind.TEXT) 12.dp else if (small) 16.dp else 22.dp)
+    val height = if (small) 40.dp else 48.dp
+    val padding = PaddingValues(horizontal = if (kind == ButtonKind.TEXT) 12.dp else if (small) 16.dp else 24.dp)
     val content: @Composable RowScope.() -> Unit = {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val (rest, label) = when (kind) {
+        ButtonKind.PRIMARY -> c.primary to c.onPrimary
+        ButtonKind.TONAL -> c.surface3 to c.text
+        ButtonKind.DANGER -> c.danger to c.onDanger
+        ButtonKind.OUTLINED, ButtonKind.TEXT -> Color.Transparent to c.text
+        ButtonKind.DANGER_OUTLINED -> Color.Transparent to c.danger
+    }
+    val target = when {
+        !pressed -> rest
+        kind == ButtonKind.OUTLINED || kind == ButtonKind.TEXT || kind == ButtonKind.DANGER_OUTLINED -> label.copy(alpha = 0.08f)
+        else -> lerp(rest, label, 0.16f)
+    }
+    val container by animateColorAsState(target, GanderTheme.motion.fastEffectsSpec(), label = "button-press")
     val sized = modifier.heightIn(min = height)
+    val shape = GanderShape.Pill
     when (kind) {
-        ButtonKind.PRIMARY -> Button(onClick, sized, enabled, contentPadding = padding, content = content)
-        ButtonKind.TONAL -> Button(
-            onClick, sized, enabled,
-            colors = ButtonDefaults.buttonColors(containerColor = c.surface3, contentColor = c.text),
-            contentPadding = padding, content = content,
+        ButtonKind.PRIMARY, ButtonKind.TONAL, ButtonKind.DANGER -> Button(
+            onClick = onClick,
+            modifier = sized,
+            enabled = enabled,
+            shape = shape,
+            colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = label),
+            contentPadding = padding,
+            interactionSource = interaction,
+            content = content,
         )
-        ButtonKind.DANGER -> Button(
-            onClick, sized, enabled,
-            colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.onDanger),
-            contentPadding = padding, content = content,
-        )
-        ButtonKind.OUTLINED -> OutlinedButton(
-            onClick, sized, enabled,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.text),
-            border = BorderStroke(1.dp, c.outline),
-            contentPadding = padding, content = content,
+        ButtonKind.OUTLINED, ButtonKind.DANGER_OUTLINED -> OutlinedButton(
+            onClick = onClick,
+            modifier = sized,
+            enabled = enabled,
+            shape = shape,
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = container, contentColor = label),
+            border = BorderStroke(1.dp, if (kind == ButtonKind.DANGER_OUTLINED) c.danger else c.outline),
+            contentPadding = padding,
+            interactionSource = interaction,
+            content = content,
         )
         ButtonKind.TEXT -> TextButton(
-            onClick, sized, enabled,
-            colors = ButtonDefaults.textButtonColors(contentColor = c.text),
-            contentPadding = padding, content = content,
+            onClick = onClick,
+            modifier = sized,
+            enabled = enabled,
+            shape = shape,
+            colors = ButtonDefaults.textButtonColors(containerColor = container, contentColor = label),
+            contentPadding = padding,
+            interactionSource = interaction,
+            content = content,
         )
     }
 }
@@ -340,7 +405,9 @@ data class SegmentOption(val label: String, val icon: ImageVector? = null, val m
 
 /**
  * The outlined two- or three-way segmented control (Direct / Trackpad, A to Z / Z to A). The
- * selected segment is `accent-container` (selection colour). Each segment is a labelled button.
+ * selected segment is a `surface-3` tone with ink text (selection is never orange). Each segment is a
+ * labelled button with a 48 dp touch box around the 36 dp the eye sees: the outline and the highlight
+ * are drawn on the middle 36 dp, the tappable area is the full 48.
  */
 @Composable
 fun Segmented(
@@ -350,37 +417,58 @@ fun Segmented(
     modifier: Modifier = Modifier,
 ) {
     val c = GanderTheme.colors
-    Surface(
-        modifier = modifier.height(36.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, c.outline),
+    val outline = c.outline
+    val visual = 36.dp
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                val top = (size.height - visual.toPx()) / 2f
+                drawRoundRect(
+                    color = outline,
+                    topLeft = Offset(stroke / 2f, top + stroke / 2f),
+                    size = Size(size.width - stroke, visual.toPx() - stroke),
+                    cornerRadius = CornerRadius(visual.toPx() / 2f),
+                    style = Stroke(width = stroke),
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            options.forEachIndexed { index, option ->
-                if (index > 0) Box(Modifier.width(1.dp).height(36.dp).background(c.outline))
-                val on = index == selectedIndex
+        options.forEachIndexed { index, option ->
+            if (index > 0) Box(Modifier.width(1.dp).height(visual).background(outline))
+            val on = index == selectedIndex
+            // Only the first and last segments follow the pill's rounded ends.
+            val shape = RoundedCornerShape(
+                topStart = if (index == 0) visual / 2 else 0.dp,
+                bottomStart = if (index == 0) visual / 2 else 0.dp,
+                topEnd = if (index == options.lastIndex) visual / 2 else 0.dp,
+                bottomEnd = if (index == options.lastIndex) visual / 2 else 0.dp,
+            )
+            Box(
+                modifier = option.modifier
+                    .height(48.dp)
+                    .clickable(role = Role.Tab) { onSelect(index) }
+                    .semantics {
+                        selected = on
+                        role = Role.Tab
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Row(
-                    modifier = option.modifier
-                        .height(36.dp)
-                        .background(if (on) c.accentContainer else Color.Transparent)
-                        .clickable(role = Role.Tab) { onSelect(index) }
-                        .semantics {
-                            selected = on
-                            role = Role.Tab
-                        }
-                        .padding(horizontal = 12.dp),
+                    modifier = Modifier
+                        .height(visual)
+                        .clip(shape)
+                        .background(if (on) c.surface3 else Color.Transparent)
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val tint = if (on) c.onAccentContainer else c.text2
+                    val tint = if (on) c.text else c.text2
                     if (option.icon != null) Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
                     Text(
                         option.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.5.sp,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        style = MaterialTheme.typography.bodySmall,
                         color = tint,
                         maxLines = 1,
                     )

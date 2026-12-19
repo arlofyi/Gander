@@ -13,13 +13,15 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use gander_core::pairing::window::Flow;
+use gander_core::protocol::PairingId;
 
 use super::controller::{FolderPicker, HostController, StreamSessionView};
 use super::demo::{DemoController, sample_pending};
 use super::model::{Page, UiData};
+use super::overlays::headless;
 use super::pages::{Cx, Outbox};
 use super::picker::ScriptedPicker;
-use super::raster::{self, Image};
+use super::raster::{self, Backdrop, Image};
 use super::toast::{NewToast, ToastAction, ToastKind, ToastQueue};
 use super::windows::{self, KillReport, PageStates};
 
@@ -43,12 +45,31 @@ pub enum Shot {
     ShareDialog,
     /// The Devices page while a device streams (live band).
     DevicesLive,
+    /// Home while a device streams (the live hero).
+    HomeLive,
+    /// Home on a host with nothing set up yet (the setup checklist).
+    HomeFirstRun,
+    /// Home while no private network is found (the long status in the sidebar). Nobody is online.
+    HomeOffline,
+    /// Home while a firewall rule and Tailscale Shields Up stop devices connecting. Nobody is
+    /// online, so "Devices can't connect" is the truth.
+    HomeBlocked,
+    /// The Network page with the same problems.
+    NetworkBlocked,
+    /// The tray flyout with the same problems.
+    FlyoutBlocked,
+    /// The Devices page with nothing paired (the empty state).
+    DevicesEmpty,
     /// The Add a device window with the QR code.
     AddDeviceQr,
     /// The Add a device window with a request waiting for Allow or Deny.
     AddDevicePending,
+    /// The Add a device window after Allow: the success state.
+    AddDeviceApproved,
     /// The tray flyout.
     Flyout,
+    /// The tray flyout while a device streams.
+    FlyoutLive,
     /// The top-of-screen pill while a device streams.
     Pill,
     /// The notifications that need buttons.
@@ -59,17 +80,27 @@ pub enum Shot {
 
 impl Shot {
     /// Every screenshot, in the order they are written.
-    pub const ALL: [Shot; 13] = [
+    pub const ALL: [Shot; 23] = [
+        Shot::Page(Page::Home),
+        Shot::HomeLive,
+        Shot::HomeFirstRun,
+        Shot::HomeOffline,
+        Shot::HomeBlocked,
         Shot::Page(Page::Shares),
         Shot::ShareDialog,
         Shot::Page(Page::Devices),
         Shot::DevicesLive,
+        Shot::DevicesEmpty,
         Shot::AddDeviceQr,
         Shot::AddDevicePending,
+        Shot::AddDeviceApproved,
         Shot::Page(Page::Activity),
         Shot::Page(Page::Network),
+        Shot::NetworkBlocked,
         Shot::Page(Page::Settings),
         Shot::Flyout,
+        Shot::FlyoutBlocked,
+        Shot::FlyoutLive,
         Shot::Pill,
         Shot::Toasts,
         Shot::Kill,
@@ -78,6 +109,14 @@ impl Shot {
     /// File stem (light theme; the dark one adds `-dark`).
     pub fn name(self) -> &'static str {
         match self {
+            Shot::Page(Page::Home) => "home",
+            Shot::HomeLive => "home-live",
+            Shot::HomeFirstRun => "home-first-run",
+            Shot::HomeOffline => "home-offline",
+            Shot::HomeBlocked => "home-blocked",
+            Shot::NetworkBlocked => "network-blocked",
+            Shot::FlyoutBlocked => "tray-flyout-blocked",
+            Shot::DevicesEmpty => "devices-empty",
             Shot::Page(Page::Shares) => "shares",
             Shot::Page(Page::Devices) => "devices",
             Shot::Page(Page::Activity) => "activity",
@@ -87,7 +126,9 @@ impl Shot {
             Shot::DevicesLive => "devices-live",
             Shot::AddDeviceQr => "add-device",
             Shot::AddDevicePending => "add-device-pending",
+            Shot::AddDeviceApproved => "add-device-approved",
             Shot::Flyout => "tray-flyout",
+            Shot::FlyoutLive => "tray-flyout-live",
             Shot::Pill => "viewing-pill",
             Shot::Toasts => "toasts",
             Shot::Kill => "kill-switch",
@@ -97,14 +138,44 @@ impl Shot {
     /// Image size in pixels.
     pub fn size(self) -> (u32, u32) {
         match self {
-            Shot::Page(_) | Shot::ShareDialog | Shot::DevicesLive | Shot::Kill => (1040, 700),
-            Shot::AddDeviceQr => (720, 600),
+            Shot::Page(_)
+            | Shot::ShareDialog
+            | Shot::DevicesLive
+            | Shot::HomeLive
+            | Shot::HomeFirstRun
+            | Shot::HomeOffline
+            | Shot::HomeBlocked
+            | Shot::NetworkBlocked
+            | Shot::DevicesEmpty
+            | Shot::Kill => (1040, 700),
+            Shot::AddDeviceQr => (720, 640),
             Shot::AddDevicePending => (720, 520),
-            Shot::Flyout => (windows::FLYOUT_WIDTH as u32, 350),
-            Shot::Pill => (windows::PILL_SIZE.x as u32, windows::PILL_SIZE.y as u32),
-            Shot::Toasts => (364, 3 * (windows::TOAST_HEIGHT as u32 + 8)),
+            Shot::AddDeviceApproved => (720, 430),
+            // The overlays are as big as their content, gutters included.
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked => {
+                let ctrl =
+                    DemoController::for_screenshots(fixed_now(), self == Shot::FlyoutBlocked);
+                size_of(windows::flyout_size(&ctrl.status()))
+            }
+            Shot::Pill => size_of(headless(|ctx| windows::pill_size(ctx, &demo_stream()))),
+            Shot::Toasts => size_of(headless(|ctx| {
+                windows::toast_stack_size(ctx, toasts().items())
+            })),
         }
     }
+
+    /// Whether the real window is transparent (its image keeps an alpha channel: round corners,
+    /// soft shadows).
+    pub fn transparent(self) -> bool {
+        matches!(
+            self,
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked | Shot::Pill | Shot::Toasts
+        )
+    }
+}
+
+fn size_of(v: egui::Vec2) -> (u32, u32) {
+    (v.x.ceil() as u32, v.y.ceil() as u32)
 }
 
 /// One image written.
@@ -140,8 +211,9 @@ fn toasts() -> ToastQueue {
         NewToast {
             kind: ToastKind::PairingRequest("pair_demo".into()),
             title: "Pixel 9 wants to pair".into(),
-            body: "alice@example.com's pixel-9. Open Add a device and compare the code.".into(),
+            body: "The code on it should read 411 430.".into(),
             action: ToastAction::OpenAddDevice,
+            detail: None,
         },
         now,
     );
@@ -168,14 +240,23 @@ fn toasts() -> ToastQueue {
 
 /// Renders one screenshot, light or `dark`.
 pub fn render(shot: Shot, dark: bool) -> Image {
-    let ctrl = Arc::new(DemoController::sample_at(fixed_now()));
+    // A host that something blocks has nobody online; the other samples are healthy.
+    let blocked = matches!(
+        shot,
+        Shot::HomeBlocked | Shot::NetworkBlocked | Shot::FlyoutBlocked | Shot::HomeOffline
+    );
+    let ctrl = Arc::new(if matches!(shot, Shot::HomeFirstRun | Shot::DevicesEmpty) {
+        DemoController::empty()
+    } else {
+        DemoController::for_screenshots(fixed_now(), blocked)
+    });
     let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
     let mut elapsed = None;
     match shot {
         Shot::AddDeviceQr => {
             ctrl.open_pairing_window();
         }
-        Shot::AddDevicePending => {
+        Shot::AddDevicePending | Shot::AddDeviceApproved => {
             ctrl.open_pairing_window();
             ctrl.receive_pairing_request(sample_pending(
                 "pair_demo",
@@ -184,7 +265,7 @@ pub fn render(shot: Shot, dark: bool) -> Image {
                 true,
             ));
         }
-        Shot::DevicesLive | Shot::Pill => {
+        Shot::DevicesLive | Shot::HomeLive | Shot::FlyoutLive | Shot::Pill => {
             ctrl.set_stream(Some(demo_stream()));
             elapsed = Some(Duration::from_secs(if shot == Shot::Pill {
                 41
@@ -195,25 +276,70 @@ pub fn render(shot: Shot, dark: bool) -> Image {
         Shot::Kill => {
             ctrl.pause_listener(Duration::from_secs(592));
         }
+        Shot::HomeOffline => ctrl.edit_network(|n| {
+            n.interface = None;
+            n.bound.retain(|a| a.ip().is_loopback());
+        }),
         _ => {}
+    }
+    if shot == Shot::HomeLive {
+        // The session is the story: the update question was answered and the network is healthy.
+        ctrl.set_updates(crate::update::UpdateView {
+            supported: true,
+            consent: Some(true),
+            ..crate::update::UpdateView::unsupported()
+        });
+        ctrl.edit_network(|n| {
+            n.self_check = super::controller::SelfCheckView {
+                done: true,
+                ..Default::default()
+            }
+        });
+    }
+    // The success state names the device it saw asking: that frame first, then Allow.
+    let pending_data = (shot == Shot::AddDeviceApproved).then(|| {
+        let mut d = UiData::fetch(&*ctrl);
+        d.now = fixed_now();
+        d.offset = time::UtcOffset::UTC;
+        d
+    });
+    if shot == Shot::AddDeviceApproved {
+        let _ = ctrl.approve_pairing(&PairingId::from("pair_demo"));
     }
     let mut data = UiData::fetch(&*ctrl);
     data.now = fixed_now();
     data.offset = time::UtcOffset::UTC;
     data.stream_elapsed = elapsed;
+    let mut pass = 0u32;
     let mut states = PageStates::default();
+    if shot == Shot::HomeLive {
+        states.home.setup_dismissed = true;
+    }
     if shot == Shot::Kill {
+        // Eight seconds before the clock of the screenshots, which is when the ten-minute pause
+        // (592 s left) began: the kill time, the countdown and the event times agree.
+        let at = fixed_now() - time::Duration::seconds(8);
         states.kill = Some(KillReport {
-            at: "14:07".into(),
-            connections: 2,
+            at: format!("{:02}:{:02}", at.hour(), at.minute()),
+            connections: 1,
             stream: true,
         });
     }
     let mut out = Outbox::default();
     let toasts = toasts();
-    raster::render(shot.size(), 1.0, dark, |ctx| {
+    let backdrop = if shot.transparent() {
+        Backdrop::Transparent
+    } else {
+        Backdrop::Panel
+    };
+    raster::render_over(shot.size(), 1.0, dark, backdrop, |ctx| {
+        pass += 1;
+        let shown = match (&pending_data, pass) {
+            (Some(before), 1) => before,
+            _ => &data,
+        };
         let mut cx = Cx {
-            data: &data,
+            data: shown,
             ctrl: &*ctrl,
             picker: &picker,
             out: &mut out,
@@ -222,13 +348,13 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::Page(p) => {
                 windows::main_window(ctx, p, &mut states, &mut cx);
             }
+            Shot::NetworkBlocked => {
+                windows::main_window(ctx, Page::Network, &mut states, &mut cx);
+            }
             Shot::ShareDialog => {
                 if states.shares.dialog.is_none() {
-                    let root = if cfg!(windows) {
-                        PathBuf::from("D:\\Projects\\Clients\\Kestrel house")
-                    } else {
-                        PathBuf::from("/srv/projects/clients/kestrel house")
-                    };
+                    // Written as the Windows host of the screenshots writes it.
+                    let root = PathBuf::from("D:/Projects/Clients/Kestrel house");
                     super::pages::shares::open_dialog(&mut states.shares, &cx, root);
                 }
                 windows::main_window(ctx, Page::Shares, &mut states, &mut cx);
@@ -236,18 +362,24 @@ pub fn render(shot: Shot, dark: bool) -> Image {
             Shot::DevicesLive => {
                 windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
             }
-            Shot::Kill => {
-                windows::main_window(ctx, Page::Shares, &mut states, &mut cx);
+            Shot::HomeLive | Shot::HomeFirstRun | Shot::HomeOffline | Shot::HomeBlocked => {
+                windows::main_window(ctx, Page::Home, &mut states, &mut cx);
             }
-            Shot::AddDeviceQr | Shot::AddDevicePending => {
+            Shot::DevicesEmpty => {
+                windows::main_window(ctx, Page::Devices, &mut states, &mut cx);
+            }
+            Shot::Kill => {
+                windows::main_window(ctx, Page::Home, &mut states, &mut cx);
+            }
+            Shot::AddDeviceQr | Shot::AddDevicePending | Shot::AddDeviceApproved => {
                 windows::add_device_window(ctx, &mut states, &mut cx);
                 // Past the anti-reflex delay, so Allow shows as it does after two seconds.
                 states
                     .add_device
                     .backdate_request(super::pages::add_device::ALLOW_DELAY);
             }
-            Shot::Flyout => {
-                windows::tray_flyout(ctx, &data, super::tray::PAUSE_MINUTES);
+            Shot::Flyout | Shot::FlyoutLive | Shot::FlyoutBlocked => {
+                windows::tray_flyout(ctx, &data, super::tray::PAUSE_MINUTES, 1.0);
             }
             Shot::Pill => {
                 windows::viewing_pill(ctx, &demo_stream(), elapsed);

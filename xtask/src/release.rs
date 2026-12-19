@@ -9,7 +9,9 @@
 //!
 //! `linux-package` writes `gander-host-X.Y.Z-linux-x86_64.tar.gz` (default `target/release-assets/`):
 //! one top folder `gander-X.Y.Z/` holding only plain files, the ones `install-linux` installs
-//! (`gander-host`, `gander-render`, the app icon as SVG and hicolor PNGs) and `LICENSE`. Entry
+//! (`gander-host`, `gander-render`, the app icon as SVG and hicolor PNGs), `LICENSE` and the
+//! licence texts of the bundled fonts (`Inter-LICENSE.txt`, `JetBrainsMono-OFL.txt`; plain files
+//! in the top folder, because the self-update refuses sub-folders). Entry
 //! names are relative, owner and group are 0 with no names, the time is `SOURCE_DATE_EPOCH` (or
 //! 0) and the gzip header carries no file name or time, so nothing of the build machine is in it.
 //!
@@ -59,6 +61,20 @@ fn source_date_epoch() -> u64 {
         .ok()
         .and_then(|s| s.trim().parse().ok())
         .unwrap_or(0)
+}
+
+/// The licence texts of the fonts embedded in the host, as archive entries (name, mode, bytes).
+/// They sit directly in the top folder: the self-update (`update::linux`) accepts plain files
+/// there and nothing else, so a `licenses/` sub-folder would make every update fail.
+pub fn font_licenses(root: &Path) -> Result<Vec<(String, u32, Vec<u8>)>> {
+    crate::notices::FONT_LICENSES
+        .iter()
+        .map(|(file, _)| {
+            let path = root.join(crate::notices::FONT_DIR).join(file);
+            let bytes = std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+            Ok(((*file).to_owned(), 0o644, bytes))
+        })
+        .collect()
 }
 
 /// The tarball bytes for `files` (name, mode, contents) under `gander-<version>/`.
@@ -139,6 +155,7 @@ pub fn run_linux_package(args: &[String]) -> Result<ExitCode> {
         0o644,
         std::fs::read(root.join("LICENSE")).context("read LICENSE")?,
     ));
+    files.extend(font_licenses(&root)?);
     let bytes = tarball(version, &files, source_date_epoch())?;
     let dir = out_dir.unwrap_or_else(|| crate::host::target_dir().join("release-assets"));
     std::fs::create_dir_all(&dir)?;
@@ -396,6 +413,41 @@ mod tests {
         assert_eq!(&a[..4], &[0x1f, 0x8b, 8, 0]);
         assert_eq!(&a[4..8], &[0, 0, 0, 0]);
         assert!(tarball("0.2.0", &[("../x".to_owned(), 0o644, Vec::new())], 0).is_err());
+    }
+
+    #[test]
+    fn the_font_licences_ship_as_plain_files_the_self_update_accepts() {
+        let licenses = font_licenses(&workspace_root()).unwrap();
+        let names: Vec<&str> = licenses.iter().map(|(n, _, _)| n.as_str()).collect();
+        assert_eq!(names, ["Inter-LICENSE.txt", "JetBrainsMono-OFL.txt"]);
+        let mut files = vec![("gander-host".to_owned(), 0o755, b"h".to_vec())];
+        files.extend(licenses);
+        // The same rule `update::linux::unpack` applies: plain names directly in the top folder.
+        let tar = tarball("0.2.0", &files, 0).unwrap();
+        let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(tar.as_slice()));
+        let mut seen = Vec::new();
+        for e in ar.entries().unwrap() {
+            let e = e.unwrap();
+            let path = e.path().unwrap().to_string_lossy().into_owned();
+            if e.header().entry_type().is_file() {
+                let name = path.strip_prefix("gander-0.2.0/").unwrap();
+                assert!(gander_core::update::is_plain_asset_name(name), "{path}");
+                seen.push(name.to_owned());
+            }
+        }
+        assert_eq!(
+            seen,
+            ["Inter-LICENSE.txt", "JetBrainsMono-OFL.txt", "gander-host"]
+        );
+        // A licenses/ sub-folder is refused at build time, which is why there is none.
+        assert!(
+            tarball(
+                "0.2.0",
+                &[("licenses/Inter-LICENSE.txt".to_owned(), 0o644, vec![])],
+                0
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -79,7 +79,7 @@ class SharesScreenTest {
     }
 
     @Test
-    fun cachedSharesCarryTheCachedChip() {
+    fun cachedSharesSayCachedInTheirBanner() {
         show(
             SharesUiState(
                 loading = false,

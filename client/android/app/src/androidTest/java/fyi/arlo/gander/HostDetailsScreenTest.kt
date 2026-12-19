@@ -15,6 +15,7 @@ import fyi.arlo.gander.ui.settings.HostDetailsContent
 import fyi.arlo.gander.ui.settings.HostDetailsTags
 import fyi.arlo.gander.ui.settings.HostDetailsUiState
 import fyi.arlo.gander.ui.settings.RotateOutcome
+import fyi.arlo.gander.ui.settings.groupFingerprint
 import fyi.arlo.gander.ui.theme.GanderTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,11 +50,12 @@ class HostDetailsScreenTest {
     }
 
     @Test
-    fun theIdentityThePhoneTrustsIsShown() {
+    fun theIdentityTheDeviceTrustsIsShown() {
         show()
         composeRule.onNodeWithText("studio-pc").assertIsDisplayed()
         composeRule.onNodeWithTag(HostDetailsTags.FINGERPRINT).assertIsDisplayed()
-        composeRule.onNodeWithText(host.pin.hostId).assertIsDisplayed()
+        // the fingerprint is shown in groups, with nothing but separators added
+        composeRule.onNodeWithText(groupFingerprint(host.pin.hostId)).assertIsDisplayed()
         composeRule.onNodeWithText("Pixel 9").assertIsDisplayed()
         composeRule.onNodeWithTag(HostDetailsTags.ADDRESSES).assertIsDisplayed()
     }

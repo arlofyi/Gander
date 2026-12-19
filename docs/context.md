@@ -1,6 +1,30 @@
 # Context -- current state
 
-_Last updated: 2026-12-10 (0.2.0 on `feat/self-update-search`: self-update, search index, phone ease of use)_
+_Last updated: 2026-12-19 (Slate & Signal: new visual direction for host and Android on `feat/ui-elevate`)_
+
+## Slate & Signal UI (2026-12-19) -- read `design/2026-12-19-slate-and-signal.md`
+
+- Owner asked for a new visual direction ("premium, polished") for both apps, built from research
+  (UI/UX canon rulebook, top-rated apps) through a plan, build, review, fix loop. Spec, audits,
+  rulebook, direction research and the review rounds are in `design/2026-12-19-elevate/`; plans in
+  `plans/2026-12-19-ui-elevate-{host,android}.md`.
+- Branch `feat/ui-elevate` (local, not pushed), based on `main` plus the pushed `fix/host-ci`,
+  `ci/release-environment` and `fix/android-network-off-main`.
+- Host: bundled Inter + JetBrains Mono (OFL, licences in the notices and the Linux archive), new
+  tokens, widget kit, motion layer (reduced motion honoured, no idle repaint), custom title bar,
+  Home page with setup checklist, all pages restyled, tray flyout, toasts, viewing pill, pairing
+  ceremony. Reviews: three rounds, final fixes applied (`review-host-r1/r2.md`).
+- Android: Slate & Signal theme with Inter, motion (shared axis, folder transitions, thumbnail to
+  preview), file sheet with fixed Preview/Fetch/Stream order and one run button, floating
+  auto-hiding stream toolbar, pairing ceremony, regrouped settings, tablet list-detail from 600 dp,
+  splash screen, haptics. Roborazzi screenshot tests (`app/src/test/screenshots/`). Reviews: two
+  rounds, fixes applied (`review-android-r1.md`).
+- Gates on the merged branch: see the CHANGELOG `## Unreleased` and the final report.
+- **Not verifiable on the Linux dev machine (owner):** Windows 11 rendering of the custom title bar
+  (DWM rounding, shadow, Snap Layouts not offered), the transparent overlays on Windows,
+  `e2e-android` and any androidTest run (no AVD here), motion, haptics and TalkBack on a device.
+- Follow-ups: a generated list of every bundled Android library for the licences screen; Snap
+  Layouts on the maximise button; real Mica.
 
 ## Self-update and search (2026-12-10) -- read `reports/2026-12-10-self-update-and-search-report.md`
 

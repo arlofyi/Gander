@@ -3,7 +3,12 @@
 <resources>
     <!-- Top bar -->
     <string name="stream_title_on_host">on %1$s</string>
-    <string name="stream_leave">Leave stream</string>
+    <string name="stream_end">End</string>
+    <string name="stream_leave_short">Close</string>
+    <string name="stream_end_named">End %1$s</string>
+    <string name="stream_leave_named">Close %1$s</string>
+    <string name="stream_show_controls">Show stream controls</string>
+    <string name="stream_show_controls_live">Show stream controls. The stream is live</string>
     <string name="stream_mode_direct">Direct touch</string>
     <string name="stream_mode_trackpad">Trackpad</string>
     <string name="stream_mode_switch">Touch mode: %1$s. Tap to switch.</string>
@@ -18,11 +23,15 @@
     <string name="stream_banner_approving">Waiting for approval on %1$s&#8230;</string>
     <string name="stream_banner_launching">Opening %1$s on %2$s&#8230;</string>
     <string name="stream_banner_launching_app">Opening the app on %1$s&#8230;</string>
-    <string name="stream_banner_pick">%1$s found more than one window. Tap the one to stream, within %2$s.</string>
-    <string name="stream_banner_pick_none">%1$s has no window to choose from yet. The stream ends in %2$s if none appears.</string>
+    <string name="stream_banner_pick">%1$s found more than one window. Tap the one to stream.</string>
+    <string name="stream_banner_pick_none">%1$s has no window to choose from yet. The stream ends if none appears.</string>
     <plurals name="stream_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="stream_pick_left">
+        <item quantity="one">%d second left to choose</item>
+        <item quantity="other">%d seconds left to choose</item>
     </plurals>
     <string name="stream_pick_gone">That window is no longer open. Choose another.</string>
     <string name="stream_banner_connecting">Connecting to %1$s&#8230;</string>
@@ -60,7 +69,7 @@
     <string name="stream_ended_you_left">You stopped the stream.</string>
     <string name="stream_ended_kill_switch">Someone at %1$s stopped the stream.</string>
     <string name="stream_ended_window_closed">The window was closed on %1$s.</string>
-    <string name="stream_ended_revoked">%1$s removed this phone, so the stream stopped.</string>
+    <string name="stream_ended_revoked">%1$s removed this device, so the stream stopped.</string>
     <string name="stream_ended_timeout">The stream timed out.</string>
     <string name="stream_ended_app_unavailable">There was no window to stream. Either %1$s showed none, or none was chosen within %2$s.</string>
     <string name="stream_ended_locked">%1$s was locked, so the stream stopped. Unlock it to stream again.</string>
@@ -74,9 +83,9 @@
 
     <!-- Cannot stream -->
     <string name="stream_failed_title">Can\'t stream</string>
-    <string name="stream_unsupported_phone">This phone can\'t decode H.264 video, which Stream mode needs. Use Preview or Fetch instead.</string>
+    <string name="stream_unsupported_phone">This device can\'t decode H.264 video, which Stream mode needs. Use Preview or Fetch instead.</string>
     <string name="stream_unsupported_host">%1$s does not stream H.264 video, which this app needs. Use Preview or Fetch instead.</string>
-    <string name="stream_host_missing">This computer is no longer paired with this phone.</string>
+    <string name="stream_host_missing">This computer is no longer paired with this device.</string>
     <string name="stream_preparing">Checking %1$s&#8230;</string>
 
     <!-- Keyboard bar and local text box -->
@@ -106,7 +115,7 @@
     <!-- Clipboard text (what the phone says after "Paste to computer" or "Copy from computer"; never the text itself) -->
     <string name="stream_clipboard_copied">Copied from the computer</string>
     <string name="stream_clipboard_pasted">Sent to the computer\'s clipboard</string>
-    <string name="stream_clipboard_phone_empty">Nothing to send: the phone\'s clipboard has no text</string>
+    <string name="stream_clipboard_phone_empty">Nothing to send: this device\'s clipboard has no text</string>
     <string name="stream_clipboard_computer_empty">The computer\'s clipboard has no text</string>
     <string name="stream_clipboard_too_large">That text is too long: the limit is 64 KB</string>
     <string name="stream_clipboard_disabled">The computer\'s owner has not allowed this in Gander\'s settings</string>

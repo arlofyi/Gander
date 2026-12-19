@@ -28,9 +28,6 @@ use crate::ui::qr::QrMatrix;
 use crate::ui::theme::{self, pal};
 use crate::ui::widgets::{self, Bar, Btn, Kind};
 
-/// Pixels per QR module.
-const QR_SCALE: usize = 6;
-
 /// How long Allow stays disabled after a request appears.
 pub const ALLOW_DELAY: Duration = Duration::from_secs(2);
 
@@ -44,6 +41,8 @@ pub struct State {
     pub error: Option<String>,
     /// The request on screen and when it first appeared.
     seen: Option<(PairingId, Instant)>,
+    /// The name of the device whose request was last on screen, for the success state.
+    last_name: Option<String>,
 }
 
 impl std::fmt::Debug for State {
@@ -91,7 +90,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.clear_qr();
     }
     if let Some(e) = &st.error {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "That did not work", e);
+        widgets::infobar(ui, Bar::Danger, Icon::Error, "That did not work", e);
     }
 
     if let Some(pending) = &snap.pending {
@@ -100,12 +99,14 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     }
     st.seen = None;
 
-    widgets::page_header(
-        ui,
-        "Add a device",
-        "Pairing is only possible while this window is open.",
-        |_| {},
-    );
+    let sub = if snap.open {
+        "Pairing is only possible while this window is open."
+    } else if snap.closed_reason == Some(CloseReason::Approved) {
+        "Done."
+    } else {
+        "Pairing is closed."
+    };
+    widgets::page_header(ui, "Add a device", sub, |_| {});
     if snap.open {
         qr_view(ui, st, cx);
     } else {
@@ -143,6 +144,28 @@ fn footer(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     });
 }
 
+/// The code to compare is the one thing on the screen that must be read at a glance: larger than
+/// the type scale's code size, in the card of its own.
+const PAIRING_CODE_SIZE: f32 = 36.0;
+
+/// Width of the left column of the pairing window (the QR card).
+const LEFT_COLUMN: f32 = 232.0;
+
+/// The QR image is drawn this wide at most, in points (the texture carries its own quiet zone).
+const QR_SIDE: f32 = 208.0;
+
+/// How the code is drawn at `pixels_per_point`: the whole number of physical **pixels** each module
+/// gets, and the side of the image in points. The count is chosen in pixels, not points, because
+/// at 125 % or 150 % a whole number of points is a fraction of a pixel and the modules come out
+/// uneven (some a pixel wider than their neighbours), which a phone camera reads worse.
+pub fn qr_pixel_scale(modules: usize, max_side_points: f32, pixels_per_point: f32) -> (u32, f32) {
+    let ppp = pixels_per_point.max(0.5);
+    let px = (max_side_points * ppp / modules.max(1) as f32)
+        .floor()
+        .max(1.0);
+    (px as u32, modules as f32 * px / ppp)
+}
+
 fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let p = pal(ui);
     let snap = &cx.data.pairing;
@@ -157,7 +180,9 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             Bar::Warn,
             Icon::Warn,
             "Not on your private network yet.",
-            "Gander has no Tailscale (or other private network) address to put in the code. Check              that Tailscale is connected on this computer; the code appears here as soon as it is.",
+            "Gander has no Tailscale (or other private network) address to put in the code. \
+             Check that Tailscale is connected on this computer; the code appears here as soon \
+             as it is.",
         );
         return;
     }
@@ -166,9 +191,10 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             != Some((snap.generation, &payload.addresses))
     {
         if let Some(matrix) = QrMatrix::for_payload(payload) {
+            // One texel per module: the module size is chosen at draw time, in pixels.
             st.texture = Some(ui.ctx().load_texture(
                 "pairing-qr",
-                matrix.to_image(QR_SCALE),
+                matrix.to_image(1),
                 egui::TextureOptions::NEAREST,
             ));
             st.generation = Some((snap.generation, payload.addresses.clone()));
@@ -178,74 +204,96 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     }
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 24.0;
-        if let Some(tex) = &st.texture {
-            // The QR sits on white in both themes, as scanners expect.
-            egui::Frame::new()
-                .fill(egui::Color32::WHITE)
-                .stroke(egui::Stroke::new(1.0_f32, p.stroke_2))
-                .corner_radius(8)
-                .inner_margin(Margin::same(12))
-                .show(ui, |ui| {
-                    ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(196.0)));
-                });
-        }
+        // Left: the code, on white in both themes as scanners expect (the image carries its own
+        // quiet zone, so the card only adds a rim). Pure black on pure white: never tinted.
+        ui.allocate_ui_with_layout(
+            Vec2::new(LEFT_COLUMN, 0.0),
+            Layout::top_down(Align::Center),
+            |ui| {
+                if let Some(tex) = &st.texture {
+                    egui::Frame::new()
+                        .fill(egui::Color32::WHITE)
+                        .stroke(egui::Stroke::new(1.0_f32, p.line))
+                        .corner_radius(10)
+                        .shadow(theme::shadow_e1(p))
+                        .inner_margin(Margin::same(6))
+                        .show(ui, |ui| {
+                            let ppp = ui.ctx().pixels_per_point();
+                            let (_, side) = qr_pixel_scale(tex.size()[0], QR_SIDE, ppp);
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::splat(side), egui::Sense::hover());
+                            response.widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::WidgetType::Image,
+                                    true,
+                                    "Pairing code to scan",
+                                )
+                            });
+                            // On the pixel grid, so every module is the same whole number of
+                            // pixels: the corner is rounded to a pixel, the size already is one.
+                            let snap = |v: f32| (v * ppp).round() / ppp;
+                            let at = egui::pos2(snap(rect.min.x), snap(rect.min.y));
+                            ui.painter().image(
+                                tex.id(),
+                                egui::Rect::from_min_size(at, Vec2::splat(side)),
+                                egui::Rect::from_min_max(
+                                    egui::pos2(0.0, 0.0),
+                                    egui::pos2(1.0, 1.0),
+                                ),
+                                egui::Color32::WHITE,
+                            );
+                        });
+                }
+                ui.add_space(8.0);
+                ui.label(theme::label(ui, "Scan with the Gander app").color(p.text_3));
+            },
+        );
+        // Right: three steps, and the address to type when there is no camera.
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            let step = |ui: &mut egui::Ui, n: &str, text: &str| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    ui.add_sized(
-                        [18.0, 18.0],
-                        egui::Label::new(theme::semi(ui, n, theme::BODY, p.text)),
-                    );
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(ui.available_width(), 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.label(theme::text(text, theme::BODY, p.text));
-                        },
-                    );
-                });
-            };
+            ui.spacing_mut().item_spacing.y = 12.0;
             step(
                 ui,
-                "1",
+                1,
                 "On the phone or tablet, open Gander and tap Add a computer.",
             );
             step(
                 ui,
-                "2",
+                2,
                 "Scan this code. It only works on this computer and only while this window is \
                  open.",
             );
             step(
                 ui,
-                "3",
+                3,
                 "Check the name and the six-digit code here, then click Allow.",
             );
             if let Some(qr) = &cx.data.qr {
+                ui.add_space(4.0);
                 widgets::card(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(theme::text(
-                        "No camera? Type one of these addresses in the app instead",
-                        theme::CAPTION,
-                        p.text_2,
-                    ));
-                    for a in &qr.addresses {
-                        ui.label(theme::mono(a.to_string(), 12.5, p.text));
-                    }
-                    if let Some(m) = &qr.magic_dns {
-                        ui.label(theme::mono(m, 12.5, p.text));
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(theme::text("port", 12.5, p.text_3));
-                        ui.label(theme::mono(qr.port.to_string(), 12.5, p.text));
-                    });
-                    ui.label(theme::text(
-                        format!("Computer: {}", qr.host_name),
-                        theme::CAPTION,
-                        p.text_3,
-                    ));
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(
+                        theme::label(ui, "No camera? Type this in the app instead").color(p.text_2),
+                    );
+                    ui.add_space(4.0);
+                    // What to type, one fact a row: the word, then the value in mono.
+                    egui::Grid::new("manual-pairing")
+                        .num_columns(2)
+                        .spacing([16.0, 4.0])
+                        .show(ui, |ui| {
+                            for a in &qr.addresses {
+                                ui.label(theme::label(ui, "Address").color(p.text_3));
+                                ui.label(theme::mono_at(a.to_string(), theme::BODY, p.text_1));
+                                ui.end_row();
+                            }
+                            if let Some(m) = &qr.magic_dns {
+                                ui.label(theme::label(ui, "Name").color(p.text_3));
+                                ui.label(theme::mono_at(m, theme::BODY, p.text_1));
+                                ui.end_row();
+                            }
+                            ui.label(theme::label(ui, "Port").color(p.text_3));
+                            ui.label(theme::mono_at(qr.port.to_string(), theme::BODY, p.text_1));
+                            ui.end_row();
+                        });
                 });
             }
         });
@@ -261,36 +309,91 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     );
 }
 
+/// One numbered step: an outlined disc with the number, then the sentence.
+fn step(ui: &mut egui::Ui, n: u8, text: &str) {
+    let p = pal(ui);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), egui::Sense::hover());
+        ui.painter()
+            .circle_stroke(rect.center(), 10.5, egui::Stroke::new(1.5_f32, p.outline));
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            n.to_string(),
+            egui::FontId::new(theme::LABEL, theme::semibold(ui.ctx())),
+            p.text_1,
+        );
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), 0.0),
+            Layout::top_down(Align::Min),
+            |ui| {
+                // The sentence sits on the disc's centre line (22 high, text 20).
+                ui.add(egui::Label::new(theme::body(ui, text).color(p.text_1)).wrap());
+            },
+        );
+    });
+}
+
+/// The six digits, large, mono and in their two groups of three, painted glyph by glyph with a
+/// little tracking and a gap between the groups. Reads as the code (`482 913`) to assistive
+/// technology.
+fn code_digits(ui: &mut egui::Ui, code: &str) {
+    const TRACK: f32 = 3.0;
+    const GROUP_GAP: f32 = 20.0;
+    let p = pal(ui);
+    let font = egui::FontId::new(PAIRING_CODE_SIZE, theme::mono_medium(ui.ctx()));
+    // (galley, x) of every digit, and the width of the whole run.
+    let mut x = 0.0;
+    let mut placed = Vec::new();
+    for ch in code.chars() {
+        if ch == ' ' {
+            x += GROUP_GAP - TRACK;
+            continue;
+        }
+        let galley = ui
+            .painter()
+            .layout_no_wrap(ch.to_string(), font.clone(), p.text_1);
+        let w = galley.size().x;
+        placed.push((galley, x));
+        x += w + TRACK;
+    }
+    let width = (x - TRACK).max(0.0);
+    let height = placed.first().map_or(0.0, |(g, _)| g.size().y);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, code));
+    for (galley, dx) in placed {
+        ui.painter()
+            .galley(egui::pos2(rect.left() + dx, rect.top()), galley, p.text_1);
+    }
+}
+
 fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &PendingView) {
     let p = pal(ui);
     let name = &pend.device.name;
-    ui.label(theme::semi(
+    st.last_name = Some(name.clone());
+    widgets::page_header(
         ui,
-        format!("{name} wants to pair"),
-        22.0,
-        p.text,
-    ));
-    ui.label(theme::text(
+        &format!("{name} wants to pair"),
         "Check that this is your device and that the code matches the one on its screen.",
-        theme::BODY,
-        p.text_2,
-    ));
-    ui.add_space(12.0);
+        |_| {},
+    );
     let device_word = if device_icon(name, &pend.device.model) == Icon::Tablet {
         "tablet"
     } else {
         "phone"
     };
-    widgets::card_with(ui, Margin::same(14), |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
-            widgets::tile(ui, device_icon(name, &pend.device.model), 52.0);
-            widgets::trailing(
-                ui,
-                false,
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(theme::semi(ui, name, 15.0, p.text));
+    // Two cards side by side: who is asking, and the code to compare.
+    const CARD_HEIGHT: f32 = 144.0;
+    ui.columns(2, |cols| {
+        widgets::card_with(&mut cols[0], Margin::same(16), |ui| {
+            ui.set_min_height(CARD_HEIGHT - 32.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                widgets::tile(ui, device_icon(name, &pend.device.model), 48.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add(egui::Label::new(theme::title(ui, name).color(p.text_1)).truncate());
                     let platform = if pend.device.platform == "android" {
                         "Android"
                     } else {
@@ -301,13 +404,17 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                         meta.push_str(&format!(" \u{b7} {}", pend.device.model));
                     }
                     meta.push_str(&format!(" \u{b7} Gander {}", pend.device.app_version));
-                    ui.label(theme::text(meta, 12.5, p.text_2));
-                    ui.add_space(4.0);
+                    ui.add(egui::Label::new(theme::label(ui, meta).color(p.text_2)).truncate());
+                    ui.add_space(6.0);
                     let identity = pend
                         .identity
                         .as_ref()
                         .map(|i| (i.login.as_str(), i.node_name.as_str()));
-                    let color = if identity.is_some() { p.ok } else { p.warn };
+                    let color = if identity.is_some() {
+                        p.success
+                    } else {
+                        p.warning
+                    };
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         glyphs::icon(
@@ -320,63 +427,67 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                             14.0,
                             color,
                         );
-                        ui.label(theme::text(format::identity_line(identity), 12.5, color));
+                        ui.add(
+                            egui::Label::new(
+                                theme::label(ui, format::identity_line(identity)).color(color),
+                            )
+                            .truncate(),
+                        );
                     });
                     if pend.identity.as_ref().is_some_and(|i| i.shared_in) {
-                        ui.label(theme::text("Shared from another tailnet", 12.5, p.warn));
+                        ui.label(
+                            theme::label(ui, "Shared in from another private network")
+                                .color(p.warning),
+                        );
                     }
-                    ui.label(theme::text(
-                        format!("From {}", pend.source),
-                        theme::CAPTION,
-                        p.text_3,
-                    ));
-                },
-                |ui| {
-                    ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                        ui.label(theme::text(
-                            format!("Code on the {device_word} should be"),
-                            theme::CAPTION,
-                            p.text_2,
-                        ));
-                        ui.add_space(4.0);
-                        let code = egui::RichText::new(pend.sas.to_string())
-                            .font(egui::FontId::new(theme::CODE, egui::FontFamily::Monospace))
-                            .color(p.text);
-                        ui.label(code);
-                    });
-                },
-            );
+                    ui.label(theme::label(ui, format!("From {}", pend.source)).color(p.text_3));
+                });
+            });
+        });
+        widgets::card_with(&mut cols[1], Margin::same(16), |ui| {
+            ui.set_min_height(CARD_HEIGHT - 32.0);
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    theme::label(ui, format!("Code on the {device_word} should be"))
+                        .color(p.text_2),
+                );
+                ui.add_space(12.0);
+                // Centred in the card: the width of the digits is known before they are drawn.
+                code_digits(ui, &pend.sas.to_string());
+            });
         });
     });
-    ui.add_space(4.0);
+    ui.add_space(8.0);
+    // One verb (the button says Allow) and one instruction (Deny) per case.
+    let title = format!("Only allow it if the code on your {device_word} matches.");
     match pend.flow {
         Flow::Qr => widgets::infobar(
             ui,
             Bar::Warn,
             Icon::Warn,
-            &format!("Only approve if the code on your {device_word} matches."),
-            "This device scanned the code on this screen. If someone asked you to do this, click \
-             Deny.",
+            &title,
+            "This device scanned the code on this screen. If you did not start this, click Deny.",
         ),
         Flow::Manual => widgets::infobar(
             ui,
             Bar::Warn,
             Icon::Warn,
-            &format!("Only approve if the code on your {device_word} matches."),
-            "If someone is telling you a code over the phone, click Deny. If someone asked you to \
-             do this, click Deny.",
+            &title,
+            "If someone read you a code over the phone, or asked you to do this, click Deny.",
         ),
     }
-    ui.add_space(8.0);
+    ui.add_space(16.0);
     let wait = st.allow_wait(&pend.pairing_id, Instant::now());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         glyphs::icon(ui, Icon::Clock, 13.0, p.text_2);
-        ui.label(theme::text(
-            format!("Request expires in {}", format::countdown(pend.expires_in)),
-            12.5,
-            p.text_2,
-        ));
+        ui.label(
+            theme::label(
+                ui,
+                format!("Request expires in {}", format::countdown(pend.expires_in)),
+            )
+            .color(p.text_2),
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let allow_text = if wait.is_zero() {
                 format!("Allow {name}")
@@ -421,7 +532,11 @@ fn attempts(ui: &mut egui::Ui, cx: &Cx<'_>) {
             if snap.failures == 1 { "" } else { "s" }
         )
     };
-    let color = if snap.failures == 0 { p.text_2 } else { p.warn };
+    let color = if snap.failures == 0 {
+        p.text_2
+    } else {
+        p.warning
+    };
     ui.label(theme::text(text, 12.5, color));
     if snap.rate_limited_sources > 0 {
         ui.label(theme::text(
@@ -435,18 +550,17 @@ fn attempts(ui: &mut egui::Ui, cx: &Cx<'_>) {
                 }
             ),
             12.5,
-            p.bad,
+            p.danger,
         ));
     }
 }
 
 fn closed_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let (bar, icon, text) = match cx.data.pairing.closed_reason {
-        Some(CloseReason::Approved) => (
-            Bar::Ok,
-            Icon::OkCircle,
-            "Device approved. It finishes pairing in a moment.",
-        ),
+        Some(CloseReason::Approved) => {
+            approved(ui, st.last_name.as_deref());
+            return;
+        }
         Some(CloseReason::Denied) => (Bar::Neutral, Icon::Info, "Denied. Nothing was added."),
         Some(CloseReason::Expired) => (
             Bar::Warn,
@@ -473,6 +587,34 @@ fn closed_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.clear_qr();
         cx.ctrl.open_pairing_window();
     }
+}
+
+/// The success state: a green check and the device's name ("Pixel 9 was allowed").
+fn approved(ui: &mut egui::Ui, name: Option<&str>) {
+    let p = pal(ui);
+    widgets::card_with(ui, Margin::symmetric(24, 32), |ui| {
+        ui.vertical_centered(|ui| {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
+            ui.painter().circle_filled(rect.center(), 28.0, p.success_c);
+            glyphs::paint(
+                ui.painter(),
+                egui::Rect::from_center_size(rect.center(), Vec2::splat(28.0)),
+                Icon::Check,
+                p.success,
+            );
+            ui.add_space(14.0);
+            let who = name.unwrap_or("The device");
+            ui.label(theme::title(ui, format!("{who} was allowed")).color(p.text_1));
+            ui.add_space(4.0);
+            ui.label(
+                theme::body(
+                    ui,
+                    "It finishes pairing in a moment. You can close this window.",
+                )
+                .color(p.text_2),
+            );
+        });
+    });
 }
 
 #[cfg(test)]
@@ -551,6 +693,26 @@ mod tests {
     }
 
     #[test]
+    fn the_code_is_drawn_in_whole_pixels_per_module_at_any_scale() {
+        // A version 5 code with its quiet zone: 37 + 8 modules.
+        for modules in [29 + 8, 37 + 8, 57 + 8] {
+            for ppp in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+                let (px, side) = qr_pixel_scale(modules, QR_SIDE, ppp);
+                assert!(px >= 1);
+                // The side is a whole number of pixels, each module a whole number of them.
+                let pixels = side * ppp;
+                assert!(
+                    (pixels - (modules as u32 * px) as f32).abs() < 1e-3,
+                    "{modules} modules at {ppp}: {pixels} px for {px} px a module"
+                );
+                assert!(side <= QR_SIDE + 1e-3, "never wider than the slot");
+                // And not much smaller: within one module of the slot.
+                assert!(side > QR_SIDE - (modules as f32 / ppp), "{side}");
+            }
+        }
+    }
+
+    #[test]
     fn a_pending_request_shows_who_the_code_and_allow_deny() {
         let ctrl = Arc::new(DemoController::empty());
         ctrl.open_pairing_window();
@@ -563,15 +725,17 @@ mod tests {
         assert!(h.query_by_label(&code).is_some(), "the SAS {code} is shown");
         assert!(h.query_by_label("alice@example.com's pixel-9").is_some());
         assert!(
-            h.query_by_label("Only approve if the code on your phone matches.")
+            h.query_by_label("Only allow it if the code on your phone matches.")
                 .is_some()
         );
         assert!(
             h.query_by_label_contains(
-                "If someone is telling you a code over the phone, click Deny."
+                "If someone read you a code over the phone, or asked you to do this, click Deny."
             )
             .is_some()
         );
+        // One instruction to Deny, and one verb: the button says Allow, so the text does too.
+        assert!(h.query_by_label_contains("approve").is_none());
         assert!(h.query_by_label("Allow Pixel 9").is_some());
         assert!(h.query_by_label("Deny").is_some());
         // While a request waits the QR code is not offered.
@@ -621,7 +785,16 @@ mod tests {
         );
         assert!(!ctrl.pairing().open, "the window closes on success");
         h.run_steps(2);
-        assert!(h.query_by_label_contains("Device approved").is_some());
+        // The success state names the device that was allowed, in its heading.
+        assert!(h.query_by_label("Pixel 9 was allowed").is_some());
+        assert!(
+            h.query_by_label_contains("finishes pairing in a moment")
+                .is_some()
+        );
+        assert!(
+            h.query_by_label("Pairing is closed.").is_none(),
+            "it is done, not closed"
+        );
         assert!(
             !h.state().st.has_qr(),
             "the QR image is dropped once the window is closed"

@@ -2,6 +2,275 @@
 
 ## Unreleased
 
+### Changed
+
+- host-ui: new Slate & Signal tokens (`docs/design/2026-12-19-slate-and-signal.md`): neutral slate
+  surfaces, teal for focus, links and progress, orange only for "someone is looking". Inter and
+  JetBrains Mono are bundled (`host/gander-host/assets/fonts/`) instead of Segoe UI and Cascadia
+  Mono read from the system, with a new type scale and 12/10/8 radii. New `[ui] reduce_motion`
+  setting (default `false`).
+- host-ui: a widget kit and motion layer for the new look. Buttons (primary, secondary, tonal, ghost,
+  danger, danger outline, on-live) are 32 px high (28 compact) with a 2 px teal focus ring and a
+  pointer cursor; the toggle (36 x 20, sliding knob), checkbox, a custom dropdown, the segmented
+  control, infobars (info, warning, danger, live), cards, 52 px setting rows, empty states, tabular
+  figures and middle-ellipsis paths are in `ui/widgets.rs`. Hover, press and the toggle tween over
+  100 ms through `ui/motion.rs`; nothing repaints while idle, and the live dot is the only
+  repeating motion (2.4 s). Motion is off when `[ui] reduce_motion` is set or the system asks for
+  reduced animation (GNOME `enable-animations`, Windows `SPI_GETCLIENTAREAANIMATION`). Ten new
+  icons, and the toast, flyout and pill code moved to `ui/overlays.rs`.
+- host-ui: the `outline` token (control edges, switch tracks, field borders) now reaches 3:1
+  against `bg`, `surface-1` and `surface-2` in both themes (light `#7b8990`, dark `#607178`; it was
+  2.77:1 on `bg` in light and 2.83:1 on `surface-1` in dark), and the light `on-live` (ink on the
+  orange) is `#142026`, 4.9:1 instead of 4.4:1. Both match the Android client's token table. A test
+  pins them, and the spec table (`docs/design/2026-12-19-slate-and-signal.md` 3.1) carries the new
+  values and ratios.
+- host-ui: the Gander and Add a device windows draw their own 40 px title bar (`ui/chrome.rs`)
+  instead of the system's: the Lens, "Gander" and the computer's name on the left, Minimise,
+  Maximise or Restore (not on Add a device) and Close on the right (Close turns red on hover).
+  The empty part of the bar drags the window and a double click maximises; a 5 px band round the
+  window (10 px at the corners) starts a native resize. Not verified here: Windows rendering,
+  Snap layouts and maximise against the taskbar.
+- host-ui: a new **Home** page, the first in the sidebar and the one the window opens on
+  (`ui/pages/home.rs`): a status heading ("Gander is ready", "Not reachable yet" with the reason,
+  "Paused") or, while a device streams, the live card (who is viewing which file, the app, the
+  elapsed time, Stop stream); a setup checklist (private network, a shared folder, a paired device,
+  start at sign-in, one action each, "You're set up" with Dismiss once done; first-run hosts see
+  only this); overview tiles (shares, devices online, last activity) that open their pages; and the
+  five latest events. The update question and "Update available" moved from the top of every page
+  to a row on Home. The sidebar is 232 px: a status block (dot, line, address in mono), 32 px rows
+  with a selection bar that slides between them and counts in tabular figures, then Add a device
+  and Disconnect everyone. The live band is now `live-container` with the breathing live dot, text
+  in ink and Stop as the on-live button instead of a full-orange strip (Home shows the live card
+  instead of the band). The kill-switch and paused notice is a warning bar. Content is centred at
+  most 960 px wide.
+- host-ui: the Shares page in the new look. Each folder in the list shows its path in the mono
+  caption with the middle shortened (both ends of a path matter), a 2 px ink bar marks the
+  chosen share; the name and folder, the options and the search settings are grouped rows with
+  hairlines, the Stream default is the new dropdown, the permission matrix has 32 px rows with
+  centred ticks, and Stop sharing is a quiet red link whose confirmation names the folder. With
+  nothing shared the page shows one empty state with the one Share a folder action; the dialog
+  has the 12 px radius, the e3 shadow and the scrim. The whole-drive warning also fires for the
+  home folder on Linux and says "home folder" there. New in `ui/widgets.rs`: `danger_link`,
+  `grid_row`, `field`, `group_card`, `group_row`, `group_row_with` and `Desc`.
+- host-ui: the Devices page has a card per device with a glyph tile, the name, a status dot with its
+  words (orange only while it streams), the network address in the mono caption beside how it
+  arrives (direct or relayed), and a quiet red Revoke whose confirmation names the device;
+  revoked devices are one muted list. Activity is a timeline: times in tabular figures, a band
+  per day, problems tinted and still marked by icon and words, and an empty result that offers to
+  clear the filter. With no devices the page shows one empty state with the one Add a device
+  action.
+- host-ui: the Network page is three plain sections (Listening on, Connected now, Connectivity
+  check). Every problem is a tinted card that says what is wrong with the fix right under it; the
+  checks that pass are one quiet list, and a running check shows a teal spinner. The Windows
+  Firewall line only appears on Windows. Settings uses the new dropdown for the theme and the
+  clipboard direction (no more `ComboBox`), a one-line description under the title, and names
+  your desktop instead of Windows for the theme on Linux.
+- host-ui: the tray flyout, the toasts and the viewing pill are redrawn (`ui/overlays.rs`). They are
+  transparent windows with a clear gutter for their shadow, and the application now clears them to
+  nothing instead of eframe's 70 % dark grey, so the corners are really round. The flyout is a
+  320 px card: the Lens, the computer and a gear; where Gander stands; one row per connected device
+  (what it is doing, how it reaches this computer, Stop on the row that streams, on a
+  `live_container` tint); Add a device and Pause; Disconnect everyone in the same place every time
+  (filled while someone is connected, an outline when nobody is); and a footer with Open Gander and
+  Quit. Open Gander now opens Home, not Shares. The flyout fades in over 160 ms while it rises 8
+  points. Toasts are as tall as their text (each is measured, so a long prompt is no longer
+  clipped), slide in from the edge and sit on a raised card. The pill is a round ink capsule in
+  both themes with the breathing orange dot, "Pixel 9 is viewing PowerPoint", the elapsed time
+  and Stop, as wide as its sentence. The screenshots of the three keep their alpha channel
+  (`ui::raster::Backdrop::Transparent`), and the tray flyout has a second one while a device streams.
+- host-ui: Add a device is a two-column ceremony (`ui/pages/add_device.rs`). The QR code sits in a
+  white, round card on the left (pure black on pure white in both themes, never tinted, drawn at
+  a whole number of points per module so the modules stay crisp) with three numbered steps and,
+  for a phone without a camera, the address to type in large mono beside it. A request shows who
+  is asking (device, platform, network identity) next to the six-digit code, large, mono and in
+  its two groups of three, with the warning, Deny and Allow below. After Allow the window shows a
+  green check, "Device approved" and the device's name. The window is 640 px tall (it was 600) so
+  the footer is not scrolled away; `cargo run -p gander-host -- --ui-smoke` writes a new
+  `add-device-approved` screenshot.
+- host-ui: Home tells the truth and is calmer. When the self-check finds a firewall rule or Tailscale
+  Shields Up that stops devices connecting, the heading is "Needs attention" (amber dot) instead of
+  "Gander is ready", and the one problem card is the first thing under it; "Gander is ready" appears
+  only when nothing blocks a connection. "You're set up" is no longer a green card: it is one
+  quiet, dismissable line at the bottom, and never shows while something is blocked or paused. The
+  update question and "Update available" are a slim row (a hairline, no card) at the bottom, below
+  the overview and the recent events; only a failed install is shown higher. Recent activity reads as
+  sentences with the where or why muted ("Pixel 9 downloaded Quarterly review.pptx", "from
+  Documents"; "Galaxy Tab S9 is on a new network node") and times as `14:29`, not raw `key value`
+  pairs; Activity keeps the full detail. The tray flyout no longer says "Ready" while a firewall rule
+  blocks devices.
+- The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
+  `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
+  `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the
+  self-update refuses sub-folders.
+
+### CI
+
+- Release signing keys move to a `release` environment that only `v*` tag runs can use, and the
+  release workflow refuses a tag whose commit is not on `main`. How to cut a release:
+  `docs/release/releasing.md`.
+### Fixed
+
+- host-ui (review round 3): the demo data tells one story per picture. The default sample
+  (`DemoController::sample`) is healthy ("Listening on Tailscale", "Gander is ready"); the picture
+  of a blocked host is its own sample (`sample_blocked`: a Block rule and Shields Up, and nobody
+  online, since a device online contradicts a block), shown by the new screenshots `home-blocked`,
+  `network-blocked` and `tray-flyout-blocked`; `home-offline` also has nobody online. The
+  screenshots write the share folders as the Windows host they show does (`D:/Projects`,
+  `C:/Users/alice/Documents`; the page shows forward slashes on every system), and the kill-switch
+  picture is at 14:29, eight seconds before the clock of the screenshots, so it, the ten-minute
+  countdown and the event times agree.
+- host-ui (review round 3): "Devices can't connect" is said only while nobody is connected. With a
+  device connected right now a firewall rule or Shields Up reads "Some devices may be blocked"
+  (sidebar, Home heading, flyout) and Network says "may not be able to reach" instead of "no phone
+  can reach"; the tone, the cause card and the fix are the same.
+- host-ui (review round 3): the Devices details line no longer shows the Tailscale login or the
+  model code: it reads "Tailscale: pixel-9", the address and "Gander 0.1.0", and the account, the device,
+  the model and the address are in the hover over it. Both Stream prompts show the "Program:
+  POWERPNT.EXE" line (the second one did not), in the same colour as the text above it.
+- host-ui (review round 2): the tray flyout names who is looking ("Being viewed by Pixel 9")
+  whenever a stream is live, whatever else is wrong (a firewall problem, no network, paused); it
+  used to show the firewall problem instead. A definite block has one severity and one name
+  everywhere: a firewall rule or Tailscale Shields Up is the error tone (a red dot, a red card, a
+  red "!" on Network) and says "Devices can't connect" in the sidebar, on Home and in the flyout,
+  where Network already said so. With no private network, Home shows only "Not reachable yet" and
+  the checklist step that fixes it: no second sentence, and no firewall card beside it.
+- host-ui (review round 2): paused says it once. Home's "Paused" heading is the one line ("No
+  device can connect and pairing is closed. Listening again in 9:52."); the kill-switch bar no
+  longer repeats "pairing is closed" or promises "paired devices can reconnect" beside it (it says
+  so only when Gander is not paused), and Network calls it "Gander is paused", not "The listener
+  is paused".
+- host-ui (review round 2): "This switch is not saved" is wording of the test double and the
+  demo data only; a real host reads its sign-in task from the Task Scheduler (or the autostart
+  file on Linux), so the switch is on only when the task is registered. The sample now shows the
+  switch on with no caveat, and the Settings test uses a caveat a real host produces.
+- host-ui (review round 2): less jargon and fewer repeated words. Refusals and closings are
+  sentences ("not a paired device", "you closed it"), "on a new network node" is "connected from a
+  different device", "Pairing opened" is "You opened Add a device", the login is not in the "was
+  paired" line, "tailnet" is "private network", UDP is "the direct connection", "list, preview,
+  fetch" is "can browse, preview and download", and Settings' "Listener" is "Connection". The
+  Stream approval toast says "It opens in PowerPoint, signed by Microsoft Corporation" and, under
+  it, a visible muted mono line "Program: POWERPNT.EXE" (an approval is for that executable, so
+  what runs is never hover-only; the line is part of the toast's measured height); the pairing toast gives the code it should show and no login; no
+  toast tells the owner which button to press, and both Stream prompts end in Allow / Deny.
+- host-ui (review round 2): smaller things. The live band on every page shows the file and the
+  time, then a divider, then "It can click and type in that window", instead of one run-on line; the manual pairing
+  values are the same size; a Share a folder dialog dims a light page more (`dialog_scrim`); empty
+  states have a semibold title and a 13 px body; the overview tile caption is one line again; the
+  demo devices have their own addresses and "Acme" is capitalised. Home's "Recent activity"
+  lists five events when there is room and three or four when a bar or the paused heading has
+  used it, so the update question stays in view at 1040 x 700 in the kill-switch state too.
+- host-ui (review round 1): a screen has one filled button. On Shares, "Share a folder" steps back
+  to a secondary button while there are unsaved changes and Save is the filled one. A revoked
+  device is a name and when it was revoked, without a network address.
+- host-ui (review round 1): window chrome. The Gander and Add a device windows keep the custom
+  title bar on every system (owner's choice) and draw a 1 px `line` border round the window
+  (`chrome::window_border`; not when maximised), so a window on a window of the same tone has an
+  edge. **Windows 11: compile-only on Linux, verify on Windows 11.** `chrome::polish_native_window`
+  gives the undecorated windows the system's rounded corners (`DwmSetWindowAttribute`,
+  `DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUND`) and a DWM shadow
+  (`DwmExtendFrameIntoClientArea`, 1 px margin); the window's handle is found among the UI
+  thread's windows by its title because eframe does not hand out the handle of a child viewport
+  (the tray flyout's window is now titled "Gander menu" so the match is exact). It type-checks
+  against `windows-sys` for `x86_64-pc-windows-msvc`; the host needs the `Win32_Graphics_Dwm` and
+  `Win32_UI_Controls` features of `windows-sys`. To check on Windows 11: round corners, a shadow on
+  all four sides, no 1 px seam at the top edge, resize and drag unchanged. Windows 10 keeps square
+  corners. Snap Layouts (the flyout on the Maximise button) are not done: they need
+  `WM_NCHITTEST` handling.
+- host-ui (review round 1): the overlays no longer assume a transparent window. The toasts and the
+  flyout sit 8 points from the screen's edge (`screen::MARGIN`, was 0), so an opaque fallback is
+  never flush against it. The viewing pill's window is exactly the pill (it had a 12 point clear
+  gutter that took the clicks meant for the window under it); it has an outline instead of a
+  shadow. eframe does not say whether it got a transparent framebuffer, so where a desktop cannot
+  give one the pill's corners show the window's clear colour, which against its dark ink is
+  hardly visible. The flyout's header says "Settings" next to its gear (the gear alone read as a
+  sun) and its Lens tile has an edge in the dark theme, where it vanished into the card.
+- host-ui (review round 1): the live dot breathes at about 14 frames a second (`motion::BREATH_FRAME`
+  is 70 ms, was 33), so a stream costs the integrated GPU less in every window that shows it. The
+  operating system's "reduce animation" setting is no longer read once, synchronously, on the first
+  window: `motion::refresh_os_preference` asks on a thread of its own at start-up and whenever a
+  session opens, the UI reads the cached answer, and a late answer is picked up on the next frame.
+  KDE's `AnimationDurationFactor=0` (`kdeglobals`) counts, besides GNOME's `enable-animations`.
+- host-ui (review round 1): Home fits at 1040 x 700, so the update question is no longer cut off at
+  the bottom. A firewall problem is one heading and the card under it (the heading no longer
+  repeats the card's sentence); event rows are the spec's 32 px; the overview tiles are 104 px
+  high and wrap their caption to two lines instead of cutting "Galaxy Tab S9 is on a new network
+  n..."; "1 min ago" is set smaller than the counts so the counts lead. The update question has
+  its own words ("Check daily" / "Not now", and a one-line explanation), so first run no longer
+  shows two "Turn on" buttons. Pages are padded 32 at the sides and above (was 24 above).
+- host-ui (review round 1): the empty-state mark is the Lens drawn as a thin one-colour line mark
+  in `text_3` (`glyphs::lens_muted`), not the dark app-icon tile faded to grey, which was a heavy
+  block on a card.
+- host-ui (review round 1): the pairing QR code is drawn in whole physical pixels per module
+  (`qr_pixel_scale`, texture of one texel per module, image placed on the pixel grid), chosen in
+  pixels and not points, so the modules are even at 125 % and 150 % scaling. The manual details
+  next to it are rows of Address, Name and Port (mono values) instead of a pile of values with a
+  lower-case "port".
+- docs: the bundled-fonts README said the licences ship under `licenses/` in the Linux archive;
+  they are plain files at the top level of `gander-<version>/`.
+- host-ui (review round 1): the pairing and dialog copy says one thing once. A request asks "Only
+  allow it if the code on your phone matches." (the button says Allow, so the text no longer says
+  "approve") and tells the owner to click Deny once, not twice. After Allow the window names the
+  device in its heading ("Pixel 9 was allowed") and says "Done." instead of "Pairing is closed."
+  The Share a folder dialog has Cancel and Share folder at the width of their words, at the right,
+  and no stray leading dot before "list, preview, fetch". The Stream approval prompt names the app
+  first ("It opens in PowerPoint (POWERPNT.EXE, signed by Microsoft Corporation)"), keeping the
+  exact program and its publisher in the text because that is the one prompt where it matters.
+  A 14-space run inside a string literal in Add a device is gone.
+- host-ui (review round 1): Devices lists the devices that are here now first (a device that
+  streams, then the connected ones, then the rest by name) and no longer puts a red Revoke on every
+  card. Each card has a More menu (`more_menu` in `ui/widgets.rs`) with Revoke, and the named
+  confirmation ("Revoke Pixel 9?", Cancel, Yes, revoke) is unchanged. The headline is the status
+  and "Android, paired 21 Oct 2026"; the folders and how the device reaches this computer ("direct",
+  "relayed") are one plain row, and the technical facts (network login, address, model code, app
+  version) are a quiet line under it.
+- host-ui (review round 1): Network puts the problem first. "Needs attention" is the top of the page
+  and holds every failed check and a relayed device, each with what to do; "See details" on Home
+  lands on it. What works follows (the sockets, how devices are identified, who is connected, the
+  checks that passed). The Adapter and Interface rows, which repeated "Tailscale" three times, are
+  one row, "Devices are identified by"; the interface name is on hover. "relayed (DERP)" is
+  "relayed" (a relay server is explained on hover and in the problem card).
+- host-ui (review round 1): Settings is one card per section with hairlines between its rows
+  (General, Updates, Listener, Streaming, Storage) and an icon column that is 20 px wide on every
+  row, so every title starts at the same edge. A description wraps at a readable measure instead of
+  running to the controls; the Port line is short enough not to wrap under the field.
+- host-ui (review round 1): Activity is a timeline of sentences, not a dump. Each event reads as
+  the sentence Home uses ("Pixel 9 downloaded Quarterly review.pptx", "from Documents") with its
+  time as `14:29` under a heading per day ("Today", "Yesterday", "Sat 31 Oct", "9 Dec 2025"); the
+  Device and Detail columns and the internal event names are gone from the page. The technical
+  record of an event (its kind, the device id, the address it came from, every field, the date and
+  time) is on hover. Dates elsewhere are written with the month spelled out ("21 Oct 2026",
+  "Last checked 2 Nov 2026, 14:07"), never `2026-10-21`.
+- host-ui (review round 1): the sidebar status follows the worst state, in the order Home's heading
+  does: "Paused", "Not reachable yet", "Needs attention", and only then the green "Listening on
+  Tailscale". It no longer says "Listening" while Home says "Needs attention". The status block
+  wraps inside the fixed 232 px sidebar, so a long line (no private network) no longer widens it
+  and clips the page. A paused listener is one "Paused" heading on Home with its countdown and
+  Resume now (the one filled button there) instead of two banners and three countdowns; the
+  firewall warning waits while paused; other pages show one bar with Resume now. The kill-switch
+  bar says what ended and has Dismiss only. Home says "Gander is ready" only for a host that can
+  be used (a private network, a shared folder, a paired device); a new host says "Finish setting
+  up" with the next step as the page's one filled button. Add a device in the sidebar is a
+  secondary button: the page owns the one filled button of a screen.
+- Android: folders with more than a few dozen entries showed "Gander can't reach <computer>" although
+  the host had answered. The response body was read on the main thread after `Call.await()`
+  resumed there; when the body was not yet buffered, Android threw `NetworkOnMainThreadException`,
+  which the client mapped to a connectivity error. API calls, previews and thumbnails now read
+  their bodies on `Dispatchers.IO`.
+- host-windows: `gander-stream`'s `build.rs` exports the GPU-selection symbols from every test
+  and example, but the Linux-only `linux_gst` test and `portal_probe` example linked nothing from
+  the crate on Windows, so `link.exe` failed (LNK2001 `NvOptimusEnablement`). Both now keep the
+  symbols linked there; the `linux_gst` suite moved to `tests/linux_gst/suite.rs`.
+- host-linux: `real_monitor_reports_this_computer` skips on a machine with no desktop session
+  (the CI runner has neither GNOME ScreenSaver nor a logind session) instead of panicking.
+- Tests that had never run in CI (an earlier failure stopped `cargo test`): the index test marks
+  `.hidden` with the hidden attribute on Windows (Windows hides by attribute, not by a leading
+  dot); the worker's wall-clock test raises the memory cap so the 1 GB picture cannot hit it
+  first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
+- The test window's pipe-DACL check accepts SDDL's `LA` alias: the Windows runner runs as the
+  built-in Administrator (RID 500), which SDDL does not write as a full SID.
+- client-android and docs run on every pull request (no path filter), so they can be required
+  checks on `main`.
+
 ### Docs
 
 - ADR-0003 (licence) Accepted: Apache-2.0. New ADR-0008: open core, with organisation features in
@@ -202,6 +471,151 @@
   (unknown values stay lenient), `SearchResponse.content_unavailable`; the search parameters
   are on `GanderApi.search`. `FileTypeVectorsTest` compares the Kotlin type groups with
   `protocol/test-vectors/filetypes.json` once the host publishes it (skipped until then).
+
+### Client (Android): Slate & Signal UI (2026-12-19)
+
+- A1 theme and tokens: the colour tokens of the new direction (`bg`, three surfaces, ink `primary`,
+  teal `accent` for focus, links, progress and info, orange `live` only for "someone is looking"),
+  Inter and JetBrains Mono bundled in `res/font` (SIL OFL 1.1, texts in `assets/licenses`), a full
+  Material 3 type scale with tabular figures, the new shape and spacing tokens, Gander's own motion
+  scheme (springs, or snap and 100 ms fades with reduced motion), a launch splash (the Lens on `bg`)
+  and a JVM contrast test over the token table. The accent tokens were renamed `live` first.
+- A2 component kit: selection (chips, list rows, segmented control, the browser's selection bar,
+  the nav indicator) is ink and tone instead of orange; sticky keys are ink and 48 dp; buttons are
+  pills with an animated press colour; the suggested action panel is a plain card with an ink tag;
+  banners, status and the live label keep orange for "someone is looking" only; progress, pinned
+  files and the scan frame use the teal accent. New `Skeleton.kt` (shimmer, delayed skeleton rows)
+  and `Haptics.kt`. Components no longer carry inline font sizes.
+- A3 screenshot harness: Roborazzi 1.82.0 on Robolectric 4.18.1 (sdk 34) renders the main screens
+  (computers, shared folders, browser, file sheet and detail, pairing, settings, storage, host
+  details, about and updates, lock, stream chrome, navigation shell) in empty, loading, offline and
+  error states where they exist, phone and tablet, light and dark, into
+  `app/src/test/screenshots`. `recordRoborazziDebug` writes them, `verifyRoborazziDebug` compares;
+  a plain `testDebugUnitTest` does neither.
+- A4 navigation motion: going deeper is a shared axis on X (the new screen slides 30 dp in and
+  fades, mirrored on Back, 300 ms), switching between Computers, Downloads and Settings is a
+  fade through, a viewer cross-fades; with "Remove animations" every change is a 100 ms fade. Predictive back
+  is on (`enableOnBackInvokedCallback`), and the bottom bar slides in and out with the screen's chrome.
+- A5 computers and files: the computers screen has a large title that collapses into the bar,
+  host cards (radius 16, resting elevation) with presence, the relay chip and a one-line relay
+  note, a designed empty state and a delayed skeleton; the shared folders of a computer are cards
+  too. The browser's title collapses as the list scrolls and a breadcrumb starts at the computer;
+  rows are 64 dp with a 40 dp tile (radius 12) whose thumbnail is clipped to the same shape and
+  figures in tabular type; opening a folder slides the list in from the right and going up slides
+  it from the left (a fade with "Remove animations"); rows and tiles animate in and out and
+  selection tints to `surface-3`. Loading is one delayed skeleton (no progress bar beside it), the
+  empty folder can be pulled to refresh, and a long press and a pull give a haptic tick. No inline
+  font sizes remain in these screens.
+- A7 thumbnail to preview: a file's thumbnail in the browser grows into its viewer as a shared
+  element (and shrinks back on Back), and the viewer opens with that cached picture as its first
+  frame at the picture's own proportions, with the progress card over it. The viewer's bars fade
+  out after 3 seconds (longer when an accessibility service asks for more time, never while touch
+  exploration is on) and a tap on the picture brings them back; the sheet closes before Preview
+  opens on a phone. Reduced motion snaps the move and cross-fades. Viewers drawn on their own keep
+  their bars, so the viewer tests are unchanged.
+- A6 file sheet: the Preview / Fetch / Stream choice is three radio rows that say which device does
+  the work (the chosen row shows the work rail, the suggested one carries an ink "Suggested" tag),
+  and one full-width button at the foot runs the choice: "Preview", "Fetch 2 MB", "Open saved copy"
+  or "Stream from <computer>", in orange only for Stream. Choosing gives a haptic tick and runs
+  nothing; the button runs it. The header shows the file's real thumbnail (the sheet brings its own
+  thumbnail scope), and size, pages or duration and date are one tabular line instead of a
+  table. The tablet detail pane uses the same rows and button. Downloads: a running fetch shows its
+  size, speed-smoothed time left and tabular figures; a fetch that finishes while the screen is open
+  springs its check in with a ring and a confirming haptic.
+- A8 stream viewer: the top bar became a floating pill over the picture (`surface` at 88 %): End in
+  red, the live dot with the elapsed time in tabular figures, then zoom reset, mute and the keyboard
+  bar, every control a 48 dp target. Direct touch / Trackpad is rebuilt with both titles in full:
+  a second pill under the first on a phone, in the same pill on a tablet. The picture now uses the
+  height the bar took. After three seconds of streaming (the accessibility-recommended time, never
+  while TalkBack explores by touch) the toolbar slides away and a grab bar at the top brings it
+  back; it stays while the keyboard bar, a dialog or a banner is up. Ending the stream gives a
+  confirming haptic. Tests and screenshots pass `autoHideChrome = false`.
+- A9 pairing, settings, storage, about, lock and licences: pairing shows "Step 2 of 3" as three ink
+  segments above the screen, the code is large in both flows, and a finished pairing springs its
+  check in with a ring and a confirming haptic. Settings, Storage and About are grouped cards of
+  56 dp rows under Label headers in `text-3`; headers, row titles and dividers now share one left
+  edge (headers were at 20 dp and rows at 16 dp). About leads with the version, puts a waiting
+  update in a teal panel, and has a new "Open-source licences" row opening `LicencesScreen`
+  (route `settings/licences`) with the Inter and JetBrains Mono licence texts from
+  `assets/licenses/`. The lock screen is the Lens, the name, one sentence and one button, with the
+  downloads note at the foot.
+- A10 tablet layout: the navigation rail (96 dp, so "Computers" and "Downloads" have room) and
+  the two-pane browser start at Medium width (600 dp) instead of Expanded (840 dp), unless the
+  window is a phone on its side (Medium wide but under 480 dp high). The list pane is 360 dp at
+  Medium and 400 dp at Expanded; the detail pane keeps at least 280 dp, so the bottom of the
+  Medium range (a small tablet at 600 to 728 dp) keeps one pane with the rail and the file sheet,
+  and a tablet in portrait (800 dp) gets both panes. Choosing another file changes the detail pane
+  with a fade and a 24 dp slide (a 100 ms cross-fade with reduced motion). The screen margin is
+  24 dp from Medium width on Computers, shared folders, Settings, Storage and About, and the large
+  title lines up with the cards. Downloads joins the 600 dp reading width. The add-a-computer
+  button lifts 3 dp instead of 6: on a tall window the platform's light threw the stock shadow far
+  below it and left a pale gap between the button and its shadow. The detail pane's title shares
+  the content's left edge. The screenshot set now draws the tablet variants inside the app shell
+  (rail, reading width, list beside detail) and adds Medium-width (800 dp) and small-tablet (600 dp)
+  shots of Computers, the browser with and without a file chosen, and Settings.
+- Review round 1, file sheet: the three rows always come in the order Preview, Fetch, Stream (the
+  suggestion is the "Suggested" tag and the preselection, never a position; a row that is not
+  available keeps its place and its reason). Their look now says which is which: an available row
+  rests on `surface-1` with a hairline, the chosen row is the `surface-3` tint with a 2 dp ink edge,
+  and an unavailable row is sunk to the background colour with a dashed hairline, `text-3` title and
+  a greyed radio (the reason stays in `text-2`, no alpha). The work rail says "Runs on <computer>" or
+  "Runs on this device" instead of "Work on".
+- Review round 1, browser: Office files no longer all wear the Slides glyph (a play triangle, close to
+  Stream's): slides are a person at a screen, spreadsheets a table, documents an article, and a file
+  the host only calls "Office" is a document. The header is 64 dp bar, tabs and chips (about 18 % of a
+  phone, down from 29 %): the title is the folder's name with the path above it underneath (the
+  computer, then the share and each folder above this one; the folder itself is no longer repeated as
+  the last crumb), the bar slides away on scroll up and comes back on the first scroll down, and the
+  chips sit tight under the tabs.
+- Review round 1, Computers and wording: the gear on Computers is gone (Settings is one tap away in
+  the navigation bar and rail) and the ambiguous stacked-bars icon became an SD-card glyph with its
+  name next to it, "Storage". The app no longer says "this phone" or "this tablet" (about 40
+  strings, pairing, errors, fetch, settings, stream): it says "this device" or "your device", so a
+  tablet reads right too. The pairing summary keeps its "This phone" / "This tablet" label, which
+  names the device by type on purpose.
+- Review round 1, host details and forms: the host details screen is grouped cards on the Settings
+  kit, like Settings and Storage: the computer's tile, name and system as a header, "this device is
+  known as" and last seen as value rows, the addresses and the port in JetBrains Mono, the
+  certificate fingerprint in mono in groups of four (sixteen characters to a line, only separators
+  added) under its explanation, the token in its own card, and "Forget this computer" as a quiet red
+  outline in a card of its own (red is filled only in the confirmation). The pairing screens, host
+  details and the licence texts keep to a 600 dp column, centred, on a tablet instead of running the
+  whole width; on a phone nothing changes. The screenshot set adds the foot of host details and a
+  finished token replacement. "Open-source licences" is now "Font licences" (that is all the screen
+  lists); a generated list of every bundled library is a follow-up. Its introduction starts on the
+  cards' edge.
+- Review round 1, banners and wording: a banner's rule is a short rounded bar set in from the edge
+  (a full-height line was cut into a curve by the card's corners), the action under a banner's
+  sentence ("Retry") starts on the sentence's left edge, and the shared-folders banner says "Cached
+  2 hr. ago" as its title instead of holding a chip. The chips under the browser's tabs wrap instead
+  of scrolling. Pairing's bar no
+  longer repeats "Waiting for approval" (the body says it once, with the computer's name); a relayed
+  computer says "Passing through a Tailscale server" under its "Relayed" chip; "Check downloads" is
+  "Verify downloaded files"; the window picker shows its 30 seconds as a draining bar with the seconds
+  left, and its rows are bordered buttons with a chevron. The screenshot fixtures show one file the
+  same in the list and in its sheet or pane (size and thumbnail) and a device called "Pixel 9".
+- Review round 1, behaviour: the segmented control (the sort order) is a 48 dp target around its 36 dp
+  look. The "Remove animations" setting and TalkBack are observed instead of read once, so turning
+  either on or off while a viewer or the stream is open applies at once (and the bars come back the
+  moment TalkBack starts); the bars' hide timer asks the system for the recommended time each time it
+  starts. A tap where a hidden viewer bar was brings the bars back (it used to be swallowed). On a
+  phone the stream toolbar keeps its dot from launching to paused, and the End button says which file
+  it ends to screen readers ("End Q3 review deck.pptx"). The live dot's halo now breathes (2.4 s, the
+  only loop in the app; still when animations are removed), as the design document says it should.
+  Follow-up, not in this round: a generated list of every bundled library on the Font licences
+  screen (it lists the two typefaces only).
+- Review round 2: the window picker's countdown starts once, when the picker appears (a new list of
+  windows or a vanished window no longer sets it back to 30 s). The empty states' title is `text-1`
+  (it was black on the dark background of the two-pane browser). The path under the browser's title has
+  48 x 48 dp (at least) touch boxes inside the 64 dp bar: the name sits at the top, the boxes reach up
+  behind its lower edge, the words sit below it. The browser's "Cached" chip is gone: the offline banner
+  is titled "Cached 2 hr. ago · Can't reach studio-pc", as on the shared-folders screen. While the stream
+  toolbar is hidden its grab bar carries the live dot (and is now a light bar with a dark edge, visible
+  on the always-dark stream backdrop in dark mode too). Licence texts are shown as paragraphs, not at the
+  files' 70-column wrap, and the introduction starts on the row text's edge; "Clear" under Thumbnails and
+  previews is muted when there is nothing to clear; the port in host details is `text-2`; the sample deck
+  thumbnail has a slate tab instead of a live-orange one. The file-sheet section of the Android client
+  spec now says the three options are always listed Preview, Fetch, Stream.
 
 ## 0.1.1 - 2026-11-03
 

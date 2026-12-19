@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Splash screen icon: the Gander lens in ink (paper at night, see colors_theme.xml) with the orange
+  beak. The same geometry as ic_launcher_foreground, drawn at 67 % inside the 108 x 108 canvas so
+  the whole mark sits in the circle that Android 12 and later keeps visible.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.67"
+        android:scaleY="0.67"
+        android:translateX="17.7"
+        android:translateY="17.7">
+        <path
+            android:pathData="M44,13A31,31 0 1 1 44,75A31,31 0 1 1 44,13Z"
+            android:strokeColor="@color/gander_splash_ink"
+            android:strokeWidth="8" />
+        <path
+            android:pathData="M37.5,73.5C31,60 44,55 46.5,38"
+            android:strokeColor="@color/gander_splash_ink"
+            android:strokeLineCap="round"
+            android:strokeWidth="9" />
+        <path
+            android:pathData="M65,65L85,85"
+            android:strokeColor="@color/gander_splash_ink"
+            android:strokeWidth="11" />
+        <path
+            android:fillColor="@color/gander_splash_ink"
+            android:pathData="M85,79.5A5.5,5.5 0 1 1 85,90.5A5.5,5.5 0 1 1 85,79.5Z" />
+        <path
+            android:fillColor="@color/gander_splash_ink"
+            android:fillType="evenOdd"
+            android:pathData="M56.5,33.5A9.5,9.5 0 1 0 37.5,33.5A9.5,9.5 0 1 0 56.5,33.5ZM53.4,30.7A2.2,2.2 0 1 0 49,30.7A2.2,2.2 0 1 0 53.4,30.7Z" />
+        <path
+            android:fillColor="#E2682A"
+            android:pathData="M54,28.5L73.5,34.5L54,39.5Z"
+            android:strokeColor="#E2682A"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.6" />
+    </group>
+</vector>

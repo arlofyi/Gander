@@ -15,10 +15,10 @@
     <string name="error_offline">Can\'t reach this computer. Check that it is on and awake, and that your private network (for example Tailscale) is connected.</string>
     <string name="error_wrong_computer">This is not the computer you paired with. Gander will not connect to it.</string>
     <string name="error_secure_connection">The secure connection to this computer failed.</string>
-    <string name="error_revoked">This computer no longer lets this phone in. Forget it on the Your computers screen and pair it again.</string>
+    <string name="error_revoked">This computer no longer lets this device in. Forget it on the Your computers screen and pair it again.</string>
     <string name="error_no_permission">This share does not allow that.</string>
-    <string name="error_identity_mismatch">This computer does not accept this phone\'s private network identity.</string>
-    <string name="error_not_paired">This computer is no longer paired with this phone.</string>
+    <string name="error_identity_mismatch">This computer does not accept this device\'s private network identity.</string>
+    <string name="error_not_paired">This computer is no longer paired with this device.</string>
     <string name="error_share_gone">This share was removed or renamed on the computer.</string>
     <string name="error_not_found">This folder is not available any more.</string>
     <string name="error_busy">The computer is busy. Try again in a moment.</string>
@@ -29,7 +29,7 @@
     <!-- Hosts screen -->
     <string name="hosts_title">Your computers</string>
     <string name="hosts_empty_title">No computers yet</string>
-    <string name="hosts_empty_body">Add a computer to reach its files from this phone over your private network.</string>
+    <string name="hosts_empty_body">Add a computer to reach its files from this device over your private network.</string>
     <string name="hosts_add">Add a computer</string>
     <string name="hosts_private_network_up">Private network: connected</string>
     <string name="hosts_private_network_down">Private network: not detected</string>
@@ -38,14 +38,14 @@
     <string name="host_status_offline">Offline</string>
     <string name="host_status_problem">Needs attention</string>
     <string name="host_status_removed">Removed on the computer</string>
-    <string name="host_removed_body">This phone was removed in Gander on this computer, so its key no longer works there. Pair again to reconnect, or forget it.</string>
+    <string name="host_removed_body">This device was removed in Gander on this computer, so its key no longer works there. Pair again to reconnect, or forget it.</string>
     <string name="host_removed_pair_again">Pair again</string>
     <string name="host_last_seen">Last seen %1$s</string>
     <string name="host_never_seen">Not reached yet</string>
     <string name="host_paired_as">Paired as %1$s</string>
     <string name="host_relay_chip">Relayed</string>
-    <string name="host_relay_derp">Relayed through Tailscale. Browsing works, streaming may be slow.</string>
-    <string name="host_relay_peer">Relayed through another device on your network.</string>
+    <string name="host_relay_derp">Passing through a Tailscale server. Browsing works, streaming may be slow.</string>
+    <string name="host_relay_peer">Passing through another device on your network.</string>
     <string name="host_os_windows">Windows</string>
     <string name="host_os_macos">macOS</string>
     <string name="host_os_linux">Linux</string>
@@ -55,17 +55,17 @@
     <string name="host_rename_title">Rename computer</string>
     <string name="host_rename_label">Name</string>
     <string name="host_forget_title">Forget %1$s?</string>
-    <string name="host_forget_body">This phone will no longer be able to reach its files, and everything saved from it (files, thumbnails, previews) is deleted. To use it again you have to pair it again.</string>
+    <string name="host_forget_body">This device will no longer be able to reach its files, and everything saved from it (files, thumbnails, previews) is deleted. To use it again you have to pair it again.</string>
     <string name="host_forget_confirm">Forget</string>
 
     <!-- Shares screen -->
     <string name="shares_subtitle">Shared folders</string>
-    <string name="shares_empty_title">Nothing is shared with this phone</string>
-    <string name="shares_empty_body">On the computer, share a folder with this phone in Gander.</string>
+    <string name="shares_empty_title">Nothing is shared with this device</string>
+    <string name="shares_empty_body">On the computer, share a folder with this device in Gander.</string>
     <string name="permission_preview">Preview</string>
     <string name="permission_fetch">Fetch</string>
     <string name="permission_stream">Stream</string>
-    <string name="share_no_list">This share does not let this phone list its files.</string>
+    <string name="share_no_list">This share does not let this device list its files.</string>
 
     <!-- Browser -->
     <string name="browser_search">Search</string>
@@ -123,32 +123,30 @@
     <string name="sheet_where">%1$s › %2$s</string>
     <string name="sheet_loading_details">Reading details from %1$s&#8230;</string>
     <string name="sheet_details_failed">Showing what the folder listing said.</string>
-    <string name="sheet_label_size">Size</string>
-    <string name="sheet_label_modified">Modified</string>
-    <string name="sheet_label_created">Created</string>
-    <string name="sheet_label_type">Type</string>
     <string name="sheet_type_ext">%1$s file</string>
     <string name="sheet_chip_cloud_only">Online only</string>
     <string name="sheet_chip_readonly">Read-only</string>
     <string name="sheet_chip_system">System</string>
     <string name="sheet_chip_encrypted">Encrypted</string>
     <string name="sheet_chip_link">Link</string>
-    <string name="sheet_chip_saved">Saved on this phone</string>
+    <string name="sheet_chip_saved">Saved on this device</string>
     <string name="sheet_chip_metered">Metered connection</string>
-    <string name="sheet_meta_dimensions">Dimensions</string>
     <string name="sheet_meta_dimensions_value">%1$d × %2$d</string>
-    <string name="sheet_meta_taken">Taken</string>
-    <string name="sheet_meta_camera">Camera</string>
-    <string name="sheet_meta_duration">Duration</string>
-    <string name="sheet_meta_codec">Codec</string>
-    <string name="sheet_meta_pages">Pages</string>
-    <string name="sheet_meta_song_title">Title</string>
-    <string name="sheet_meta_artist">Artist</string>
     <string name="sheet_actions_title">Open it how?</string>
     <string name="sheet_action_preview">Preview</string>
     <string name="sheet_action_fetch">Fetch</string>
     <string name="sheet_action_stream">Stream</string>
-    <string name="sheet_default_tag">Default</string>
+    <string name="sheet_default_tag">Suggested</string>
+    <string name="sheet_run_preview">Preview</string>
+    <string name="sheet_run_fetch">Fetch %1$s</string>
+    <string name="sheet_run_fetch_saved">Open saved copy</string>
+    <string name="sheet_run_stream">Stream from %1$s</string>
+    <string name="sheet_run_none">Nothing to open</string>
+    <plurals name="sheet_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="sheet_meta_taken_on">Taken %1$s</string>
     <string name="sheet_try_instead">Try %1$s instead.</string>
     <string name="sheet_remember">Remember my choice for %1$s files</string>
     <string name="sheet_remembered">Your usual choice for %1$s files: %2$s</string>
@@ -162,9 +160,9 @@
     <string name="hint_preview_image">%1$s sends a screen-sized copy.</string>
     <string name="hint_preview_text">%1$s sends the text.</string>
     <string name="hint_preview_video">Plays from %1$s, starting with a poster frame.</string>
-    <string name="hint_fetch_unmetered">Copies %1$s to this phone.</string>
+    <string name="hint_fetch_unmetered">Copies %1$s to this device.</string>
     <string name="hint_fetch_metered">%1$s over mobile data.</string>
-    <string name="hint_saved_copy">Opens the copy saved on this phone.</string>
+    <string name="hint_saved_copy">Opens the copy saved on this device.</string>
     <string name="hint_stream">Opens it in a desktop app on %1$s and shows that window here.</string>
 
     <string name="warn_cellular_large">That is a large download for a metered connection.</string>
@@ -196,8 +194,8 @@
     <string name="reason_host_locked">%1$s is locked.</string>
     <string name="reason_host_unattended">No one is at %1$s to see the session.</string>
     <string name="reason_app_unavailable">%1$s has no allowed app for this type.</string>
-    <string name="reason_stream_busy">%1$s is already streaming to a phone.</string>
-    <string name="reason_phone_offline">This phone has no network connection.</string>
+    <string name="reason_stream_busy">%1$s is already streaming to another device.</string>
+    <string name="reason_phone_offline">This device has no network connection.</string>
     <string name="reason_host_unreachable">Can\'t reach %1$s.</string>
     <string name="reason_file_gone">This file is no longer on %1$s.</string>
     <!-- Fetch engine (WP-27) -->
@@ -210,27 +208,31 @@
         <item quantity="other">Fetching %1$d files</item>
     </plurals>
     <string name="fetch_notification_done">Fetched %1$s</string>
-    <string name="fetch_notification_done_text">Tap to open it with an app on this phone.</string>
+    <string name="fetch_notification_done_text">Tap to open it with an app on this device.</string>
     <string name="fetch_notification_failed">Couldn\'t fetch %1$s</string>
     <string name="fetch_notification_failed_text">Tap to see why and try again.</string>
     <string name="fetch_notification_paused">Fetching paused</string>
     <string name="fetch_notification_paused_text">Android limits background downloads. Open Gander to continue where it stopped.</string>
     <string name="fetch_progress_of">%1$s of %2$s</string>
-    <string name="fetch_panel_empty">Nothing fetched yet. Choose Fetch on a file to bring it to this phone.</string>
+    <string name="fetch_progress_left">%1$s of %2$s · %3$s</string>
+    <string name="fetch_time_left_seconds">%1$d s left</string>
+    <string name="fetch_time_left_minutes">%1$d min left</string>
+    <string name="fetch_time_left_hours">%1$d h %2$d min left</string>
+    <string name="fetch_panel_empty">Nothing fetched yet. Choose Fetch on a file to bring it to this device.</string>
     <string name="fetch_clear_finished">Clear finished</string>
     <string name="fetch_open_with">Open with</string>
     <string name="fetch_share">Share</string>
     <string name="fetch_save_to_device">Save to device</string>
     <string name="fetch_saved_to_downloads">Saved to Downloads/Gander.</string>
     <string name="fetch_saved">Saved.</string>
-    <string name="fetch_save_failed">Could not save a copy on this phone.</string>
+    <string name="fetch_save_failed">Could not save a copy on this device.</string>
     <string name="fetch_keep_offline">Keep offline</string>
     <string name="fetch_retry">Retry</string>
     <string name="fetch_cancel">Cancel</string>
     <string name="fetch_remove">Remove</string>
     <string name="fetch_share_title">Share %1$s</string>
-    <string name="fetch_no_app">No app on this phone opens this kind of file. Try Share.</string>
-    <string name="fetch_copy_gone">The copy on this phone is gone. Fetch it again.</string>
+    <string name="fetch_no_app">No app on this device opens this kind of file. Try Share.</string>
+    <string name="fetch_copy_gone">The copy on this device is gone. Fetch it again.</string>
     <string name="fetch_changed_on_host">The file changed on the computer, so the download started over.</string>
     <string name="fetch_status_queued">Waiting to start</string>
     <string name="fetch_status_verifying">Checking the copy against the computer</string>
@@ -242,19 +244,19 @@
     <string name="fetch_failed_network">Couldn\'t reach the computer. Retry when it is online.</string>
     <string name="fetch_failed_refused">The computer refused to send this file.</string>
     <string name="fetch_failed_not_found">This file is no longer on the computer.</string>
-    <string name="fetch_failed_not_authorised">This phone is no longer allowed on that computer.</string>
+    <string name="fetch_failed_not_authorised">This device is no longer allowed on that computer.</string>
     <string name="fetch_failed_wrong_computer">This is not the computer you paired with.</string>
     <string name="fetch_failed_incompatible">The computer answered in a way this app does not understand.</string>
     <string name="fetch_failed_file_changed">The file kept changing on the computer. Try again when it is saved.</string>
     <string name="fetch_failed_verify">The copy did not match the file on the computer and was deleted. Retry to fetch it again.</string>
-    <string name="fetch_failed_no_space">Not enough free space on this phone.</string>
-    <string name="fetch_failed_storage">Couldn\'t save the file on this phone.</string>
+    <string name="fetch_failed_no_space">Not enough free space on this device.</string>
+    <string name="fetch_failed_storage">Couldn\'t save the file on this device.</string>
     <string name="fetch_failed_host_forgotten">That computer is no longer paired.</string>
     <string name="fetch_cellular_title">Fetch over mobile data?</string>
-    <string name="fetch_cellular_body_one">%1$s is %2$s and this phone is on a metered connection.</string>
+    <string name="fetch_cellular_body_one">%1$s is %2$s and this device is on a metered connection.</string>
     <plurals name="fetch_cellular_body_many">
-        <item quantity="one">%1$d file, %2$s in total, and this phone is on a metered connection.</item>
-        <item quantity="other">%1$d files, %2$s in total, and this phone is on a metered connection.</item>
+        <item quantity="one">%1$d file, %2$s in total, and this device is on a metered connection.</item>
+        <item quantity="other">%1$d files, %2$s in total, and this device is on a metered connection.</item>
     </plurals>
     <string name="fetch_cellular_confirm">Fetch %1$s</string>
     <string name="fetch_cellular_preview">Preview instead</string>
@@ -277,7 +279,7 @@
     <string name="preview_failure_unsupported">This computer can\'t make a preview of this file. Try Fetch or Stream.</string>
     <string name="preview_failure_too_large">This file is too large for the computer to preview. Try Fetch or Stream.</string>
     <string name="preview_failure_still_generating">The computer is still busy making this preview. Try again in a moment.</string>
-    <string name="preview_failure_codec">This phone can\'t play this video format. Fetch it to open it in another app, or use Stream.</string>
+    <string name="preview_failure_codec">This device can\'t play this video format. Fetch it to open it in another app, or use Stream.</string>
     <string name="preview_text_encoding">Encoding: %1$s</string>
     <string name="preview_text_encoding_converted">Encoding: %1$s, shown as UTF-8</string>
     <string name="preview_text_progress">%1$s of %2$s</string>

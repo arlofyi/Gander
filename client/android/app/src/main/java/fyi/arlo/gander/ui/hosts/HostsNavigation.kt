@@ -26,7 +26,6 @@ fun NavGraphBuilder.hostsGraph(graph: AppGraph, navController: NavController) {
             viewModel = viewModel,
             onOpenHost = { hostId -> navController.navigate(Routes.shares(hostId)) },
             onAddHost = { navController.navigate(Routes.ADD_HOST) },
-            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             onOpenStorage = { navController.navigate(Routes.STORAGE) },
             onOpenDetails = { hostId -> navController.navigate(Routes.hostDetails(hostId)) },
         )

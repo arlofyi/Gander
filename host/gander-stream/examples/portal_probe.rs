@@ -136,3 +136,12 @@ fn main() {
 fn main() {
     println!("portal_probe is a Linux tool");
 }
+
+// `build.rs` exports the GPU-selection symbols from every example on Windows; this one uses
+// nothing else from the crate there, so keep them linked for `/EXPORT`.
+#[cfg(windows)]
+#[used]
+static GPU_EXPORTS: [&std::sync::atomic::AtomicU32; 2] = [
+    &gander_stream::win::optimus::NvOptimusEnablement,
+    &gander_stream::win::optimus::AmdPowerXpressRequestHighPerformance,
+];

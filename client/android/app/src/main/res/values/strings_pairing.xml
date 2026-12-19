@@ -6,7 +6,7 @@
     <string name="pairing_title">Add a computer</string>
 
     <!-- First screen -->
-    <string name="pairing_choose_intro">On the computer, open Gander and choose \"Add a device\". It shows a QR code and its address. Then pair this phone here.</string>
+    <string name="pairing_choose_intro">On the computer, open Gander and choose \"Add a device\". It shows a QR code and its address. Then pair this device here.</string>
     <string name="pairing_scan_action">Scan the QR code</string>
     <string name="pairing_manual_action">Enter the address instead</string>
     <string name="pairing_warning_title">Only add a computer you set up yourself</string>
@@ -28,20 +28,26 @@
     <string name="pairing_manual_label">Computer address</string>
     <string name="pairing_manual_invalid">That does not look like an address. Use an IP address or a name, optionally followed by :port.</string>
     <string name="pairing_manual_continue">Continue</string>
-    <string name="pairing_manual_note">Next you compare a six-digit code on this phone with the one on the computer. Only approve if they are the same.</string>
+    <string name="pairing_manual_note">Next you compare a six-digit code on this device with the one on the computer. Only approve if they are the same.</string>
 
     <!-- Progress -->
     <string name="pairing_connecting">Connecting to %1$s&#8230;</string>
     <string name="pairing_waiting_title">Waiting for approval on %1$s</string>
     <string name="pairing_code_label">Pairing code</string>
-    <string name="pairing_waiting_qr">%1$s should show this same code and the name of this phone. Choose Allow on the computer to finish.</string>
+    <string name="pairing_waiting_qr">%1$s should show this same code and the name of this device. Choose Allow on the computer to finish.</string>
     <string name="pairing_waiting_manual">Compare this code with the one on %1$s. Only approve if they are the same. If they differ, choose Deny on the computer: someone may be intercepting the connection.</string>
     <string name="pairing_waiting_warning">Did someone tell you to do this, or ask you to read this code to them? Stop and cancel.</string>
     <string name="pairing_cancel">Cancel</string>
 
+    <!-- Step indicator -->
+    <string name="pairing_step_of">Step %1$d of %2$d</string>
+    <string name="pairing_step_find">Find the computer</string>
+    <string name="pairing_step_approve">Approve on the computer</string>
+    <string name="pairing_step_done">Paired</string>
+
     <!-- Done -->
     <string name="pairing_done_title">%1$s is paired</string>
-    <string name="pairing_done_body">This phone can now reach the folders you share with it from that computer.</string>
+    <string name="pairing_done_body">This device can now reach the folders you share with it from that computer.</string>
     <string name="pairing_done_open">Browse files</string>
     <string name="pairing_done_close">Back to your computers</string>
 
@@ -55,10 +61,10 @@
     <string name="pairing_error_code_rejected">The computer did not accept this code. It may have expired: open \"Add a device\" on it again and scan the new code.</string>
     <string name="pairing_error_wrong_computer_qr">This is not the computer the code came from. Pairing was stopped and nothing was shared.</string>
     <string name="pairing_error_wrong_computer_manual">This computer\'s identity could not be verified, so pairing was stopped.</string>
-    <string name="pairing_error_sas_mismatch">The code on this phone does not match the one the computer reported. Someone on your network may be intercepting the connection. Pairing was stopped; do not approve it on the computer.</string>
+    <string name="pairing_error_sas_mismatch">The code on this device does not match the one the computer reported. Someone on your network may be intercepting the connection. Pairing was stopped; do not approve it on the computer.</string>
     <string name="pairing_error_denied">The request was denied on the computer.</string>
     <string name="pairing_error_expired">The request timed out. Open \"Add a device\" on the computer and start again.</string>
-    <string name="pairing_error_storage">The computer approved this phone, but the pairing could not be saved securely here. Remove this phone in Gander on the computer, then pair again.</string>
-    <string name="pairing_error_app">Something went wrong in Gander on this phone. Check the computer list: if the computer is there, pairing worked; otherwise try again.</string>
+    <string name="pairing_error_storage">The computer approved this device, but the pairing could not be saved securely here. Remove this device in Gander on the computer, then pair again.</string>
+    <string name="pairing_error_app">Something went wrong in Gander on this device. Check the computer list: if the computer is there, pairing worked; otherwise try again.</string>
     <string name="pairing_error_other">Pairing failed.</string>
 </resources>

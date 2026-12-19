@@ -8,7 +8,7 @@
 //!    CPU rasteriser to a PNG in `--ui-out` (default `docs/specs/assets/ui`). Nothing on the real
 //!    desktop is captured. A blank render is a failure.
 //! 2. **Native** (skipped with `--ui-no-native`): the real application runs, creates the tray icon
-//!    (and cycles its four states), opens each window once (Shares, Devices, Add a device,
+//!    (and cycles its four states), opens each window once (Home, Shares, Devices, Add a device,
 //!    Activity, Network, Settings) plus one toast, checks that each drew frames, closes them all
 //!    so the eframe session ends and only the tray is left, opens the Gander window again in a
 //!    second session, and quits through the same path as the tray's Quit. Windows are real but
@@ -497,19 +497,15 @@ mod tests {
         let mut frames = HashMap::new();
         assert_eq!(
             d.poll(&frames, 0, true, t0),
-            Some(Step::OpenPage(Page::Shares))
+            Some(Step::OpenPage(Page::Home))
         );
-        assert_eq!(
-            d.poll(&frames, 0, true, t0),
-            None,
-            "shares has not drawn yet"
-        );
-        frames.insert(page_key(Page::Shares), MIN_FRAMES - 1);
+        assert_eq!(d.poll(&frames, 0, true, t0), None, "home has not drawn yet");
+        frames.insert(page_key(Page::Home), MIN_FRAMES - 1);
         assert_eq!(d.poll(&frames, 0, true, t0), None);
-        frames.insert(page_key(Page::Shares), MIN_FRAMES);
+        frames.insert(page_key(Page::Home), MIN_FRAMES);
         assert_eq!(
             d.poll(&frames, 0, true, t0),
-            Some(Step::OpenPage(Page::Devices))
+            Some(Step::OpenPage(Page::Shares))
         );
     }
 
@@ -520,17 +516,17 @@ mod tests {
         let frames = HashMap::new();
         assert_eq!(
             d.poll(&frames, 0, true, t0),
-            Some(Step::OpenPage(Page::Shares))
+            Some(Step::OpenPage(Page::Home))
         );
         assert_eq!(
             d.poll(&frames, 0, true, t0 + STEP_TIMEOUT + Duration::from_secs(1)),
             None
         );
         assert_eq!(report.lock().unwrap().failures.len(), 1);
-        assert!(report.lock().unwrap().failures[0].contains("Shares"));
+        assert!(report.lock().unwrap().failures[0].contains("Home"));
         assert_eq!(
             d.poll(&frames, 0, true, t0 + STEP_TIMEOUT + Duration::from_secs(2)),
-            Some(Step::OpenPage(Page::Devices))
+            Some(Step::OpenPage(Page::Shares))
         );
     }
 

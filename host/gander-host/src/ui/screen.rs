@@ -4,8 +4,11 @@
 
 use egui::{Pos2, Vec2};
 
-/// Gap between a toast and the screen edge, in points.
-pub const MARGIN: f32 = 14.0;
+/// Gap between an overlay window (toasts, tray flyout) and the screen edge, in points. The cards
+/// have their own clear gutter for their shadow, but a window that cannot be transparent (a
+/// desktop with no compositor) fills that gutter with an opaque colour: with this gap it is never
+/// flush against the edge of the screen or the taskbar.
+pub const MARGIN: f32 = 8.0;
 
 /// A rectangle in physical pixels: `(left, top, right, bottom)`.
 pub type PixelRect = (i32, i32, i32, i32);

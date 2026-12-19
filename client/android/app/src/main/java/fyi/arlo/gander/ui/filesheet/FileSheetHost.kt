@@ -1,5 +1,12 @@
 package fyi.arlo.gander.ui.filesheet
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -9,6 +16,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -20,6 +29,10 @@ import fyi.arlo.gander.core.data.browse.EntryTarget
 import fyi.arlo.gander.core.data.settings.toRuleConfig
 import fyi.arlo.gander.core.net.GanderJson
 import fyi.arlo.gander.core.net.protocol.Entry
+import fyi.arlo.gander.ui.browser.ThumbnailScopeProvider
+import fyi.arlo.gander.ui.navigation.GanderNavMotion
+import fyi.arlo.gander.ui.theme.GanderDurations
+import fyi.arlo.gander.ui.theme.isReducedMotion
 
 /**
  * Where the three actions go. The file sheet hands the chosen file over through one of these and
@@ -111,7 +124,11 @@ class FileSheetOpener internal constructor(private var lastId: Int, opened: Open
 fun rememberFileSheetOpener(): FileSheetOpener =
     rememberSaveable(saver = FileSheetOpener.Saver) { FileSheetOpener(0, null) }
 
-/** Draws the sheet of [opener]'s file, if one is open, with a ViewModel built from [graph]. */
+/**
+ * Draws the sheet of [opener]'s file, if one is open, with a ViewModel built from [graph]. The sheet
+ * brings its own thumbnail scope (the file's computer and share): it is shown beside the folder, not
+ * inside it, so the header's thumbnail would otherwise never load.
+ */
 @Composable
 fun FileSheetHost(
     opener: FileSheetOpener,
@@ -119,14 +136,19 @@ fun FileSheetHost(
     handlers: FileActionHandlers,
 ) {
     val open = opener.opened ?: return
-    val viewModel = rememberFileSheetViewModel(open, graph) ?: return
-    FileSheet(viewModel = viewModel, onDismiss = opener::dismiss, handlers = handlers)
+    val config = rememberRuleConfig(graph, open.id) ?: return
+    val viewModel = rememberFileSheetViewModel(open, graph, config)
+    ThumbnailScopeProvider(open.target.hostId, open.target.shareId, graph.hostRepository, graph.imageLoader) {
+        FileSheet(viewModel = viewModel, onDismiss = opener::dismiss, handlers = handlers)
+    }
 }
 
 /**
  * The tablet's detail pane (mockup 35): [opener]'s file inline, with the same ViewModel the sheet
  * uses, or [nothingSelected] (the folder summary) while no file is chosen. The pane always shows
- * (owner decision).
+ * (owner decision). Choosing another file changes the pane with a short fade and a 24 dp slide from
+ * the end, the same fade through the lists use (100 ms cross-fade with reduced motion), so the
+ * change reads as the pane's content, not the screen, moving.
  */
 @Composable
 fun FileDetailPaneHost(
@@ -136,25 +158,50 @@ fun FileDetailPaneHost(
     nothingSelected: @Composable () -> Unit,
 ) {
     val open = opener.opened
-    if (open == null) {
-        nothingSelected()
-        return
+    // Read once per pane: Settings is another screen, so the table cannot change while this shows.
+    val config = rememberRuleConfig(graph, Unit)
+    val reduced = isReducedMotion()
+    val slidePx = with(LocalDensity.current) { PANE_SLIDE.roundToPx() }
+    AnimatedContent(
+        targetState = open,
+        contentKey = { it?.id },
+        transitionSpec = { detailPaneTransition(reduced, slidePx) },
+        label = "detail-pane",
+    ) { shown ->
+        when {
+            shown == null -> nothingSelected()
+            config != null -> FileDetailPane(viewModel = rememberFileSheetViewModel(shown, graph, config), handlers = handlers)
+        }
     }
-    val viewModel = rememberFileSheetViewModel(open, graph) ?: return
-    FileDetailPane(viewModel = viewModel, handlers = handlers)
+}
+
+private val PANE_SLIDE = 24.dp
+
+/** The detail pane's change of content: the old file fades out fast, the new one fades in and settles. */
+internal fun detailPaneTransition(reduced: Boolean, slidePx: Int): ContentTransform {
+    if (reduced) return fadeIn(tween(GanderDurations.Micro)) togetherWith fadeOut(tween(GanderDurations.Micro))
+    val enter = fadeIn(tween(GanderNavMotion.FadeInMillis, GanderNavMotion.FadeOutMillis, GanderNavMotion.Decelerate)) +
+        slideInHorizontally(tween(GanderDurations.Screen, easing = GanderNavMotion.Decelerate)) { slidePx }
+    val exit = fadeOut(tween(GanderNavMotion.FadeOutMillis))
+    return enter togetherWith exit
 }
 
 /**
- * The ViewModel of [open]'s sheet. The user's cellular threshold and Stream-first types
- * (Settings, WP-28) feed the rule table: one DataStore read, so this is null for a moment.
+ * The user's cellular threshold and Stream-first types (Settings, WP-28) as a rule table: one
+ * DataStore read per [key], so this is null for a moment the first time.
  */
 @Composable
-private fun rememberFileSheetViewModel(open: OpenedFile, graph: AppGraph): FileSheetViewModel? {
-    val ruleConfig by produceState<RuleConfig?>(initialValue = null, open.id) {
+private fun rememberRuleConfig(graph: AppGraph, key: Any?): RuleConfig? {
+    val ruleConfig by produceState<RuleConfig?>(initialValue = null, key) {
         value = graph.settingsRepository.current().toRuleConfig()
     }
-    val config = ruleConfig ?: return null
-    return viewModel(
+    return ruleConfig
+}
+
+/** The ViewModel of [open]'s sheet, built from [graph] and the loaded rule table [config]. */
+@Composable
+private fun rememberFileSheetViewModel(open: OpenedFile, graph: AppGraph, config: RuleConfig): FileSheetViewModel =
+    viewModel(
         key = "file-sheet-${open.id}",
         factory = viewModelFactory {
             initializer {
@@ -174,4 +221,3 @@ private fun rememberFileSheetViewModel(open: OpenedFile, graph: AppGraph): FileS
             }
         },
     )
-}

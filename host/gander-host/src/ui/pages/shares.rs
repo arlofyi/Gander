@@ -12,15 +12,19 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
-use egui::{Align, Layout, Margin, Sense, Stroke, Vec2};
+use egui::{Align, Color32, FontFamily, FontId, Layout, Margin, Sense, Stroke, Vec2};
 use gander_core::protocol::DeviceId;
 use gander_core::protocol::files::{Permission, StreamDecision};
 
 use super::Cx;
 use crate::ui::glyphs::{self, Icon};
+use crate::ui::motion::{self, MICRO};
 use crate::ui::share_editor::{PERMISSIONS, ShareEditor};
 use crate::ui::theme::{self, pal};
-use crate::ui::widgets::{self, Bar, Btn, Col, Kind};
+use crate::ui::widgets::{self, Bar, Btn, Col, Desc, Dot, Kind, group_card, group_row};
+
+/// Width of the list of shares (a multiple of 8).
+const LIST_WIDTH: f32 = 232.0;
 
 /// What a folder pick is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,45 +103,54 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         st.selected = n - 1;
     }
 
-    let picking = st.pick.is_some();
+    // The page's one primary action is in the header, or in the empty state when there is
+    // nothing to list (never both).
+    let empty = n == 0;
     widgets::page_header(
         ui,
         "Shares",
         "Nothing is reachable until you share a folder with a device. Always read-only.",
         |ui| {
-            let b = Btn::new("Share a folder")
-                .kind(Kind::Primary)
-                .icon(Icon::Plus);
-            if ui.add_enabled(!picking, b).clicked() {
-                start_pick(ui.ctx(), cx, st, PickTarget::New);
+            if !empty {
+                share_button(ui, st, cx);
             }
         },
     );
     save_bar(ui, st, cx);
 
-    if st.editor.drafts().is_empty() {
+    if empty {
         widgets::card(ui, |ui| {
-            let p = pal(ui);
-            ui.label(theme::semi(
-                ui,
-                "Nothing is reachable yet",
-                theme::BODY_STRONG,
-                p.text,
-            ));
-            ui.label(theme::text(
-                "No folders are shared. Click Share a folder to choose one; nobody can use it \
-                 until you tick a device.",
-                theme::BODY,
-                p.text_2,
-            ));
+            widgets::empty_state(ui, "Nothing is reachable yet", |ui| {
+                ui.scope(|ui| {
+                    ui.set_max_width(400.0);
+                    ui.add(
+                        egui::Label::new(
+                            theme::body(
+                                ui,
+                                "Share a folder and choose which devices can use it. Nobody has \
+                                 access until you tick a device.",
+                            )
+                            .color(pal(ui).text_2),
+                        )
+                        .wrap_mode(egui::TextWrapMode::Wrap),
+                    );
+                });
+                ui.add_space(12.0);
+                share_button(ui, st, cx);
+            });
         });
     } else {
         ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
+            ui.spacing_mut().item_spacing.x = 16.0;
             ui.allocate_ui_with_layout(
-                Vec2::new(220.0, ui.available_height()),
+                Vec2::new(LIST_WIDTH, ui.available_height()),
                 Layout::top_down(Align::Min),
-                |ui| share_list(ui, st, cx),
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("share-list")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| share_list(ui, st));
+                },
             );
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width(), ui.available_height()),
@@ -153,9 +166,32 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     dialog(ui, st, cx);
 }
 
+/// "Share a folder", the page's primary action: until there is something to save, then Save is
+/// (a screen has one filled button) and this steps back to a secondary one.
+fn share_button(ui: &mut egui::Ui, st: &mut State, cx: &Cx<'_>) {
+    let picking = st.pick.is_some();
+    let b = Btn::new("Share a folder")
+        .kind(share_button_kind(st.editor.is_dirty()))
+        .icon(Icon::Plus);
+    if ui.add_enabled(!picking, b).clicked() {
+        start_pick(ui.ctx(), cx, st, PickTarget::New);
+    }
+}
+
+/// The look of "Share a folder": filled unless Save has the page's one filled button.
+fn share_button_kind(unsaved_changes: bool) -> Kind {
+    if unsaved_changes {
+        Kind::Secondary
+    } else {
+        Kind::Primary
+    }
+}
+
 fn save_bar(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
+    let mut shown = false;
     if let Some(e) = st.error.clone() {
-        widgets::infobar(ui, Bar::Bad, Icon::Error, "Not saved", &e);
+        widgets::infobar(ui, Bar::Danger, Icon::Error, "Not saved", &e);
+        shown = true;
     }
     if st.editor.is_dirty() {
         widgets::infobar_with(
@@ -175,6 +211,7 @@ fn save_bar(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 }
             },
         );
+        shown = true;
     } else if st.saved {
         widgets::infobar(
             ui,
@@ -183,6 +220,11 @@ fn save_bar(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             "",
             "Saved. Devices see the change now.",
         );
+        shown = true;
+    }
+    if shown {
+        // 8 here and the 8 of item spacing: 16 before the page content.
+        ui.add_space(8.0);
     }
 }
 
@@ -204,56 +246,60 @@ fn summary(st: &State, i: usize) -> String {
     s
 }
 
-fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
+/// The list on the left: folder icon, name, the path in a mono caption with its middle
+/// shortened (both ends of a path matter), and who may use it.
+fn share_list(ui: &mut egui::Ui, st: &mut State) {
     let p = pal(ui);
     ui.spacing_mut().item_spacing.y = 4.0;
+    // Pane width less the row margins (12 + 12), the hairline (2), the icon and its gap (16 + 8).
+    let path_width = LIST_WIDTH - 24.0 - 2.0 - 24.0;
+    let mono = FontId::new(theme::CAPTION, FontFamily::Monospace);
     for i in 0..st.editor.drafts().len() {
         let sel = st.selected == i;
         let (name, root) = {
             let d = &st.editor.drafts()[i];
             (d.name.clone(), display_path(&d.root))
         };
+        let root = widgets::fit_middle(ui.ctx(), &root, &mono, path_width);
         let chips = summary(st, i);
-        let frame = egui::Frame::new()
-            .fill(if sel {
-                p.layer
-            } else {
-                egui::Color32::TRANSPARENT
-            })
+        let mut row = egui::Frame::new()
             .stroke(Stroke::new(
                 1.0_f32,
-                if sel {
-                    p.stroke
-                } else {
-                    egui::Color32::TRANSPARENT
-                },
+                if sel { p.line } else { Color32::TRANSPARENT },
             ))
-            .corner_radius(6)
-            .inner_margin(Margin::symmetric(12, 9));
-        let r = frame.show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                glyphs::icon(ui, Icon::Folder, 17.0, p.text_2);
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(12, 8))
+            .begin(ui);
+        {
+            let ui = &mut row.content_ui;
+            ui.set_width(LIST_WIDTH - 26.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.add(
-                        egui::Label::new(theme::semi(ui, &name, theme::BODY, p.text)).truncate(),
+                    // The icon centres on the name's 20 px line.
+                    ui.add_space(2.0);
+                    glyphs::icon(
+                        ui,
+                        Icon::Folder,
+                        16.0,
+                        if sel { p.text_1 } else { p.text_2 },
                     );
-                    ui.add(egui::Label::new(theme::mono(&root, 11.5, p.text_3)).truncate());
-                    ui.label(theme::text(&chips, 11.5, p.text_2));
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.add(
+                        egui::Label::new(theme::body_strong(ui, &name).color(p.text_1)).truncate(),
+                    );
+                    ui.label(theme::mono_at(&root, theme::CAPTION, p.text_3));
+                    ui.label(theme::caption(ui, &chips).color(p.text_2));
                 });
             });
-        });
-        let rect = r.response.rect;
-        if sel {
-            let bar = egui::Rect::from_min_size(
-                rect.left_top() + Vec2::new(0.0, 10.0),
-                Vec2::new(3.0, rect.height() - 20.0),
-            );
-            ui.painter().rect_filled(bar, 2, p.accent);
         }
-        let resp = ui.interact(rect, ui.id().with(("share-item", i)), Sense::click());
+        let rect = row.frame.widget_rect(row.content_ui.min_rect());
+        let id = ui.id().with(("share-item", i));
+        let resp = ui
+            .interact(rect, id, Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         resp.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::WidgetType::SelectableLabel,
@@ -262,10 +308,23 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
                 format!("Share {name}"),
             )
         });
-        if resp.hovered() && !sel {
-            ui.painter()
-                .rect_filled(rect, 6, p.text.gamma_multiply(0.04));
+        let hover = motion::flag(ui.ctx(), id.with("hover"), resp.hovered() && !sel, MICRO);
+        if sel {
+            row.frame.fill = p.surface_1;
+            row.frame.shadow = theme::shadow_e1(p);
+        } else {
+            row.frame.fill =
+                theme::mix(Color32::TRANSPARENT, p.surface_3.gamma_multiply(0.6), hover);
         }
+        row.end(ui);
+        if sel {
+            let bar = egui::Rect::from_min_size(
+                rect.left_top() + Vec2::new(4.0, 12.0),
+                Vec2::new(2.0, rect.height() - 24.0),
+            );
+            ui.painter().rect_filled(bar, 1, p.primary);
+        }
+        widgets::focus_ring(ui, &resp, rect, 8);
         if resp.clicked() {
             st.selected = i;
             st.confirm_remove = None;
@@ -276,47 +335,10 @@ fn share_list(ui: &mut egui::Ui, st: &mut State, _cx: &mut Cx<'_>) {
 
 fn detail(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let i = st.selected;
-    let p = pal(ui);
-    let picking = st.pick.is_some();
     ui.push_id(
         ("share", st.editor.drafts()[i].id.as_str().to_owned()),
         |ui| {
-            widgets::card(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    let w = (ui.available_width() - 100.0).max(200.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(w * 0.42, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            widgets::field_label(ui, "Name devices see");
-                            if let Some(d) = st.editor.draft_mut(i) {
-                                ui.add(
-                                    widgets::text_field(&mut d.name).desired_width(f32::INFINITY),
-                                );
-                            }
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(w * 0.58, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            widgets::field_label(ui, "Folder on this computer");
-                            let root = display_path(&st.editor.drafts()[i].root);
-                            widgets::value_box(ui, theme::mono(root, 12.0, p.text));
-                        },
-                    );
-                    ui.vertical(|ui| {
-                        ui.add_space(17.0);
-                        if ui
-                            .add_enabled(!picking, Btn::new("Change\u{2026}"))
-                            .clicked()
-                        {
-                            start_pick(ui.ctx(), cx, st, PickTarget::Change(i));
-                        }
-                    });
-                });
-            });
-
+            folder_card(ui, st, cx, i);
             options(ui, st, i);
             search_options(ui, st, cx, i);
 
@@ -341,126 +363,153 @@ fn detail(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 );
             }
 
-            ui.add_space(8.0);
-            if st.confirm_remove == Some(i) {
-                widgets::infobar_with(
-                    ui,
-                    Bar::Bad,
-                    Icon::Warn,
-                    "Stop sharing this folder?",
-                    "Devices lose access when you save.",
-                    |ui| {
-                        if ui.add(Btn::new("Cancel")).clicked() {
-                            st.confirm_remove = None;
-                        }
-                        if ui
-                            .add(Btn::new("Yes, stop sharing").kind(Kind::Danger))
-                            .clicked()
-                        {
-                            st.editor.remove(i);
-                            st.confirm_remove = None;
-                            st.saved = false;
-                        }
-                    },
-                );
-            } else if ui
-                .add(Btn::new("Stop sharing this folder").kind(Kind::DangerOutline))
-                .clicked()
-            {
-                st.confirm_remove = Some(i);
-            }
+            ui.add_space(24.0);
+            remove(ui, st, i);
         },
     );
 }
 
-fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
+/// The share's name and folder.
+fn folder_card(ui: &mut egui::Ui, st: &mut State, cx: &Cx<'_>, i: usize) {
     let p = pal(ui);
-    widgets::card_with(ui, Margin::symmetric(14, 6), |ui| {
-        let row =
-            |ui: &mut egui::Ui, title: &str, note: &str, control: &mut dyn FnMut(&mut egui::Ui)| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(32.0);
-                    ui.label(theme::text(title, theme::BODY, p.text));
-                    if !note.is_empty() {
-                        ui.label(theme::text(note, theme::CAPTION, p.text_3));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| control(ui));
-                });
-            };
+    let picking = st.pick.is_some();
+    widgets::card(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        widgets::field_label(ui, "Name devices see");
         if let Some(d) = st.editor.draft_mut(i) {
-            row(ui, "Show hidden and system files", "", &mut |ui| {
+            ui.add(widgets::field(&mut d.name).desired_width(f32::INFINITY));
+        }
+        ui.add_space(12.0);
+        widgets::field_label(ui, "Folder on this computer");
+        let root = display_path(&st.editor.drafts()[i].root);
+        widgets::trailing(
+            ui,
+            true,
+            |ui| widgets::value_box(ui, theme::mono(ui, root).color(p.text_1)),
+            |ui| {
+                if ui
+                    .add_enabled(!picking, Btn::new("Change\u{2026}"))
+                    .clicked()
+                {
+                    start_pick(ui.ctx(), cx, st, PickTarget::Change(i));
+                }
+            },
+        );
+    });
+}
+
+/// The multi-line editor under a row (patterns, folder names): a hint, the box, optional extras.
+fn pattern_editor(
+    ui: &mut egui::Ui,
+    hint: &str,
+    text: Option<&mut String>,
+    rows: usize,
+    placeholder: &str,
+) -> bool {
+    ui.spacing_mut().item_spacing.y = 8.0;
+    widgets::caption(ui, hint);
+    let mut changed = false;
+    if let Some(text) = text {
+        changed = ui
+            .add(
+                egui::TextEdit::multiline(text)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_rows(rows)
+                    .desired_width(f32::INFINITY)
+                    .margin(Margin::symmetric(10, 6))
+                    .hint_text(placeholder),
+            )
+            .changed();
+    }
+    changed
+}
+
+fn options(ui: &mut egui::Ui, st: &mut State, i: usize) {
+    widgets::section(ui, "Options");
+    group_card(ui, |ui| {
+        if let Some(d) = st.editor.draft_mut(i) {
+            group_row(ui, true, "Show hidden and system files", Desc::None, |ui| {
                 widgets::toggle(ui, &mut d.show_hidden, "Show hidden and system files");
             });
-            row(
+            group_row(
                 ui,
+                false,
                 "Tell devices the folder path",
-                "\u{b7} otherwise they only see the name",
-                &mut |ui| {
+                Desc::Text("Otherwise they only see the name."),
+                |ui| {
                     widgets::toggle(ui, &mut d.show_path, "Tell devices the folder path");
                 },
             );
-            row(ui, "Stream an app that is not on the list", "", &mut |ui| {
-                egui::ComboBox::from_id_salt("stream_default")
-                    .selected_text(stream_text(d.stream_default))
-                    .width(120.0)
-                    .show_ui(ui, |ui| {
-                        for v in [
-                            StreamDecision::Ask,
-                            StreamDecision::Allowed,
-                            StreamDecision::Refused,
-                        ] {
-                            ui.selectable_value(&mut d.stream_default, v, stream_text(v));
-                        }
-                    });
-            });
+            group_row(
+                ui,
+                false,
+                "Stream an app that is not on the list",
+                Desc::None,
+                |ui| {
+                    let options = [
+                        StreamDecision::Ask,
+                        StreamDecision::Allowed,
+                        StreamDecision::Refused,
+                    ];
+                    let labels = options.map(stream_text);
+                    let mut idx = options
+                        .iter()
+                        .position(|v| *v == d.stream_default)
+                        .unwrap_or(0);
+                    if widgets::dropdown(
+                        ui,
+                        "stream_default",
+                        stream_text(d.stream_default),
+                        &labels,
+                        &mut idx,
+                    )
+                    .changed()
+                    {
+                        d.stream_default = options[idx];
+                    }
+                },
+            );
         }
         let patterns = st.editor.drafts()[i].hidden_patterns.join(" \u{b7} ");
+        let shown = if patterns.is_empty() {
+            "none"
+        } else {
+            patterns.as_str()
+        };
         let editing = st.editing_patterns;
         let mut toggle_edit = false;
-        row(ui, "Hidden patterns", "", &mut |ui| {
-            let label = if editing { "Done" } else { "Edit" };
+        group_row(ui, false, "Hidden patterns", Desc::Mono(shown), |ui| {
             if ui
                 .add(
-                    Btn::new(label)
-                        .kind(Kind::Subtle)
-                        .height(26.0)
+                    Btn::new(if editing { "Done" } else { "Edit" })
+                        .kind(Kind::Tonal)
+                        .compact()
                         .name("Edit hidden patterns"),
                 )
                 .clicked()
             {
                 toggle_edit = true;
             }
-            let shown = if patterns.is_empty() {
-                "none".to_owned()
-            } else {
-                patterns.clone()
-            };
-            ui.add(egui::Label::new(theme::mono(shown, 11.5, p.text_3)).truncate());
         });
         if toggle_edit {
             st.editing_patterns = !st.editing_patterns;
         }
         if st.editing_patterns {
-            widgets::caption(
-                ui,
-                "One pattern per line, matched against the path inside the share.",
-            );
-            let mut changed = false;
-            if let Some(text) = st.editor.pattern_text_mut(i) {
-                changed = ui
-                    .add(
-                        egui::TextEdit::multiline(text)
-                            .font(egui::TextStyle::Monospace)
-                            .desired_rows(3)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("**/.git"),
-                    )
-                    .changed();
-            }
-            if changed {
-                st.editor.commit_patterns(i);
-            }
-            ui.add_space(4.0);
+            ui.scope(|ui| {
+                ui.set_width(ui.available_width());
+                ui.add_space(4.0);
+                let changed = pattern_editor(
+                    ui,
+                    "One pattern per line, matched against the path inside the share.",
+                    st.editor.pattern_text_mut(i),
+                    3,
+                    "**/.git",
+                );
+                if changed {
+                    st.editor.commit_patterns(i);
+                }
+                ui.add_space(12.0);
+            });
         }
     });
 }
@@ -473,101 +522,92 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
     let id = st.editor.drafts()[i].id.clone();
     let view = cx.data.search.get(&id).cloned();
     widgets::section(ui, "Search");
-    widgets::card_with(ui, Margin::symmetric(14, 6), |ui| {
-        let status = match view.as_ref().map(|v| &v.index) {
-            Some(SearchIndexView::Building(n)) => {
-                format!("Building the index\u{2026} {} items so far", count(*n))
-            }
+    group_card(ui, |ui| {
+        let (dot, status) = match view.as_ref().map(|v| &v.index) {
+            Some(SearchIndexView::Building(n)) => (
+                Dot::Off,
+                format!("Building the index\u{2026} {} items so far", count(*n)),
+            ),
             Some(SearchIndexView::Ready {
                 count: n,
                 truncated,
             }) => {
                 if *truncated {
-                    format!(
-                        "Ready \u{b7} {} items (the limit; deeper items are not indexed)",
-                        count(*n)
+                    (
+                        Dot::Warn,
+                        format!(
+                            "Ready \u{b7} {} items (the limit; deeper items are not indexed)",
+                            count(*n)
+                        ),
                     )
                 } else {
-                    format!("Ready \u{b7} {} items", count(*n))
+                    (Dot::Ok, format!("Ready \u{b7} {} items", count(*n)))
                 }
             }
-            Some(SearchIndexView::Off(why)) => format!("Off \u{b7} {why}"),
-            None => "Saved shares are indexed after Save.".to_owned(),
+            Some(SearchIndexView::Off(why)) => (Dot::Off, format!("Off \u{b7} {why}")),
+            None => (Dot::Off, "Saved shares are indexed after Save.".to_owned()),
         };
-        ui.horizontal(|ui| {
-            ui.set_min_height(32.0);
-            ui.label(theme::text("Name index", theme::BODY, p.text));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add(egui::Label::new(theme::text(status, theme::CAPTION, p.text_3)).truncate());
-            });
-        });
+        group_row(ui, true, "Name index", Desc::Status(dot, &status), |_| {});
 
         let skip = st.editor.drafts()[i].index_skip().join(" \u{b7} ");
+        let shown = if skip.is_empty() {
+            "none"
+        } else {
+            skip.as_str()
+        };
         let editing = st.editing_skip;
         let mut toggle_edit = false;
-        ui.horizontal(|ui| {
-            ui.set_min_height(32.0);
-            ui.label(theme::text(
-                "Folders not searched inside",
-                theme::BODY,
-                p.text,
-            ));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if editing { "Done" } else { "Edit" };
+        group_row(
+            ui,
+            false,
+            "Folders not searched inside",
+            Desc::Mono(shown),
+            |ui| {
                 if ui
                     .add(
-                        Btn::new(label)
-                            .kind(Kind::Subtle)
-                            .height(26.0)
+                        Btn::new(if editing { "Done" } else { "Edit" })
+                            .kind(Kind::Tonal)
+                            .compact()
                             .name("Edit folders not searched inside"),
                     )
                     .clicked()
                 {
                     toggle_edit = true;
                 }
-                let shown = if skip.is_empty() {
-                    "none".to_owned()
-                } else {
-                    skip.clone()
-                };
-                ui.add(egui::Label::new(theme::mono(shown, 11.5, p.text_3)).truncate());
-            });
-        });
+            },
+        );
         if toggle_edit {
             st.editing_skip = !st.editing_skip;
         }
         if st.editing_skip {
-            widgets::caption(
-                ui,
-                "One folder name per line. These folders are found by name, but what is inside \
-                 them is not indexed. A line with / matches the end of a path (build/intermediates).",
-            );
-            let mut changed = false;
-            if let Some(text) = st.editor.skip_text_mut(i) {
-                changed = ui
+            ui.scope(|ui| {
+                ui.set_width(ui.available_width());
+                ui.add_space(4.0);
+                let changed = pattern_editor(
+                    ui,
+                    "One folder name per line. These folders are found by name, but what is \
+                     inside them is not indexed. A line with / matches the end of a path \
+                     (build/intermediates).",
+                    st.editor.skip_text_mut(i),
+                    4,
+                    "node_modules",
+                );
+                if changed {
+                    st.editor.commit_skip(i);
+                }
+                ui.add_space(8.0);
+                if ui
                     .add(
-                        egui::TextEdit::multiline(text)
-                            .font(egui::TextStyle::Monospace)
-                            .desired_rows(4)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("node_modules"),
+                        Btn::new("Use the default list")
+                            .kind(Kind::Secondary)
+                            .compact(),
                     )
-                    .changed();
-            }
-            if changed {
-                st.editor.commit_skip(i);
-            }
-            if ui
-                .add(
-                    Btn::new("Use the default list")
-                        .kind(Kind::Subtle)
-                        .height(26.0),
-                )
-                .clicked()
-            {
-                st.editor.reset_skip(i);
-            }
-            ui.add_space(4.0);
+                    .clicked()
+                {
+                    st.editor.reset_skip(i);
+                }
+                ui.add_space(12.0);
+            });
         }
 
         let content = view.as_ref().map(|v| v.content);
@@ -575,40 +615,92 @@ fn search_options(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) 
             content,
             Some(ContentSearchView::Covered | ContentSearchView::NotCovered)
         ) {
-            ui.horizontal(|ui| {
-                ui.set_min_height(32.0);
-                ui.label(theme::text("Search inside files", theme::BODY, p.text));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if content == Some(ContentSearchView::Covered) {
-                        ui.label(theme::text(
-                            "GNOME indexes this folder",
-                            theme::CAPTION,
-                            p.text_3,
-                        ));
-                    } else if ui
-                        .add(
-                            Btn::new("Let GNOME index this folder for content search").height(26.0),
-                        )
+            let covered = content == Some(ContentSearchView::Covered);
+            let mut clicked = false;
+            let note = if covered {
+                Desc::Text("GNOME indexes this folder.")
+            } else {
+                Desc::Text("GNOME does not index this folder yet.")
+            };
+            group_row(ui, false, "Search inside files", note, |ui| {
+                if !covered
+                    && ui
+                        .add(Btn::new("Let GNOME index this folder for content search").compact())
                         .clicked()
-                    {
-                        st.content_note = Some(match cx.ctrl.add_content_index(&id) {
-                            Ok(()) => (
-                                true,
-                                "GNOME is indexing the folder. Content search works once it \
-                                 has read the files."
-                                    .to_owned(),
-                            ),
-                            Err(e) => (false, e.0),
-                        });
-                    }
-                });
+                {
+                    clicked = true;
+                }
             });
+            if clicked {
+                st.content_note = Some(match cx.ctrl.add_content_index(&id) {
+                    Ok(()) => (
+                        true,
+                        "GNOME is indexing the folder. Content search works once it has read \
+                         the files."
+                            .to_owned(),
+                    ),
+                    Err(e) => (false, e.0),
+                });
+            }
             if let Some((ok, note)) = &st.content_note {
-                let color = if *ok { p.text_3 } else { p.bad };
-                ui.label(theme::text(note.as_str(), theme::CAPTION, color));
+                let color = if *ok { p.text_2 } else { p.danger };
+                ui.label(theme::label(ui, note.as_str()).color(color));
+                ui.add_space(12.0);
             }
         }
     });
+}
+
+/// Stop sharing: a quiet link, then a confirmation that names the folder.
+fn remove(ui: &mut egui::Ui, st: &mut State, i: usize) {
+    if st.confirm_remove == Some(i) {
+        let name = st.editor.drafts()[i].name.trim().to_owned();
+        let what = if name.is_empty() {
+            "this folder".to_owned()
+        } else {
+            format!("\u{201c}{name}\u{201d}")
+        };
+        widgets::infobar_with(
+            ui,
+            Bar::Danger,
+            Icon::Warn,
+            &format!("Stop sharing {what}?"),
+            "Devices lose access when you save.",
+            |ui| {
+                if ui.add(Btn::new("Cancel")).clicked() {
+                    st.confirm_remove = None;
+                }
+                if ui
+                    .add(Btn::new("Yes, stop sharing").kind(Kind::Danger))
+                    .clicked()
+                {
+                    st.editor.remove(i);
+                    st.confirm_remove = None;
+                    st.saved = false;
+                }
+            },
+        );
+    } else {
+        group_card(ui, |ui| {
+            group_row(
+                ui,
+                true,
+                "Remove this share",
+                Desc::Text("Devices lose access to the folder when you save."),
+                |ui| {
+                    if widgets::danger_link(
+                        ui,
+                        "Stop sharing this folder",
+                        "Stop sharing this folder",
+                    )
+                    .clicked()
+                    {
+                        st.confirm_remove = Some(i);
+                    }
+                },
+            );
+        });
+    }
 }
 
 fn active_devices(cx: &Cx<'_>) -> Vec<(DeviceId, String, Icon)> {
@@ -643,6 +735,11 @@ fn stream_names(st: &State, cx: &Cx<'_>, i: usize) -> String {
     }
 }
 
+/// Width of a permission column.
+const PERMISSION_COL: f32 = 72.0;
+
+/// The permission matrix: a device per row (32 px), a tick per permission, centred under its
+/// heading.
 fn permissions_grid(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize) {
     let p = pal(ui);
     let devices = active_devices(cx);
@@ -656,43 +753,41 @@ fn permissions_grid(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, i: usize
         );
         return;
     }
-    widgets::card_with(ui, Margin::symmetric(12, 4), |ui| {
+    widgets::card_with(ui, Margin::symmetric(8, 4), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let perm_col = Col {
+            width: PERMISSION_COL,
+            centred: true,
+        };
         let cols = [
             Col {
-                width: (ui.available_width() - 4.0 * 78.0).max(160.0),
+                width: (ui.available_width() - 4.0 * PERMISSION_COL).max(160.0),
                 centred: false,
             },
-            Col {
-                width: 78.0,
-                centred: true,
-            },
-            Col {
-                width: 78.0,
-                centred: true,
-            },
-            Col {
-                width: 78.0,
-                centred: true,
-            },
-            Col {
-                width: 78.0,
-                centred: true,
-            },
+            perm_col,
+            perm_col,
+            perm_col,
+            perm_col,
         ];
         widgets::table_header(ui, &cols, &["Device", "List", "Preview", "Fetch", "Stream"]);
-        for (id, name, icon) in &devices {
+        let last = devices.len() - 1;
+        for (n, (id, name, icon)) in devices.iter().enumerate() {
             let stream_on = st.editor.has(i, id, Permission::Stream);
             ui.push_id(id.as_str().to_owned(), |ui| {
-                widgets::table_row(
+                widgets::grid_row(
                     ui,
                     &cols,
-                    34.0,
-                    |c| (c == 4 && stream_on).then_some(p.accent_container),
+                    32.0,
+                    None,
+                    n != last,
+                    |c| (c == 4 && stream_on).then_some(p.surface_3),
                     |c, ui| {
                         if c == 0 {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            glyphs::icon(ui, *icon, 14.0, p.text_2);
-                            ui.add(egui::Label::new(theme::text(name, 12.5, p.text)).truncate());
+                            glyphs::icon(ui, *icon, 16.0, p.text_2);
+                            ui.add(
+                                egui::Label::new(theme::body(ui, name).color(p.text_1)).truncate(),
+                            );
                             return;
                         }
                         let perm = PERMISSIONS[c - 1];
@@ -743,12 +838,23 @@ fn display_path(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-/// Whether `root` is a whole drive or the owner's profile folder (the dialog warns).
+/// Whether `root` is a whole drive (or the whole file system) or the owner's profile or home
+/// folder (the dialog warns).
 pub fn is_broad(root: &Path) -> bool {
     if root.parent().is_none() || root.components().count() <= 1 {
         return true;
     }
-    std::env::var_os("USERPROFILE").is_some_and(|home| Path::new(&home) == root)
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(home).is_some_and(|home| Path::new(&home) == root)
+}
+
+/// What the dialog's warning calls the folders it is about, in this platform's words.
+fn broad_title() -> &'static str {
+    if cfg!(windows) {
+        "This shares a whole drive or your profile folder."
+    } else {
+        "This shares the whole disk or your home folder."
+    }
 }
 
 fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
@@ -761,15 +867,15 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let mut commit = false;
     let mut browse = false;
     let frame = egui::Frame::new()
-        .fill(p.layer)
-        .stroke(Stroke::new(1.0_f32, p.stroke_2))
-        .corner_radius(8)
-        .shadow(ui.visuals().window_shadow);
+        .fill(p.surface_1)
+        .stroke(Stroke::new(1.0_f32, p.line))
+        .corner_radius(12)
+        .shadow(theme::shadow_e3(p));
     let modal = egui::Modal::new(egui::Id::new("share-a-folder"))
         .frame(frame)
-        .backdrop_color(egui::Color32::from_black_alpha(72))
+        .backdrop_color(theme::dialog_scrim(p))
         .show(ui.ctx(), |ui| {
-            ui.set_width(500.0);
+            ui.set_width(504.0);
             let Some(d) = st.dialog.as_mut() else {
                 return;
             };
@@ -777,61 +883,65 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 .inner_margin(Margin {
                     left: 24,
                     right: 24,
-                    top: 22,
-                    bottom: 18,
+                    top: 24,
+                    bottom: 24,
                 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(theme::semi(ui, "Share a folder", theme::SUBTITLE, p.text));
-                    ui.add_space(8.0);
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(theme::title(ui, "Share a folder").color(p.text_1));
+                    ui.add_space(12.0);
                     widgets::field_label(ui, "Folder");
-                    ui.horizontal(|ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    widgets::trailing(
+                        ui,
+                        true,
+                        |ui| {
+                            widgets::value_box(
+                                ui,
+                                theme::mono(ui, display_path(&d.root)).color(p.text_1),
+                            )
+                        },
+                        |ui| {
                             if ui
                                 .add_enabled(!picking, Btn::new("Browse\u{2026}"))
                                 .clicked()
                             {
                                 browse = true;
                             }
-                            widgets::value_box(
-                                ui,
-                                theme::mono(display_path(&d.root), 12.0, p.text),
-                            );
-                        });
-                    });
+                        },
+                    );
                     if is_broad(&d.root) {
-                        ui.add_space(6.0);
+                        ui.add_space(8.0);
                         widgets::infobar(
                             ui,
                             Bar::Warn,
                             Icon::Warn,
-                            "This shares a whole drive or your profile folder.",
+                            broad_title(),
                             "Devices you tick can browse everything in it. A smaller folder is \
                              safer.",
                         );
                     }
-                    ui.add_space(8.0);
+                    ui.add_space(12.0);
                     widgets::field_label(ui, "Name devices see");
-                    ui.add(widgets::text_field(&mut d.name).desired_width(f32::INFINITY));
-                    ui.add_space(10.0);
+                    ui.add(widgets::field(&mut d.name).desired_width(f32::INFINITY));
+                    ui.add_space(12.0);
                     widgets::field_label(ui, "Who can use it");
                     if d.allowed.is_empty() {
-                        widgets::caption(ui, "No devices are paired yet.");
+                        ui.label(theme::body(ui, "No devices are paired yet.").color(p.text_2));
                     }
                     for (_, name, on) in &mut d.allowed {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             let label = format!("Allow {name}");
                             widgets::check(ui, on, &label);
-                            ui.label(theme::text(name.as_str(), theme::BODY, p.text));
-                            ui.label(theme::text(
-                                "\u{b7} list, preview, fetch",
-                                theme::BODY,
-                                p.text_3,
-                            ));
+                            ui.label(theme::body(ui, name.as_str()).color(p.text_1));
+                            ui.label(
+                                theme::label(ui, "can browse, preview and download")
+                                    .color(p.text_3),
+                            );
                         });
                     }
-                    ui.add_space(10.0);
+                    ui.add_space(12.0);
                     widgets::infobar(
                         ui,
                         Bar::Neutral,
@@ -842,24 +952,27 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     );
                 });
             egui::Frame::new()
-                .fill(p.mica)
+                .fill(p.bg)
                 .inner_margin(Margin::symmetric(24, 16))
                 .corner_radius(egui::CornerRadius {
                     nw: 0,
                     ne: 0,
-                    sw: 8,
-                    se: 8,
+                    sw: 12,
+                    se: 12,
                 })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.columns(2, |cols| {
-                        if cols[0]
-                            .add(Btn::new("Share folder").kind(Kind::Primary).full_width())
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    // Each as wide as its words, on the right, the main one last (the same
+                    // order as Deny and Allow in Add a device).
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add(Btn::new("Share folder").kind(Kind::Primary))
                             .clicked()
                         {
                             commit = true;
                         }
-                        if cols[1].add(Btn::new("Cancel").full_width()).clicked() {
+                        if ui.add(Btn::new("Cancel")).clicked() {
                             close = true;
                         }
                     });
@@ -964,9 +1077,16 @@ mod tests {
 
     use egui::accesskit::Role;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
     use super::*;
+
+    #[test]
+    fn a_page_has_one_filled_button_share_steps_back_for_save() {
+        assert_eq!(share_button_kind(false), Kind::Primary);
+        assert_eq!(share_button_kind(true), Kind::Secondary);
+    }
+
     use crate::ui::controller::{FolderPicker, HostController as _};
     use crate::ui::demo::{Call, DemoController, PIXEL};
     use crate::ui::model::UiData;
@@ -1161,6 +1281,65 @@ mod tests {
         h.run();
         assert_eq!(h.state().st.editor.drafts().len(), 2);
         assert!(h.state().st.editor.is_dirty());
+    }
+
+    #[test]
+    fn a_long_path_keeps_both_ends_in_the_list() {
+        let mut h = harness(Arc::new(DemoController::empty()), Vec::new());
+        h.run();
+        let long = if cfg!(windows) {
+            PathBuf::from(
+                "D:\\Clients\\Kestrel house\\2026\\Quarterly reviews\\Board packs\\Final drafts\\Archive",
+            )
+        } else {
+            PathBuf::from(
+                "/srv/clients/kestrel house/2026/quarterly reviews/board packs/final drafts/Archive",
+            )
+        };
+        h.state_mut().st.editor.add_share(long);
+        h.run();
+        // The middle is replaced by an ellipsis; the drive or root and the last folder survive.
+        let shortened = h
+            .query_all_by_label_contains("\u{2026}")
+            .filter_map(|n| n.accesskit_node().value())
+            .any(|l| l.ends_with("Archive") && l.contains('\u{2026}'));
+        assert!(shortened, "the list shows the path shortened in the middle");
+    }
+
+    #[test]
+    fn the_home_folder_and_the_dialog_warning() {
+        let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        if let Some(home) = std::env::var_os(var) {
+            assert!(is_broad(Path::new(&home)), "the home folder is broad");
+        }
+        let mut h = harness(Arc::new(DemoController::sample()), Vec::new());
+        h.run();
+        let root = if cfg!(windows) {
+            PathBuf::from("D:\\")
+        } else {
+            PathBuf::from("/")
+        };
+        h.state_mut().st.dialog = Some(NewShare {
+            root,
+            name: "Everything".into(),
+            allowed: Vec::new(),
+        });
+        h.run();
+        assert!(h.query_by_label(broad_title()).is_some());
+        let words = if cfg!(windows) { "profile" } else { "home" };
+        assert!(broad_title().contains(words), "{}", broad_title());
+    }
+
+    #[test]
+    fn stop_sharing_names_the_folder_it_asks_about() {
+        let mut h = harness(Arc::new(DemoController::sample()), Vec::new());
+        h.run();
+        h.get_by_label("Stop sharing this folder").click();
+        h.run();
+        assert!(
+            h.query_by_label("Stop sharing \u{201c}Projects\u{201d}?")
+                .is_some()
+        );
     }
 
     #[test]

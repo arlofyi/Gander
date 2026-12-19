@@ -83,7 +83,8 @@ jobs:
         run: cargo build --workspace
 
       - name: Test
-        run: cargo test --workspace
+        # --no-fail-fast: report every failing test program, not just the first one.
+        run: cargo test --workspace --no-fail-fast
 
       - name: Test vectors parse
         run: cargo xtask vectors-check
