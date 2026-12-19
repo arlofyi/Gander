@@ -76,7 +76,9 @@ fun GlyphKind.icon(): ImageVector = when (this) {
     GlyphKind.IMAGE -> GanderIcons.Image
     GlyphKind.PDF -> GanderIcons.Pdf
     GlyphKind.TEXT -> GanderIcons.Doc
-    GlyphKind.OFFICE -> GanderIcons.Slides
+    GlyphKind.DOC -> GanderIcons.Article
+    GlyphKind.SHEET -> GanderIcons.Sheet
+    GlyphKind.SLIDES -> GanderIcons.Slides
     GlyphKind.VIDEO -> GanderIcons.Video
     GlyphKind.AUDIO -> GanderIcons.Audio
     GlyphKind.ARCHIVE -> GanderIcons.Archive

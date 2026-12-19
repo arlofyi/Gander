@@ -2,6 +2,7 @@ package fyi.arlo.gander.ui.theme
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
@@ -55,7 +57,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SignalCellularAlt
-import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.TabletAndroid
@@ -93,7 +94,10 @@ object GanderIcons {
     val Image: ImageVector get() = Icons.Outlined.Image
     val Video: ImageVector get() = Icons.Outlined.Movie
     val Audio: ImageVector get() = Icons.Outlined.AudioFile
-    val Slides: ImageVector get() = Icons.Outlined.Slideshow
+    val Article: ImageVector get() = Icons.AutoMirrored.Outlined.Article
+
+    /** A person in front of a screen: a presentation. Not a play triangle, which belongs to Stream. */
+    val Slides: ImageVector get() = Icons.Outlined.CoPresent
     val Sheet: ImageVector get() = Icons.Outlined.TableChart
     val Cube: ImageVector get() = Icons.Outlined.ViewInAr
     val Code: ImageVector get() = Icons.Outlined.Code

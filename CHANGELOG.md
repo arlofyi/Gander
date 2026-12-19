@@ -318,6 +318,13 @@
   and an unavailable row is sunk to the background colour with a dashed hairline, `text-3` title and
   a greyed radio (the reason stays in `text-2`, no alpha). The work rail says "Runs on <computer>" or
   "Runs on this device" instead of "Work on".
+- Review round 1, browser: Office files no longer all wear the Slides glyph (a play triangle, close to
+  Stream's): slides are a person at a screen, spreadsheets a table, documents an article, and a file
+  the host only calls "Office" is a document. The header is 64 dp bar, tabs and chips (about 18 % of a
+  phone, down from 29 %): the title is the folder's name with the path above it underneath (the
+  computer, then the share and each folder above this one; the folder itself is no longer repeated as
+  the last crumb), the bar slides away on scroll up and comes back on the first scroll down, and the
+  chips sit tight under the tabs.
 
 ## 0.1.1 - 2026-11-03
 

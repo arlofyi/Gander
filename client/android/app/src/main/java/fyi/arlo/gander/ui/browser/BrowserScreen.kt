@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -50,7 +51,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -274,9 +275,9 @@ fun BrowserContent(
     highlightedPath: String? = null,
 ) {
     var sortSheet by remember { mutableStateOf(false) }
-    // The folder's title collapses into the bar while the list scrolls. Selecting and searching
-    // replace the bar, so only the plain bar is wired to the scroll.
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // The bar slides away as the list scrolls up and comes back at the first scroll down. Selecting
+    // and searching replace the bar, so only the plain bar is wired to the scroll.
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val plainBar = !state.selecting && !state.search.active
     val barModifier = if (plainBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier
     Scaffold(
@@ -298,7 +299,6 @@ fun BrowserContent(
                 .padding(innerPadding),
         ) {
             if (state.ready && state.fatal == null) {
-                if (state.tab == BrowserTab.FILES && !state.search.active) Breadcrumb(state, actions)
                 if (state.showTabs && !state.selecting) BrowserTabs(state, actions)
                 if (state.tab == BrowserTab.FILES && !state.search.active && !state.selecting) {
                     SortChips(state, onOpen = { sortSheet = true })
@@ -417,14 +417,8 @@ private fun BrowserTopBar(state: BrowserUiState, actions: BrowserActions, scroll
             SearchField(state, actions, Modifier.weight(1f))
         }
 
-        else -> MediumTopAppBar(
-            title = {
-                Text(
-                    text = state.crumbs.lastOrNull()?.label ?: state.shareName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
+        else -> TopAppBar(
+            title = { BarTitle(state, actions) },
             navigationIcon = {
                 GanderIconButton(
                     icon = GanderIcons.Back,
@@ -551,27 +545,44 @@ private fun BrowserTabs(state: BrowserUiState, actions: BrowserActions) {
 }
 
 /**
- * Where you are, as a path: the computer, then the share and each folder. The computer is a plain
- * label (the share list is one Back away); every folder but the last one takes you there.
+ * The bar's title: the open folder's name, and under it where it sits, as a path you can jump along:
+ * the computer (a plain label, the share list is one Back away), then the share and each folder above
+ * this one. The folder itself is the title, so it is not repeated as the last crumb; at the root of a
+ * share only the computer is left. The crumbs are 28 dp high: the bar is 64 dp, and Back is the 48 dp way up.
  */
 @Composable
+private fun BarTitle(state: BrowserUiState, actions: BrowserActions) {
+    val title = state.crumbs.lastOrNull()?.label ?: state.shareName
+    Column(verticalArrangement = Arrangement.Center) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (state.tab == BrowserTab.FILES) Breadcrumb(state, actions)
+    }
+}
+
+@Composable
 private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions) {
-    val crumbs = state.crumbs
-    val listState = rememberLazyListState()
     val c = GanderTheme.colors
+    // Every crumb but the last: the last is the title above.
+    val crumbs = state.crumbs.dropLast(1)
     val hasHost = state.hostName.isNotEmpty()
+    if (!hasHost && crumbs.isEmpty()) return
+    val listState = rememberLazyListState()
     LaunchedEffect(crumbs.size) { listState.scrollToItem(if (hasHost) crumbs.size else crumbs.lastIndex) }
     LazyRow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(BrowserTags.BREADCRUMB),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hasHost) {
             item(key = "host") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(GanderIcons.Desktop, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
                     Text(
                         text = state.hostName,
@@ -584,24 +595,22 @@ private fun Breadcrumb(state: BrowserUiState, actions: BrowserActions) {
             }
         }
         itemsIndexed(crumbs, key = { _, crumb -> crumb.path }) { index, crumb ->
-            val last = index == crumbs.lastIndex
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (index > 0 || hasHost) {
                     Icon(GanderIcons.Chevron, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
                 }
-                TextButton(
-                    onClick = { actions.onCrumbClick(crumb.path) },
-                    enabled = !last,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                ) {
-                    Text(
-                        text = crumb.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (last) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (last) c.text else c.text2,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = crumb.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = c.text2,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .heightIn(min = 28.dp)
+                        .clickable(role = Role.Button) { actions.onCrumbClick(crumb.path) }
+                        .padding(horizontal = 6.dp)
+                        .wrapContentHeight(Alignment.CenterVertically),
+                )
             }
         }
     }
@@ -643,7 +652,7 @@ private fun SortChips(state: BrowserUiState, onOpen: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
