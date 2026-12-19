@@ -1,0 +1,124 @@
+package fyi.arlo.gander.screenshots
+
+import fyi.arlo.gander.core.data.actions.FileAction
+import fyi.arlo.gander.core.data.fetch.CachedFile
+import fyi.arlo.gander.core.data.fetch.FileKey
+import fyi.arlo.gander.core.data.update.UpdateOffer
+import fyi.arlo.gander.core.data.update.UpdateState
+import fyi.arlo.gander.testing.SampleData
+import fyi.arlo.gander.ui.settings.DefaultActionRow
+import fyi.arlo.gander.ui.settings.HostDetailsContent
+import fyi.arlo.gander.ui.settings.HostDetailsUiState
+import fyi.arlo.gander.ui.settings.HostStorage
+import fyi.arlo.gander.ui.settings.RotateOutcome
+import fyi.arlo.gander.ui.settings.SettingsContent
+import fyi.arlo.gander.ui.settings.SettingsUiState
+import fyi.arlo.gander.ui.settings.StorageContent
+import fyi.arlo.gander.ui.settings.StorageUiState
+import fyi.arlo.gander.ui.update.AboutUpdatesContent
+import fyi.arlo.gander.ui.update.AboutUpdatesUiState
+import fyi.arlo.gander.ui.update.UpdateActivity
+import org.junit.Test
+
+class SettingsShotTest : ScreenshotTest() {
+    private val mib = 1024L * 1024
+    private val now = System.currentTimeMillis()
+
+    @Test
+    fun settings() {
+        val hosts = listOf(SampleData.host(), SampleData.host(name = "home-nas", id = "other-host-id-2"))
+        val ui = SettingsUiState(
+            hosts = hosts,
+            defaultActions = listOf(DefaultActionRow("pdf", FileAction.PREVIEW), DefaultActionRow("zip", FileAction.FETCH)),
+            loaded = true,
+        )
+        shoot("settings", "main") { SettingsContent(ui) }
+    }
+
+    @Test
+    fun storage() {
+        fun file(name: String, size: Long, pinned: Boolean = false) = CachedFile(
+            key = FileKey(SampleData.HOST_ID, "shr_projects", name),
+            name = name,
+            mime = null,
+            localPath = "fetched/j1/$name",
+            size = size,
+            mtime = "2026-11-01T00:00:00Z",
+            etag = null,
+            pinned = pinned,
+            lastUsed = now - 3_600_000,
+            fetchedAt = now - 7_200_000,
+        )
+        val ui = StorageUiState(
+            loaded = true,
+            capBytes = 2048 * mib,
+            usedBytes = 640 * mib,
+            pinnedBytes = 240 * mib,
+            derivedBytes = 38 * mib,
+            hosts = listOf(
+                HostStorage(
+                    hostId = SampleData.HOST_ID,
+                    hostName = "studio-pc",
+                    files = listOf(
+                        file("Q3 review deck.pptx", 46 * mib),
+                        file("render.mp4", 200 * mib),
+                        file("brief.pdf", 240 * mib, pinned = true),
+                    ),
+                ),
+            ),
+        )
+        shoot("storage", "main") {
+            StorageContent(
+                state = ui,
+                onBack = {},
+                onOpenFile = {},
+                onShowDownloads = {},
+                onKeepOffline = { _, _ -> },
+                onRemove = {},
+                onClearUnpinned = {},
+                onClearDerived = {},
+            )
+        }
+        shoot("storage", "empty") {
+            StorageContent(
+                state = StorageUiState(loaded = true),
+                onBack = {},
+                onOpenFile = {},
+                onShowDownloads = {},
+                onKeepOffline = { _, _ -> },
+                onRemove = {},
+                onClearUnpinned = {},
+                onClearDerived = {},
+            )
+        }
+    }
+
+    @Test
+    fun hostDetails() {
+        shoot("hostdetails", "main") {
+            HostDetailsContent(HostDetailsUiState(host = SampleData.host(lastSeenAtMillis = now - 600_000), loaded = true, rotate = RotateOutcome.None))
+        }
+    }
+
+    @Test
+    fun aboutUpdates() {
+        val offer = UpdateOffer(
+            version = "0.3.0",
+            versionCode = 300,
+            notes = "A calmer look, faster folders and a new way to pick Preview, Fetch or Stream.",
+            apkUrl = "https://example.invalid/gander-android-0.3.0.apk",
+            size = 31L * mib,
+            sha256 = "00",
+            signerSha256 = "00",
+        )
+        fun about(name: String, state: UpdateState, activity: UpdateActivity = UpdateActivity.Idle) = shoot("about", name) {
+            AboutUpdatesContent(aboutState(state, activity))
+        }
+        about("up-to-date", UpdateState(consent = true, lastCheckMillis = now - 3_600_000), UpdateActivity.UpToDate)
+        about("offer", UpdateState(consent = true, offer = offer, lastCheckMillis = now - 600_000))
+        about("downloading", UpdateState(consent = true, offer = offer), UpdateActivity.Downloading(done = 12L * mib, total = 31L * mib))
+    }
+
+    private fun aboutState(state: UpdateState, activity: UpdateActivity) =
+        AboutUpdatesUiState(version = "0.2.0", state = state, activity = activity, canSelfInstall = true)
+}

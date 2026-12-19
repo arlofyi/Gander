@@ -244,6 +244,12 @@
   banners, status and the live label keep orange for "someone is looking" only; progress, pinned
   files and the scan frame use the teal accent. New `Skeleton.kt` (shimmer, delayed skeleton rows)
   and `Haptics.kt`. Components no longer carry inline font sizes.
+- A3 screenshot harness: Roborazzi 1.82.0 on Robolectric 4.18.1 (sdk 34) renders the main screens
+  (computers, shared folders, browser, file sheet and detail, pairing, settings, storage, host
+  details, about and updates, lock, stream chrome, navigation shell) in empty, loading, offline and
+  error states where they exist, phone and tablet, light and dark, into
+  `app/src/test/screenshots`. `recordRoborazziDebug` writes them, `verifyRoborazziDebug` compares;
+  a plain `testDebugUnitTest` does neither.
 
 ## 0.1.1 - 2026-11-03
 
