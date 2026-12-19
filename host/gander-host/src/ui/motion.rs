@@ -16,7 +16,7 @@
 //!   live content is on screen.
 //! - **No movement when reduced.** Disabled, every function returns its end state at once.
 
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use egui::{Context, Id};
@@ -30,8 +30,10 @@ pub const SCREEN: f32 = 0.220;
 /// One breath of the live dot: 2.4 s.
 pub const BREATH: f32 = 2.4;
 
-/// How often the breathing animation redraws (about 30 frames a second is plenty for a halo).
-const BREATH_FRAME: Duration = Duration::from_millis(33);
+/// How often the breathing animation redraws: about 14 frames a second. A 2.4 s halo does not need
+/// more, and every frame of every window that shows it (the pill, the live card, the window's
+/// band) costs the integrated GPU a repaint for as long as a stream runs.
+pub const BREATH_FRAME: Duration = Duration::from_millis(70);
 
 /// Ease-out cubic: fast at first, settling softly. `t` is clamped to 0..=1.
 pub fn cubic_out(t: f32) -> f32 {
@@ -152,22 +154,59 @@ fn breath_phase(now: f64) -> f32 {
 }
 
 /// Whether to animate in a window session: not when the owner turned animation off in the
-/// configuration, not when the operating system asks for reduced animation.
+/// configuration, not when the operating system asks for reduced animation. Never waits: the
+/// system's answer comes from [`refresh_os_preference`]'s thread and is read from a cache.
 pub fn resolve_enabled(config_reduce_motion: bool) -> bool {
     !(config_reduce_motion || os_prefers_reduced())
 }
 
-/// Whether the operating system asks for reduced animation (read once per process).
+/// What the last system query found: unknown, animations on, animations reduced.
+const OS_UNKNOWN: u8 = 0;
+const OS_ANIMATED: u8 = 1;
+const OS_REDUCED: u8 = 2;
+
+static OS_PREFERENCE: AtomicU8 = AtomicU8::new(OS_UNKNOWN);
+static OS_QUERY_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the operating system asks for reduced animation, from the last answer of
+/// [`refresh_os_preference`] (animated until it has answered: the owner's own setting and a quick
+/// first frame matter more than a guess).
 pub fn os_prefers_reduced() -> bool {
-    static REDUCED: OnceLock<bool> = OnceLock::new();
-    *REDUCED.get_or_init(query_os)
+    OS_PREFERENCE.load(Ordering::Acquire) == OS_REDUCED
 }
 
-/// Linux: GNOME's `enable-animations` is false when animation is off. Any failure (no
-/// `gsettings`, another desktop, no such key) counts as "not reduced".
+/// Asks the system again, on a thread of its own, so a slow or missing `gsettings` can never
+/// stall a frame, and keeps the answer for [`os_prefers_reduced`]. Call it when the application
+/// starts and when a window session opens (a change in the system setting is seen the next time a
+/// window opens); at most one query runs at a time.
+pub fn refresh_os_preference() {
+    if OS_QUERY_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("gander-os-motion".to_owned())
+        .spawn(|| {
+            let reduced = query_os();
+            OS_PREFERENCE.store(
+                if reduced { OS_REDUCED } else { OS_ANIMATED },
+                Ordering::Release,
+            );
+            OS_QUERY_RUNNING.store(false, Ordering::Release);
+        });
+    if spawned.is_err() {
+        OS_QUERY_RUNNING.store(false, Ordering::Release);
+    }
+}
+
+/// Linux: reduced when KDE's `AnimationDurationFactor` is 0 (a plain file read), or GNOME's
+/// `enable-animations` is false. Any failure (no `gsettings`, another desktop, no such key) counts
+/// as "not reduced". Runs on the query's thread, never on the UI thread.
 #[cfg(target_os = "linux")]
 fn query_os() -> bool {
     use std::process::{Command, Stdio};
+    if kde_animations_off() {
+        return true;
+    }
     let out = Command::new("gsettings")
         .args(["get", "org.gnome.desktop.interface", "enable-animations"])
         .stdin(Stdio::null())
@@ -179,10 +218,41 @@ fn query_os() -> bool {
     }
 }
 
+/// KDE Plasma stores "Animation speed" as `AnimationDurationFactor` in the `[KDE]` group of
+/// `$XDG_CONFIG_HOME/kdeglobals` (the slider's far left, "instant", is 0).
+#[cfg(target_os = "linux")]
+fn kde_animations_off() -> bool {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config")));
+    base.and_then(|dir| std::fs::read_to_string(dir.join("kdeglobals")).ok())
+        .is_some_and(|text| parse_kde_animation_factor(&text))
+}
+
 /// `gsettings get ... enable-animations` prints `true` or `false`; `false` means reduced.
 #[cfg(any(target_os = "linux", test))]
 fn parse_enable_animations(stdout: &str) -> bool {
     stdout.trim() == "false"
+}
+
+/// Whether a `kdeglobals` file turns animation off: `AnimationDurationFactor=0` in `[KDE]`.
+/// Other groups' keys of the same name, other values (`0.5`, `1`) and a missing key are "on".
+#[cfg(any(target_os = "linux", test))]
+fn parse_kde_animation_factor(text: &str) -> bool {
+    let mut in_kde = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(group) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            in_kde = group == "KDE";
+        } else if in_kde
+            && let Some(value) = line.strip_prefix("AnimationDurationFactor")
+            && let Some(value) = value.trim_start().strip_prefix('=')
+        {
+            return value.trim().parse::<f64>().is_ok_and(|v| v <= 0.0);
+        }
+    }
+    false
 }
 
 /// Windows: `SPI_GETCLIENTAREAANIMATION` is the "Show animations in Windows" switch. Compiled
@@ -406,7 +476,56 @@ mod tests {
     }
 
     #[test]
+    fn kde_turns_animation_off_with_a_factor_of_zero() {
+        assert!(parse_kde_animation_factor(
+            "[KDE]\nAnimationDurationFactor=0\n"
+        ));
+        assert!(parse_kde_animation_factor(
+            "[General]\nColorScheme=Breeze\n\n[KDE]\nSingleClick=false\nAnimationDurationFactor = 0.0\n"
+        ));
+        // Slower or faster is still animation; no key is the default.
+        assert!(!parse_kde_animation_factor(
+            "[KDE]\nAnimationDurationFactor=0.5\n"
+        ));
+        assert!(!parse_kde_animation_factor(
+            "[KDE]\nAnimationDurationFactor=1\n"
+        ));
+        assert!(!parse_kde_animation_factor("[KDE]\nSingleClick=false\n"));
+        assert!(!parse_kde_animation_factor(""));
+        // The same key in another group is not KDE's setting.
+        assert!(!parse_kde_animation_factor(
+            "[Other]\nAnimationDurationFactor=0\n"
+        ));
+        assert!(!parse_kde_animation_factor(
+            "[KDE]\nAnimationDurationFactor=fast\n"
+        ));
+    }
+
+    #[test]
     fn the_configuration_alone_can_turn_motion_off() {
         assert!(!resolve_enabled(true));
+    }
+
+    #[test]
+    fn asking_the_system_never_blocks_and_never_runs_twice_at_once() {
+        // Returns at once even when the query is slow; a second call while one runs is a no-op.
+        let started = std::time::Instant::now();
+        refresh_os_preference();
+        refresh_os_preference();
+        assert!(started.elapsed() < Duration::from_millis(200));
+        // Whatever the machine says, the cache answers without waiting.
+        let _ = os_prefers_reduced();
+    }
+
+    #[test]
+    fn the_breathing_is_about_fourteen_frames_a_second() {
+        assert!(
+            BREATH_FRAME >= Duration::from_millis(66),
+            "{BREATH_FRAME:?}"
+        );
+        assert!(
+            BREATH_FRAME <= Duration::from_millis(84),
+            "{BREATH_FRAME:?}"
+        );
     }
 }

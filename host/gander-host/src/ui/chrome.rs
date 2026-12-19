@@ -10,6 +10,11 @@
 //!   cursors and starts a native resize, because an undecorated window has no frame to grab. Not
 //!   while the window is maximised or full screen.
 //!
+//! - [`window_border`]: a 1 px `line` edge round the window, on every OS. An undecorated window
+//!   has no frame of its own, so without it a window on a window of the same tone has no edge.
+//! - [`polish_native_window`]: on Windows only, the rounded corners and the shadow the system
+//!   gives a decorated window (see its docs; compile-only on Linux, to be verified on Windows 11).
+//!
 //! Every button keeps an accessible name ("Minimise", "Maximise", "Restore", "Close") and the
 //! shared 2 px focus ring.
 
@@ -164,6 +169,120 @@ fn is_maximised(ctx: &Context) -> bool {
 fn is_full_screen(ctx: &Context) -> bool {
     ctx.input(|i| i.viewport().fullscreen.unwrap_or(false))
 }
+
+/// A 1 px `line` border round the window's edge, drawn above everything else (it never takes the
+/// pointer). Not while the window is maximised or full screen: then its edge is the screen's.
+pub fn window_border(ctx: &Context) {
+    if is_maximised(ctx) || is_full_screen(ctx) {
+        return;
+    }
+    let p = pal_ctx(ctx);
+    ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        Id::new("gander-window-border"),
+    ))
+    .rect_stroke(
+        ctx.content_rect(),
+        0,
+        egui::Stroke::new(1.0_f32, p.line),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// Gives the undecorated window titled exactly `title` what the system gives a decorated one,
+/// on Windows 11: rounded corners (`DWMWA_WINDOW_CORNER_PREFERENCE` set to `DWMWCP_ROUND`) and a
+/// shadow (`DwmExtendFrameIntoClientArea` with a 1 px margin, which is how winit's own
+/// `set_undecorated_shadow` does it). Call it every frame the window is drawn: it finds the
+/// window among this thread's top-level windows by its title (eframe does not hand out the handle
+/// of a child viewport), and acts once per window, so a window opened again in a later session is
+/// polished again. Failures are ignored: Windows 10 has no corner preference and keeps square
+/// corners. Snap Layouts on the Maximise button need `WM_NCHITTEST` and are not done.
+///
+/// **Compile-only on Linux: verify on Windows 11** (round corners, a shadow on all sides, no
+/// visible 1 px seam at the top edge, resize and drag unchanged).
+#[cfg(windows)]
+pub fn polish_native_window(title: &str) {
+    use std::sync::Mutex;
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
+        DwmSetWindowAttribute,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::Controls::MARGINS;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetWindowTextW};
+
+    /// The windows already polished (handles, as integers so the list can be shared).
+    static DONE: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+    struct Search {
+        title: Vec<u16>,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn each(hwnd: HWND, lparam: LPARAM) -> i32 {
+        // SAFETY: `lparam` is the address of the `Search` that `polish_native_window` keeps alive
+        // on its stack for the whole `EnumThreadWindows` call, and nothing else uses it meanwhile.
+        let search = unsafe { &mut *(lparam as *mut Search) };
+        let mut text = [0_u16; 64];
+        // SAFETY: the buffer is live and its length is passed, so the call writes inside it.
+        let n = unsafe { GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32) };
+        if n > 0 && text[..n as usize] == search.title[..] {
+            search.found = Some(hwnd);
+            return 0; // stop
+        }
+        1 // go on
+    }
+
+    let mut search = Search {
+        title: title.encode_utf16().collect(),
+        found: None,
+    };
+    // SAFETY: the callback only reads what `lparam` points at, which outlives the call.
+    unsafe {
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(each),
+            (&raw mut search) as LPARAM,
+        );
+    }
+    let Some(hwnd) = search.found else {
+        return;
+    };
+    let key = hwnd as isize;
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if done.contains(&key) {
+        return;
+    }
+    // Handles are recycled once windows close, so only the last few are remembered.
+    if done.len() >= 16 {
+        done.remove(0);
+    }
+    done.push(key);
+    let corners: i32 = DWMWCP_ROUND;
+    let margins = MARGINS {
+        cxLeftWidth: 1,
+        cxRightWidth: 1,
+        cyTopHeight: 1,
+        cyBottomHeight: 1,
+    };
+    // SAFETY: `hwnd` is a live window of this thread; the attribute value is a live `i32` whose
+    // size is passed; `margins` is a live `MARGINS`. Both calls only fail by returning an HRESULT.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&raw const corners).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &raw const margins);
+    }
+}
+
+/// Other systems already draw what a window needs: nothing to do.
+#[cfg(not(windows))]
+pub fn polish_native_window(_title: &str) {}
 
 /// The eight resize regions of a window of `screen`'s size, corners last so they win where they
 /// overlap an edge: the direction, the rectangle and the cursor to show.

@@ -110,6 +110,34 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): window chrome. The Gander and Add a device windows keep the custom
+  title bar on every system (owner's choice) and draw a 1 px `line` border round the window
+  (`chrome::window_border`; not when maximised), so a window on a window of the same tone has an
+  edge. **Windows 11: compile-only on Linux, verify on Windows 11.** `chrome::polish_native_window`
+  gives the undecorated windows the system's rounded corners (`DwmSetWindowAttribute`,
+  `DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUND`) and a DWM shadow
+  (`DwmExtendFrameIntoClientArea`, 1 px margin); the window's handle is found among the UI
+  thread's windows by its title because eframe does not hand out the handle of a child viewport
+  (the tray flyout's window is now titled "Gander menu" so the match is exact). It type-checks
+  against `windows-sys` for `x86_64-pc-windows-msvc`; the host needs the `Win32_Graphics_Dwm` and
+  `Win32_UI_Controls` features of `windows-sys`. To check on Windows 11: round corners, a shadow on
+  all four sides, no 1 px seam at the top edge, resize and drag unchanged. Windows 10 keeps square
+  corners. Snap Layouts (the flyout on the Maximise button) are not done: they need
+  `WM_NCHITTEST` handling.
+- host-ui (review round 1): the overlays no longer assume a transparent window. The toasts and the
+  flyout sit 8 points from the screen's edge (`screen::MARGIN`, was 0), so an opaque fallback is
+  never flush against it. The viewing pill's window is exactly the pill (it had a 12 point clear
+  gutter that took the clicks meant for the window under it); it has an outline instead of a
+  shadow. eframe does not say whether it got a transparent framebuffer, so where a desktop cannot
+  give one the pill's corners show the window's clear colour, which against its dark ink is
+  hardly visible. The flyout's header says "Settings" next to its gear (the gear alone read as a
+  sun) and its Lens tile has an edge in the dark theme, where it vanished into the card.
+- host-ui (review round 1): the live dot breathes at about 14 frames a second (`motion::BREATH_FRAME`
+  is 70 ms, was 33), so a stream costs the integrated GPU less in every window that shows it. The
+  operating system's "reduce animation" setting is no longer read once, synchronously, on the first
+  window: `motion::refresh_os_preference` asks on a thread of its own at start-up and whenever a
+  session opens, the UI reads the cached answer, and a late answer is picked up on the next frame.
+  KDE's `AnimationDurationFactor=0` (`kdeglobals`) counts, besides GNOME's `enable-animations`.
 - host-ui (review round 1): Home fits at 1040 x 700, so the update question is no longer cut off at
   the bottom. A firewall problem is one heading and the card under it (the heading no longer
   repeats the card's sentence); event rows are the spec's 32 px; the overview tiles are 104 px

@@ -155,6 +155,9 @@ pub struct GanderApp {
     last_poll: Instant,
     main_open: bool,
     add_open: bool,
+    /// `[ui] reduce_motion` as the running session read it (the system's own setting is read apart,
+    /// off the UI thread, see [`motion::refresh_os_preference`]).
+    reduce_motion: bool,
     page: Page,
     pages: PageStates,
     outbox: Outbox,
@@ -234,6 +237,7 @@ impl GanderApp {
             last_poll: Instant::now(),
             main_open: false,
             add_open: false,
+            reduce_motion: false,
             page: Page::Home,
             pages: PageStates::default(),
             outbox: Outbox::default(),
@@ -254,6 +258,9 @@ impl GanderApp {
         };
         // Baseline for the toast watcher, and the first tray state.
         app.apply_poll(false);
+        // Ask the system about animations now, on a thread of its own: the answer is cached by the
+        // time a window opens, and nothing on the UI thread ever waits for it.
+        motion::refresh_os_preference();
         app
     }
 
@@ -605,6 +612,7 @@ impl GanderApp {
             self.touch(&key);
             self.main_ui(ctx);
             chrome::resize_edges(ctx);
+            chrome::polish_native_window("Gander");
         });
     }
 
@@ -663,6 +671,7 @@ impl GanderApp {
             };
             windows::add_device_window(ctx, states, &mut cx);
             chrome::resize_edges(ctx);
+            chrome::polish_native_window("Add a device");
         });
     }
 
@@ -709,8 +718,9 @@ impl GanderApp {
         let size = windows::flyout_size(&self.data.status);
         let ppp = ctx.pixels_per_point();
         let pos = super::screen::bottom_right(super::screen::work_area(), ppp, size);
+        // Not "Gander": the main window is found by that exact title (`chrome::polish_native_window`).
         let builder = ViewportBuilder::default()
-            .with_title("Gander")
+            .with_title("Gander menu")
             .with_inner_size(size)
             .with_position(pos)
             .with_decorations(false)
@@ -914,10 +924,9 @@ impl<'a> Session<'a> {
         theme::install(&cc.egui_ctx);
         // Animation follows the owner's `[ui] reduce_motion` and the operating system's own
         // "reduce animations" setting; off, everything snaps to its final state.
-        motion::set_enabled(
-            &cc.egui_ctx,
-            motion::resolve_enabled(app.ctrl.ui_reduce_motion()),
-        );
+        app.reduce_motion = app.ctrl.ui_reduce_motion();
+        motion::refresh_os_preference();
+        motion::set_enabled(&cc.egui_ctx, motion::resolve_enabled(app.reduce_motion));
         app.theme = app.data.settings.theme;
         theme::set_choice(&cc.egui_ctx, app.theme);
         *app.session.lock().unwrap_or_else(|e| e.into_inner()) = Some(cc.egui_ctx.clone());
@@ -930,6 +939,12 @@ impl eframe::App for Session<'_> {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let app = &mut *self.app;
         app.root_updates += 1;
+        // The system's answer about animations may arrive after the session started (it is asked
+        // for on a thread of its own): take it up on the next frame.
+        let animate = motion::resolve_enabled(app.reduce_motion);
+        if motion::enabled(ctx) != animate {
+            motion::set_enabled(ctx, animate);
+        }
         app.drain_commands(Some(ctx));
         if app.poll_due() {
             app.poll(app.windows_open());

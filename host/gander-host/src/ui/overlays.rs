@@ -10,12 +10,16 @@
 //!
 //! # Transparent windows
 //!
-//! All three windows are transparent, with a few points of clear *gutter* round the card for its
-//! shadow (the application clears them to nothing, `Session::clear_color`), so the corners are
-//! really round and the shadow really soft. A window is sized from its content before it opens:
-//! [`flyout_size`] from the number of connected devices, [`toast_stack_size`] and [`pill_size`] by
-//! measuring text with the context's fonts. Tests keep each measure within a point of what is
-//! drawn.
+//! All three windows are transparent (the application clears them to nothing,
+//! `Session::clear_color`), so the corners are really round. The flyout and the toasts have a few
+//! points of clear *gutter* round the card for its shadow and sit [`super::screen::MARGIN`] from the
+//! screen's edge; the pill has none: its window is exactly the pill (a clear gutter is part of the
+//! window and would swallow the clicks meant for what is under it, and the pill floats above
+//! other applications' title bars), so it has an outline and no shadow. When a desktop cannot give
+//! a transparent window the corners are the window's clear colour; eframe does not say whether it
+//! got one. A window is sized from its content before it opens: [`flyout_size`] from the number
+//! of connected devices, [`toast_stack_size`] and [`pill_size`] by measuring text with the
+//! context's fonts. Tests keep each measure within a point of what is drawn.
 //!
 //! # Motion
 //!
@@ -99,7 +103,7 @@ fn raised_fill(p: &Palette) -> Color32 {
 
 /// Width of the toast window: the card plus a clear gutter each side for its shadow.
 pub const TOAST_WIDTH: f32 = 364.0;
-/// Clear room round a toast or the pill for the e2 shadow (its extent is 10 points at the bottom).
+/// Clear room round a toast for the e2 shadow (its extent is 10 points at the bottom).
 const GUTTER: f32 = 12.0;
 /// Gap between two toasts.
 const TOAST_GAP: f32 = 8.0;
@@ -502,7 +506,16 @@ fn flyout_content(
         ui.add_space(14.0);
         block(ui, 32.0, Layout::left_to_right(Align::Center), 0.0, |ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            glyphs::lens(ui, 32.0);
+            let tile = glyphs::lens(ui, 32.0);
+            if p.dark {
+                // The Lens tile is as dark as the card: an edge keeps it from vanishing.
+                ui.painter().rect_stroke(
+                    tile.rect,
+                    CornerRadius::same(8),
+                    Stroke::new(1.0_f32, p.outline.gamma_multiply(0.7)),
+                    StrokeKind::Inside,
+                );
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(theme::heading(ui, "Gander").color(p.text_1));
@@ -512,12 +525,11 @@ fn flyout_content(
                 );
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let gear = Btn::new("")
+                // The gear alone reads as a sun: it says what it is.
+                let gear = Btn::new("Settings")
                     .icon(Icon::Gear)
                     .kind(Kind::Ghost)
-                    .height(28.0)
-                    .min_width(28.0)
-                    .name("Settings");
+                    .height(28.0);
                 if ui.add(gear).clicked() {
                     out.open = Some(Page::Settings);
                 }
@@ -768,7 +780,7 @@ fn device_row(
 // The viewing pill
 // ---------------------------------------------------------------------------------------------
 
-/// Height of the pill itself; its window adds a gutter each side.
+/// Height of the pill, which is also the height of its window.
 const PILL_HEIGHT: f32 = 36.0;
 /// The widest the pill grows before its text is cut.
 const PILL_MAX_WIDTH: f32 = 560.0;
@@ -809,18 +821,16 @@ fn pill_width(ctx: &egui::Context, stream: &StreamSessionView) -> f32 {
     w.min(PILL_MAX_WIDTH)
 }
 
-/// The pill window's size: as wide as its sentence, with a clear gutter all round (so the
-/// window is never bigger than the pill, and what is outside the pill is transparent).
+/// The pill window's size: exactly the pill, as wide as its sentence. No gutter: every point of
+/// the window is the pill, so nothing around it takes a click.
 pub fn pill_size(ctx: &egui::Context, stream: &StreamSessionView) -> Vec2 {
-    vec2(
-        pill_width(ctx, stream) + 2.0 * GUTTER,
-        PILL_HEIGHT + 2.0 * GUTTER,
-    )
+    vec2(pill_width(ctx, stream), PILL_HEIGHT)
 }
 
 /// The always-on-top pill: "Pixel 9 is viewing PowerPoint · 0:41" with Stop. It is the ink
 /// capsule of the dark theme in both themes, because it floats above whatever is on screen; the
-/// breathing orange dot is the only colour. Returns whether Stop was clicked.
+/// breathing orange dot is the only colour. It fills its window and has an outline instead of a
+/// shadow. Returns whether Stop was clicked.
 pub fn viewing_pill(
     ctx: &egui::Context,
     stream: &StreamSessionView,
@@ -829,13 +839,11 @@ pub fn viewing_pill(
     // The capsule is always dark ink.
     let p = &theme::DARK;
     let mut stop = false;
-    let width = pill_width(ctx, stream);
     egui::CentralPanel::default()
         .frame(egui::Frame::new())
         .show(ctx, |ui| {
-            let rect = Rect::from_min_size(pos2(GUTTER, GUTTER), vec2(width, PILL_HEIGHT));
+            let rect = ui.max_rect();
             let radius = CornerRadius::same((PILL_HEIGHT / 2.0) as u8);
-            ui.painter().add(theme::shadow_e2(p).as_shape(rect, radius));
             ui.painter().rect_filled(rect, radius, p.surface_2);
             ui.painter().rect_stroke(
                 rect,
@@ -1185,17 +1193,15 @@ mod tests {
                 let _ = viewing_pill(ctx, &s, Some(Duration::from_secs(41)));
             },
         );
-        // The window's own corners, and the pill's rounded ends, are clear.
+        // The window is the pill, nothing around it: no gutter to swallow a click.
+        assert_eq!(size.y, PILL_HEIGHT);
+        // Its corners are the capsule's rounded ends: clear. Its middle and the middle of its
+        // left end are solid ink.
         assert_eq!(img.pixel(0, 0)[3], 0);
-        assert_eq!(
-            img.pixel(GUTTER as u32 + 1, GUTTER as u32 + 1)[3],
-            0,
-            "the pill's corner"
-        );
-        // Its middle and the middle of its left end are solid ink.
-        let mid = img.pixel(size.x as u32 / 2, size.y as u32 - GUTTER as u32 - 3);
-        assert_eq!(mid[3], 255);
-        assert_eq!(img.pixel(GUTTER as u32 + 2, size.y as u32 / 2)[3], 255);
+        assert_eq!(img.pixel(1, 1)[3], 0, "the pill's corner");
+        assert_eq!(img.pixel(size.x as u32 - 2, size.y as u32 - 2)[3], 0);
+        assert_eq!(img.pixel(size.x as u32 / 2, size.y as u32 - 3)[3], 255);
+        assert_eq!(img.pixel(3, size.y as u32 / 2)[3], 255);
     }
 
     #[test]

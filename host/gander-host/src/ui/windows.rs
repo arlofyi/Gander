@@ -141,6 +141,7 @@ pub fn main_window(
     if let Some(next) = cx.out.open_page.take() {
         out.next_page = Some(next);
     }
+    chrome::window_border(ctx);
     out
 }
 
@@ -568,6 +569,7 @@ pub fn add_device_window(ctx: &egui::Context, states: &mut PageStates, cx: &mut 
                 pages::add_device::show(ui, &mut states.add_device, cx);
             });
     });
+    chrome::window_border(ctx);
 }
 
 #[cfg(test)]
@@ -856,11 +858,16 @@ mod tests {
                 "{page:?} keeps repainting while nothing is live"
             );
         }
-        // Someone is looking: the dot breathes, about 30 frames a second, and nothing else.
+        // Someone is looking: the dot breathes, 12 to 15 frames a second, and nothing else.
         let delay = settled_repaint_delay(&streaming(), Page::Devices);
         assert!(
-            delay <= std::time::Duration::from_millis(40),
+            delay <= std::time::Duration::from_millis(84),
             "the live dot breathes: {delay:?}"
+        );
+        // (egui reports the request less the time the frame took, so a little under 70 ms.)
+        assert!(
+            delay >= std::time::Duration::from_millis(45),
+            "and not faster than that: {delay:?}"
         );
     }
 
