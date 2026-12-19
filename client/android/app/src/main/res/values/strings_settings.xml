@@ -116,7 +116,6 @@
 
     <!-- Host details -->
     <string name="host_details_title">Computer details</string>
-    <string name="host_details_system">System</string>
     <string name="host_details_paired_as">This device is known as</string>
     <string name="host_details_last_seen">Last seen</string>
     <string name="host_details_addresses">Addresses</string>

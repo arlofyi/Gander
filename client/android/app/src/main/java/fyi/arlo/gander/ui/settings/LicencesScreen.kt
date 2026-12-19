@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.R
 import fyi.arlo.gander.ui.components.GanderTopBar
+import fyi.arlo.gander.ui.components.ReadingWidth
+import fyi.arlo.gander.ui.shell.screenGutter
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderTheme
 import kotlinx.coroutines.Dispatchers
@@ -54,35 +56,39 @@ private val Licences = listOf(
 )
 
 /**
- * Settings > About & updates > Open-source licences: the typefaces Gander bundles, each as a row with
- * its role that opens to the full licence text (read from the app's assets, in mono). [initiallyOpen] is
- * the id of an entry to show open (screenshots).
+ * Settings > About & updates > Font licences: the typefaces Gander bundles, each as a row with its role
+ * that opens to the full licence text (read from the app's assets, in mono). It does not list every
+ * library the app uses; a generated list of those is a follow-up. [initiallyOpen] is the id of an entry
+ * to show open (screenshots).
  */
 @Composable
 fun LicencesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, initiallyOpen: String? = null) {
-    Scaffold(
-        modifier = modifier.testTag(LicenceTags.SCREEN),
-        containerColor = GanderTheme.colors.bg,
-        topBar = {
-            GanderTopBar(
-                title = stringResource(R.string.licences_title),
-                navigationIcon = GanderIcons.Back,
-                navigationDescription = stringResource(R.string.action_back),
-                onNavigate = onBack,
-                modifier = Modifier.statusBarsPadding(),
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Text(
-                    stringResource(R.string.licences_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = GanderTheme.colors.text2,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+    // A reading column: about 600 dp wide and centred on a tablet, the whole width on a phone.
+    ReadingWidth(modifier = modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize().testTag(LicenceTags.SCREEN),
+            containerColor = GanderTheme.colors.bg,
+            topBar = {
+                GanderTopBar(
+                    title = stringResource(R.string.licences_title),
+                    navigationIcon = GanderIcons.Back,
+                    navigationDescription = stringResource(R.string.action_back),
+                    onNavigate = onBack,
+                    modifier = Modifier.statusBarsPadding(),
                 )
+            },
+        ) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item {
+                    Text(
+                        stringResource(R.string.licences_intro),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GanderTheme.colors.text2,
+                        modifier = Modifier.padding(horizontal = screenGutter(), vertical = 8.dp),
+                    )
+                }
+                items(Licences, key = { it.id }) { licence -> LicenceEntry(licence, initiallyOpen == licence.id) }
             }
-            items(Licences, key = { it.id }) { licence -> LicenceEntry(licence, initiallyOpen == licence.id) }
         }
     }
 }

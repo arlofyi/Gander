@@ -1,5 +1,10 @@
 package fyi.arlo.gander.screenshots
 
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import fyi.arlo.gander.core.data.actions.FileAction
 import fyi.arlo.gander.core.data.fetch.CachedFile
 import fyi.arlo.gander.core.data.fetch.FileKey
@@ -9,6 +14,7 @@ import fyi.arlo.gander.testing.SampleData
 import fyi.arlo.gander.ui.navigation.Routes
 import fyi.arlo.gander.ui.settings.DefaultActionRow
 import fyi.arlo.gander.ui.settings.HostDetailsContent
+import fyi.arlo.gander.ui.settings.HostDetailsTags
 import fyi.arlo.gander.ui.settings.HostDetailsUiState
 import fyi.arlo.gander.ui.settings.HostStorage
 import fyi.arlo.gander.ui.settings.LicencesScreen
@@ -123,8 +129,23 @@ class SettingsShotTest : ScreenshotTest() {
 
     @Test
     fun hostDetails() {
+        val host = SampleData.host(lastSeenAtMillis = now - 600_000)
         shoot("hostdetails", "main") {
-            HostDetailsContent(HostDetailsUiState(host = SampleData.host(lastSeenAtMillis = now - 600_000), loaded = true, rotate = RotateOutcome.None))
+            HostDetailsContent(HostDetailsUiState(host = host, loaded = true, rotate = RotateOutcome.None))
+        }
+        // The foot of the screen: the token, its result and the quiet way into forgetting the computer.
+        shoot(
+            "hostdetails",
+            "forget",
+            beforeCapture = {
+                composeRule.onNodeWithTag(HostDetailsTags.FORGET).performScrollTo()
+                composeRule.onRoot().performTouchInput { swipeUp() } // to the very end, past the button's own margin
+            },
+        ) {
+            HostDetailsContent(HostDetailsUiState(host = host, loaded = true, rotate = RotateOutcome.None))
+        }
+        shoot("hostdetails", "rotated", beforeCapture = { composeRule.onNodeWithTag(HostDetailsTags.ROTATE_STATUS).performScrollTo() }) {
+            HostDetailsContent(HostDetailsUiState(host = host, loaded = true, rotate = RotateOutcome.Done))
         }
     }
 

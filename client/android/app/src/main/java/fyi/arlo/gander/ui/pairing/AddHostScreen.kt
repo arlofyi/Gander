@@ -90,6 +90,7 @@ import fyi.arlo.gander.ui.components.GanderButton
 import fyi.arlo.gander.ui.components.GanderChip
 import fyi.arlo.gander.ui.components.GanderProgress
 import fyi.arlo.gander.ui.components.GanderTopBar
+import fyi.arlo.gander.ui.components.ReadingWidth
 import fyi.arlo.gander.ui.components.PairingIdentity
 import fyi.arlo.gander.ui.components.PairingIdentityPair
 import fyi.arlo.gander.ui.components.ResultBadge
@@ -198,36 +199,39 @@ fun AddHostContent(
         else -> stringResource(R.string.pairing_title)
     }
     val backIcon = if (state is AddHostUiState.Manual) GanderIcons.Back else GanderIcons.Close
-    Scaffold(
-        modifier = modifier,
-        containerColor = c.bg,
-        topBar = {
-            GanderTopBar(
-                title = title,
-                navigationIcon = backIcon,
-                navigationDescription = stringResource(R.string.action_back),
-                onNavigate = actions.onBack,
-                modifier = Modifier.statusBarsPadding(),
-            )
-        },
-    ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            val step = when (state) {
-                is AddHostUiState.Manual, is AddHostUiState.Connecting -> 1
-                is AddHostUiState.Waiting -> 2
-                is AddHostUiState.Done -> 3
-                else -> null
-            }
-            if (step != null) PairingSteps(step)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (state) {
-                    AddHostUiState.Choose -> ChooseContent(actions)
-                    is AddHostUiState.Scan -> Unit
-                    is AddHostUiState.Manual -> ManualContent(state, actions)
-                    is AddHostUiState.Connecting -> ConnectingContent(state, actions)
-                    is AddHostUiState.Waiting -> WaitingContent(state, actions)
-                    is AddHostUiState.Failed -> FailedContent(state, actions)
-                    is AddHostUiState.Done -> DoneContent(state, actions)
+    // A form: about 600 dp wide and centred on a tablet, the whole width on a phone.
+    ReadingWidth(modifier = modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = c.bg,
+            topBar = {
+                GanderTopBar(
+                    title = title,
+                    navigationIcon = backIcon,
+                    navigationDescription = stringResource(R.string.action_back),
+                    onNavigate = actions.onBack,
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            },
+        ) { innerPadding ->
+            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                val step = when (state) {
+                    is AddHostUiState.Manual, is AddHostUiState.Connecting -> 1
+                    is AddHostUiState.Waiting -> 2
+                    is AddHostUiState.Done -> 3
+                    else -> null
+                }
+                if (step != null) PairingSteps(step)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (state) {
+                        AddHostUiState.Choose -> ChooseContent(actions)
+                        is AddHostUiState.Scan -> Unit
+                        is AddHostUiState.Manual -> ManualContent(state, actions)
+                        is AddHostUiState.Connecting -> ConnectingContent(state, actions)
+                        is AddHostUiState.Waiting -> WaitingContent(state, actions)
+                        is AddHostUiState.Failed -> FailedContent(state, actions)
+                        is AddHostUiState.Done -> DoneContent(state, actions)
+                    }
                 }
             }
         }

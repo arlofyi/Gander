@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,10 +55,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fyi.arlo.gander.ui.theme.GanderIcons
 import fyi.arlo.gander.ui.theme.GanderShape
+import fyi.arlo.gander.ui.theme.GanderSpacing
 import fyi.arlo.gander.ui.theme.GanderTheme
 
 // Structural pieces shared by the screens: the 64 dp top bar, the large screen title, section
 // labels, list rows, the type tile, buttons and the segmented control.
+
+/**
+ * Centres a screen in a column no wider than [GanderSpacing.ReadableMaxWidth], on the `bg` colour. Forms
+ * and long text must not run the whole width of a tablet (about 600 dp holds a comfortable measure and
+ * keeps a field next to its label). On a phone it is the whole width, so nothing changes there. The app
+ * shell applies the same width around the screens it hosts; a screen that wants it whatever it is
+ * hosted in (and in the screenshot tests, which draw it alone) wraps itself.
+ */
+@Composable
+fun ReadingWidth(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier.fillMaxSize().background(GanderTheme.colors.bg),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(Modifier.widthIn(max = GanderSpacing.ReadableMaxWidth).fillMaxWidth().fillMaxHeight()) { content() }
+    }
+}
 
 /**
  * The 64 dp top bar of the mockups: an optional navigation icon, a title with an optional
@@ -291,8 +311,12 @@ fun ListRow(
     }
 }
 
-/** What a [GanderButton] looks like. Commands are ink; destructive actions are red; orange is never a command colour. */
-enum class ButtonKind { PRIMARY, TONAL, OUTLINED, TEXT, DANGER }
+/**
+ * What a [GanderButton] looks like. Commands are ink; destructive actions are red; orange is never a
+ * command colour. [DANGER] is filled, for the action that confirms the destruction; [DANGER_OUTLINED] is the
+ * quiet way into it (the button that opens the confirmation), so red stays rare.
+ */
+enum class ButtonKind { PRIMARY, TONAL, OUTLINED, TEXT, DANGER, DANGER_OUTLINED }
 
 /**
  * A fully rounded 48 dp button (40 dp when [small]) with an optional leading icon. Pressing it
@@ -326,10 +350,11 @@ fun GanderButton(
         ButtonKind.TONAL -> c.surface3 to c.text
         ButtonKind.DANGER -> c.danger to c.onDanger
         ButtonKind.OUTLINED, ButtonKind.TEXT -> Color.Transparent to c.text
+        ButtonKind.DANGER_OUTLINED -> Color.Transparent to c.danger
     }
     val target = when {
         !pressed -> rest
-        kind == ButtonKind.OUTLINED || kind == ButtonKind.TEXT -> c.text.copy(alpha = 0.08f)
+        kind == ButtonKind.OUTLINED || kind == ButtonKind.TEXT || kind == ButtonKind.DANGER_OUTLINED -> label.copy(alpha = 0.08f)
         else -> lerp(rest, label, 0.16f)
     }
     val container by animateColorAsState(target, GanderTheme.motion.fastEffectsSpec(), label = "button-press")
@@ -346,13 +371,13 @@ fun GanderButton(
             interactionSource = interaction,
             content = content,
         )
-        ButtonKind.OUTLINED -> OutlinedButton(
+        ButtonKind.OUTLINED, ButtonKind.DANGER_OUTLINED -> OutlinedButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
             shape = shape,
             colors = ButtonDefaults.outlinedButtonColors(containerColor = container, contentColor = label),
-            border = BorderStroke(1.dp, c.outline),
+            border = BorderStroke(1.dp, if (kind == ButtonKind.DANGER_OUTLINED) c.danger else c.outline),
             contentPadding = padding,
             interactionSource = interaction,
             content = content,

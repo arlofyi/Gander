@@ -331,6 +331,17 @@
   strings, pairing, errors, fetch, settings, stream): it says "this device" or "your device", so a
   tablet reads right too. The pairing summary keeps its "This phone" / "This tablet" label, which
   names the device by type on purpose.
+- Review round 1, host details and forms: the host details screen is grouped cards on the Settings
+  kit, like Settings and Storage: the computer's tile, name and system as a header, "this device is
+  known as" and last seen as value rows, the addresses and the port in JetBrains Mono, the
+  certificate fingerprint in mono in groups of four (sixteen characters to a line, only separators
+  added) under its explanation, the token in its own card, and "Forget this computer" as a quiet red
+  outline in a card of its own (red is filled only in the confirmation). The pairing screens, host
+  details and the licence texts keep to a 600 dp column, centred, on a tablet instead of running the
+  whole width; on a phone nothing changes. The screenshot set adds the foot of host details and a
+  finished token replacement. "Open-source licences" is now "Font licences" (that is all the screen
+  lists); a generated list of every bundled library is a follow-up. Its introduction starts on the
+  cards' edge.
 
 ## 0.1.1 - 2026-11-03
 
