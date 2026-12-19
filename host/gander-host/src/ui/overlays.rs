@@ -271,7 +271,10 @@ fn toast_card(ui: &mut Ui, t: &Toast, clicked: &mut Vec<(u64, ToastAction)>) {
             }
             if !t.body.is_empty() {
                 ui.add_space(2.0);
-                ui.add(egui::Label::new(body_job(t, p.text_2)));
+                let body = ui.add(egui::Label::new(body_job(t, p.text_2)));
+                if let Some(more) = &t.hover {
+                    body.on_hover_text(more);
+                }
             }
             let buttons = toast_buttons(t);
             if buttons.is_empty() {
@@ -319,7 +322,7 @@ fn toast_buttons(t: &Toast) -> Vec<(&'static str, Kind, ToastAction)> {
                 Kind::Primary,
                 ToastAction::Answer(id, A::AllowOnce),
             ),
-            ("Not now", Kind::Secondary, ToastAction::Answer(id, A::Deny)),
+            ("Deny", Kind::Secondary, ToastAction::Answer(id, A::Deny)),
         ],
         ToastKind::PairingRequest(_) => vec![(
             "Compare the code",
@@ -537,13 +540,15 @@ fn flyout_content(
         });
         ui.add_space(10.0);
         let (dot, text) = status_line(data);
-        // "Ready" only when nothing stands between a device and this computer; the flyout has
-        // room to say what a problem is.
-        let (dot, text) = match (pages::home::blocker(data), dot) {
-            (Some(pages::home::Blocker::Firewall), _) => {
-                (Dot::Warn, "Devices may not be able to connect".to_owned())
+        // Someone looking is the one thing the flyout must always say (the pill and the kill switch
+        // are for it): it wins over every blocker. Otherwise "Ready" only when nothing stands
+        // between a device and this computer, and a problem gets the room to say what it is.
+        let (dot, text) = match (dot, pages::home::blocker(data)) {
+            (Dot::Live, _) => (dot, text),
+            (_, Some(pages::home::Blocker::Firewall)) => {
+                (Dot::Bad, "Devices can't connect".to_owned())
             }
-            (None, Dot::Ok) => (dot, format!("Ready \u{b7} {}", lower_first(&text))),
+            (Dot::Ok, None) => (dot, format!("Ready \u{b7} {}", lower_first(&text))),
             _ => (dot, text),
         };
         let chip = vec2(ui.available_width(), 28.0);
@@ -954,6 +959,7 @@ mod tests {
             title: title.into(),
             body: body.into(),
             action: ToastAction::None,
+            hover: None,
         }
     }
 
@@ -964,7 +970,7 @@ mod tests {
             new(
                 ToastKind::PairingRequest("p".into()),
                 "Pixel 9 wants to pair",
-                "alice@example.com's pixel-9. Open Add a device and compare the code.",
+                "The code on it should read 411 430.",
             ),
             new(
                 ToastKind::StreamPrompt {
@@ -1109,7 +1115,7 @@ mod tests {
     fn the_flyout_is_not_ready_while_a_firewall_rule_blocks_devices() {
         // The sample's self-check found a firewall rule.
         let h = flyout_harness(sample());
-        h.get_by_label("Devices may not be able to connect");
+        h.get_by_label("Devices can't connect");
         assert!(h.query_by_label_contains("Ready").is_none());
         let ctrl = sample();
         ctrl.edit_network(|n| {
@@ -1120,6 +1126,25 @@ mod tests {
         });
         let h = flyout_harness(ctrl);
         h.get_by_label_contains("Ready \u{b7} listening on Tailscale");
+    }
+
+    #[test]
+    fn the_flyout_says_who_is_looking_whatever_else_is_wrong() {
+        // The sample has a firewall problem; a stream on top of it must still be named first.
+        let ctrl = sample();
+        ctrl.set_stream(Some(stream()));
+        let h = flyout_harness(Arc::clone(&ctrl));
+        h.get_by_label("Being viewed by Pixel 9");
+        assert!(h.query_by_label("Devices can't connect").is_none());
+        // And with no private network at all, or a paused listener: the same.
+        ctrl.edit_network(|n| n.interface = None);
+        let h = flyout_harness(Arc::clone(&ctrl));
+        h.get_by_label("Being viewed by Pixel 9");
+        let streaming_and_paused = sample();
+        streaming_and_paused.set_stream(Some(stream()));
+        streaming_and_paused.pause_listener(Duration::from_secs(60));
+        let h = flyout_harness(streaming_and_paused);
+        h.get_by_label("Being viewed by Pixel 9");
     }
 
     #[test]

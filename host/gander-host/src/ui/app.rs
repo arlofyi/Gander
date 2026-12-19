@@ -496,6 +496,7 @@ impl GanderApp {
             title: title.to_owned(),
             body: body.to_owned(),
             action: ToastAction::None,
+            hover: None,
         });
     }
 
@@ -828,6 +829,7 @@ impl GanderApp {
                         title: "Pixel 9 connected".to_owned(),
                         body: "A paired device is now using this computer.".to_owned(),
                         action: ToastAction::OpenDevices,
+                        hover: None,
                     },
                     Instant::now(),
                 ),

@@ -195,8 +195,9 @@ fn toasts() -> ToastQueue {
         NewToast {
             kind: ToastKind::PairingRequest("pair_demo".into()),
             title: "Pixel 9 wants to pair".into(),
-            body: "alice@example.com's pixel-9. Open Add a device and compare the code.".into(),
+            body: "The code on it should read 411 430.".into(),
             action: ToastAction::OpenAddDevice,
+            hover: None,
         },
         now,
     );

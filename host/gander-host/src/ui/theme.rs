@@ -224,6 +224,13 @@ pub fn pal_ctx(ctx: &egui::Context) -> &'static Palette {
     }
 }
 
+/// The scrim behind a host dialog. The token (`scrim`, 40 % in the light theme) is the Android
+/// sheet's; a dialog over a busy desktop page needs more: the page behind must recede, and at
+/// 40 % a light page stayed almost as bright as the dialog. Dark keeps its 60 %.
+pub fn dialog_scrim(p: &Palette) -> Color32 {
+    if p.dark { p.scrim } else { rgba(0x0e1417, 150) }
+}
+
 /// `a` mixed toward `b` by `t` (0..1), in gamma space like the CSS `color-mix` of the mockups.
 pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let l = |x: u8, y: u8| (f32::from(x) * (1.0 - t) + f32::from(y) * t).round() as u8;
@@ -623,6 +630,12 @@ pub fn toned(ui: &egui::Ui, tone: Tone, text: impl Into<String>) -> RichText {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dialog_dims_its_page_more_than_the_sheet_token_does_in_the_light_theme() {
+        assert!(dialog_scrim(&LIGHT).a() > LIGHT.scrim.a());
+        assert_eq!(dialog_scrim(&DARK), DARK.scrim);
+    }
 
     #[test]
     fn theme_choices_round_trip() {

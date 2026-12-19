@@ -139,7 +139,7 @@ fn general(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
 
 fn listener(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     let s = &cx.data.settings;
-    widgets::section(ui, "Listener");
+    widgets::section(ui, "Connection");
     let parsed = parse_port(&st.port_text);
     let desc = if parsed.is_none() {
         "Enter a port from 1 to 65535"
@@ -348,16 +348,22 @@ mod tests {
 
     #[test]
     fn shows_cache_use_and_the_autostart_caveat() {
-        let mut h = harness(Arc::new(DemoController::sample()));
+        let ctrl = Arc::new(DemoController::sample());
+        // A real caveat the Task Scheduler reading produces: the task points at another copy.
+        ctrl.edit_settings(|s| {
+            s.autostart.note = Some(
+                "The sign-in task starts C:\\Old\\gander-host.exe, not this copy. Turn the \
+                 switch off and on to point it here."
+                    .into(),
+            );
+        });
+        let mut h = harness(ctrl);
         h.run();
         assert!(
             h.query_by_label("Using 412 MiB of the 2048 MiB limit.")
                 .is_some()
         );
-        assert!(
-            h.query_by_label_contains("This switch is not saved.")
-                .is_some()
-        );
+        assert!(h.query_by_label_contains("not this copy").is_some());
         assert!(h.query_by_label("Gander 0.0.0").is_some());
     }
 

@@ -184,6 +184,27 @@ pub fn event_label(kind: &str) -> String {
     known.to_owned()
 }
 
+/// A refusal or closing reason from the audit log (`token_invalid`, `host_locked`, `owner`) in
+/// plain words. Codes this does not know are shown with their underscores as spaces.
+pub fn plain_reason(code: &str) -> String {
+    let known = match code {
+        "token_invalid" | "unknown_token" | "unknown token" => "not a paired device",
+        "token_revoked" => "that device was revoked",
+        "owner" => "you closed it",
+        "expired" => "it timed out",
+        "approved" => "a device was allowed",
+        "denied" => "you denied it",
+        "file_changed" => "the file changed",
+        "disabled" => "turned off in Settings",
+        "host_locked" => "this computer was locked",
+        "timer" => "its time ran out",
+        "permission_denied" => "no permission for it",
+        "not_found" => "not found",
+        other => return other.replace('_', " "),
+    };
+    known.to_owned()
+}
+
 /// Detail fields as `key value` pairs for one line, secrets already redacted by the audit log.
 pub fn detail_summary(detail: &Map<String, Value>) -> String {
     let mut parts = Vec::new();
@@ -341,6 +362,16 @@ mod tests {
         ] {
             assert_ne!(event_label(kind), kind, "{kind} has no label");
         }
+    }
+
+    #[test]
+    fn reasons_read_as_words() {
+        assert_eq!(plain_reason("token_invalid"), "not a paired device");
+        assert_eq!(plain_reason("unknown token"), "not a paired device");
+        assert_eq!(plain_reason("owner"), "you closed it");
+        assert_eq!(plain_reason("host_locked"), "this computer was locked");
+        // Unknown codes lose their underscores and nothing else.
+        assert_eq!(plain_reason("some_new_reason"), "some new reason");
     }
 
     #[test]

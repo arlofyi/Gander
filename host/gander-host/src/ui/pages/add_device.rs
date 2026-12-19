@@ -282,7 +282,7 @@ fn qr_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                         .show(ui, |ui| {
                             for a in &qr.addresses {
                                 ui.label(theme::label(ui, "Address").color(p.text_3));
-                                ui.label(theme::mono_at(a.to_string(), theme::TITLE, p.text_1));
+                                ui.label(theme::mono_at(a.to_string(), theme::BODY, p.text_1));
                                 ui.end_row();
                             }
                             if let Some(m) = &qr.magic_dns {
@@ -435,7 +435,10 @@ fn pending_view(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, pend: &Pendi
                         );
                     });
                     if pend.identity.as_ref().is_some_and(|i| i.shared_in) {
-                        ui.label(theme::label(ui, "Shared from another tailnet").color(p.warning));
+                        ui.label(
+                            theme::label(ui, "Shared in from another private network")
+                                .color(p.warning),
+                        );
                     }
                     ui.label(theme::label(ui, format!("From {}", pend.source)).color(p.text_3));
                 });

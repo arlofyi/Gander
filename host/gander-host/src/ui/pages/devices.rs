@@ -90,12 +90,12 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     ui.set_max_width(400.0);
                     ui.add(
                         egui::Label::new(
-                            theme::caption(
+                            theme::body(
                                 ui,
                                 "Pair a phone or tablet by scanning a code with the Gander app. \
                                  You approve it here before it can reach anything.",
                             )
-                            .color(pal(ui).text_3),
+                            .color(pal(ui).text_2),
                         )
                         .wrap_mode(egui::TextWrapMode::Wrap),
                     );

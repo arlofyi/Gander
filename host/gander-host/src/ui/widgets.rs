@@ -753,8 +753,9 @@ pub fn tile(ui: &mut Ui, icon: Icon, size: f32) {
     );
 }
 
-/// An empty state: the Lens mark at 48 px, muted, one sentence, and the one action (the closure
-/// adds it, usually a primary [`Btn`]).
+/// An empty state: the Lens mark at 48 px, muted, a title (the sentence, Heading type: 14 px
+/// semibold, `text_1`), and the one action (the closure adds it, usually a primary [`Btn`], and
+/// may put a sentence of Body type, 13 px `text_2`, before it).
 pub fn empty_state(ui: &mut Ui, sentence: &str, action: impl FnOnce(&mut Ui)) {
     let p = pal(ui);
     ui.vertical_centered(|ui| {
@@ -762,10 +763,10 @@ pub fn empty_state(ui: &mut Ui, sentence: &str, action: impl FnOnce(&mut Ui)) {
         glyphs::lens_muted(ui, 48.0);
         ui.add_space(12.0);
         ui.add(
-            egui::Label::new(theme::body(ui, sentence).color(p.text_2))
+            egui::Label::new(theme::heading(ui, sentence).color(p.text_1))
                 .wrap_mode(egui::TextWrapMode::Wrap),
         );
-        ui.add_space(12.0);
+        ui.add_space(8.0);
         action(ui);
         ui.add_space(24.0);
     });

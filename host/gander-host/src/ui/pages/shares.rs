@@ -125,12 +125,12 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                     ui.set_max_width(400.0);
                     ui.add(
                         egui::Label::new(
-                            theme::caption(
+                            theme::body(
                                 ui,
                                 "Share a folder and choose which devices can use it. Nobody has \
                                  access until you tick a device.",
                             )
-                            .color(pal(ui).text_3),
+                            .color(pal(ui).text_2),
                         )
                         .wrap_mode(egui::TextWrapMode::Wrap),
                     );
@@ -873,7 +873,7 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         .shadow(theme::shadow_e3(p));
     let modal = egui::Modal::new(egui::Id::new("share-a-folder"))
         .frame(frame)
-        .backdrop_color(p.scrim)
+        .backdrop_color(theme::dialog_scrim(p))
         .show(ui.ctx(), |ui| {
             ui.set_width(504.0);
             let Some(d) = st.dialog.as_mut() else {
@@ -935,7 +935,10 @@ fn dialog(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                             let label = format!("Allow {name}");
                             widgets::check(ui, on, &label);
                             ui.label(theme::body(ui, name.as_str()).color(p.text_1));
-                            ui.label(theme::label(ui, "list, preview, fetch").color(p.text_3));
+                            ui.label(
+                                theme::label(ui, "can browse, preview and download")
+                                    .color(p.text_3),
+                            );
                         });
                     }
                     ui.add_space(12.0);

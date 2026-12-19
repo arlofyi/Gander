@@ -189,7 +189,7 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
     let first = ui.cursor().top();
     let mut selected_row = 0usize;
     for (i, pg) in Page::ALL.into_iter().enumerate() {
-        let (icon, count, warn) = match pg {
+        let (icon, count, alert) = match pg {
             Page::Home => (Icon::Home, String::new(), false),
             Page::Shares => (Icon::Folder, cx.data.shares.len().to_string(), false),
             Page::Devices => (Icon::Phone, active_devices.to_string(), false),
@@ -207,7 +207,7 @@ fn nav(ui: &mut egui::Ui, page: Page, cx: &mut Cx<'_>, out: &mut MainOut) {
         if page == pg {
             selected_row = i;
         }
-        if nav_item(ui, icon, pg.title(), &count, warn, page == pg).clicked() {
+        if nav_item(ui, icon, pg.title(), &count, alert, page == pg).clicked() {
             out.next_page = Some(pg);
         }
     }
@@ -338,13 +338,13 @@ fn status_block(ui: &mut egui::Ui, data: &UiData) {
 }
 
 /// One navigation row: icon, title, an optional count, hover and selected tones. The count is
-/// painted with tabular figures; a warning "!" is amber.
+/// painted with tabular figures; a "!" is red (the page has a definite problem: devices cannot connect).
 fn nav_item(
     ui: &mut egui::Ui,
     icon: Icon,
     title: &str,
     count: &str,
-    warn: bool,
+    alert: bool,
     selected: bool,
 ) -> egui::Response {
     let p = pal(ui);
@@ -392,10 +392,10 @@ fn nav_item(
         theme::mix(p.text_2, p.text_1, on.max(hover * 0.6)),
     );
     if !count.is_empty() {
-        let (font, color) = if warn {
+        let (font, color) = if alert {
             (
                 egui::FontId::new(theme::CAPTION, theme::semibold(ctx)),
-                p.warning,
+                p.danger,
             )
         } else {
             (
@@ -426,7 +426,7 @@ pub(super) fn lower_first(text: &str) -> String {
 /// The status line under the computer's name, in the nav and the tray flyout. It follows the
 /// worst state, in the order Home's heading does ([`pages::home::blocker`]): a paused listener, no
 /// private network, a problem the connectivity check found, and only then the good news. The
-/// sidebar never says "Listening" in green while Home says "Needs attention".
+/// sidebar never says "Listening" in green while Home says "Devices can't connect".
 pub fn status_line(data: &UiData) -> (Dot, String) {
     use pages::home::Blocker;
     let status = &data.status;
@@ -446,8 +446,9 @@ pub fn status_line(data: &UiData) -> (Dot, String) {
                 format!("Paused \u{b7} {} left", format::countdown(left)),
             )
         }
-        Some(Blocker::NoNetwork) => (Dot::Warn, "Not reachable yet".to_owned()),
-        Some(Blocker::Firewall) => (Dot::Warn, "Needs attention".to_owned()),
+        // Both are definite blocks, not maybes: the error tone, like Home's heading.
+        Some(Blocker::NoNetwork) => (Dot::Bad, "Not reachable yet".to_owned()),
+        Some(Blocker::Firewall) => (Dot::Bad, "Devices can't connect".to_owned()),
         None => match data.network.adapter {
             gander_core::protocol::host::TrustAdapterKind::Tailscale => {
                 (Dot::Ok, "Listening on Tailscale".to_owned())
@@ -490,11 +491,10 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
                     theme::BODY,
                     p.text_1,
                 ));
-                let mut detail = s.file_name.clone();
+                let mut what = s.file_name.clone();
                 if let Some(e) = cx.data.stream_elapsed {
-                    detail.push_str(&format!(" \u{b7} {}", format::countdown(e)));
+                    what.push_str(&format!(" \u{b7} {}", format::countdown(e)));
                 }
-                detail.push_str(" \u{b7} it can click and type in that window");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
                         .add(Btn::new("Stop stream").kind(Kind::OnLive).compact())
@@ -502,7 +502,23 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
                     {
                         cx.ctrl.stop_stream();
                     }
-                    ui.add(egui::Label::new(theme::text(detail, theme::BODY, p.text_1)).truncate());
+                    ui.add_space(6.0);
+                    // What it may do is its own phrase behind a divider, not a third item of the
+                    // file's run-on line.
+                    ui.add(
+                        egui::Label::new(
+                            theme::label(ui, "It can click and type in that window")
+                                .color(p.text_2),
+                        )
+                        .truncate(),
+                    );
+                    let (divider, _) = ui.allocate_exact_size(Vec2::new(1.0, 16.0), Sense::hover());
+                    ui.painter().rect_filled(
+                        divider,
+                        0,
+                        theme::mix(p.live_container, p.live, 0.35),
+                    );
+                    ui.add(egui::Label::new(theme::text(what, theme::BODY, p.text_1)).truncate());
                 });
             });
         });
@@ -523,10 +539,16 @@ fn live_band(ctx: &egui::Context, cx: &Cx<'_>) {
 fn kill_band(ui: &mut egui::Ui, page: Page, states: &mut PageStates, cx: &Cx<'_>) {
     if let Some(k) = &states.kill {
         let title = format!("Everyone was disconnected at {}.", k.at);
-        let body = format!(
-            "{} Pairing is closed. Paired devices can reconnect; revoke a device to lock it out.",
-            k.summary()
-        );
+        // While Gander is paused the heading below already says that nothing can connect and
+        // pairing is closed; saying "paired devices can reconnect" beside it would contradict it.
+        let body = if cx.data.status.paused_for.is_some() {
+            format!("{} To keep a device out for good, revoke it.", k.summary())
+        } else {
+            format!(
+                "{} Pairing is closed. Paired devices can reconnect; revoke a device to lock it out.",
+                k.summary()
+            )
+        };
         let mut dismissed = false;
         widgets::infobar_with(ui, Bar::Warn, Icon::Power, &title, &body, |ui| {
             dismissed = ui.add(Btn::new("Dismiss")).clicked();
@@ -545,7 +567,7 @@ fn kill_band(ui: &mut egui::Ui, page: Page, states: &mut PageStates, cx: &Cx<'_>
             Icon::Pause,
             "Gander is paused.",
             &format!(
-                "No device can connect and pairing is closed. Listening again in {}.",
+                "No device can connect until Gander listens again, in {}.",
                 format::countdown(left)
             ),
             |ui| {
@@ -713,17 +735,17 @@ mod tests {
 
     #[test]
     fn the_sidebar_follows_the_worst_state_like_home_does() {
-        // Home says "Needs attention" while a firewall rule stops devices: so does the sidebar.
+        // Home says "Devices can't connect" while a firewall rule stops devices: so does the sidebar.
         let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
         let h = window(Arc::clone(&ctrl), Page::Settings);
-        h.get_by_label("Needs attention");
+        h.get_by_label("Devices can't connect");
         assert!(
             h.query_by_label_contains("Listening on Tailscale")
                 .is_none()
         );
         let h = window(Arc::clone(&ctrl), Page::Home);
         assert_eq!(
-            h.query_all_by_label("Needs attention").count(),
+            h.query_all_by_label("Devices can't connect").count(),
             2,
             "the sidebar and Home's heading say the same thing"
         );
@@ -736,6 +758,59 @@ mod tests {
             "the band has it"
         );
         assert_eq!(h.query_all_by_label_contains("9:52").count(), 1);
+    }
+
+    #[test]
+    fn one_problem_has_one_severity_and_one_name_everywhere() {
+        // A firewall rule or Shields Up is a definite block: the error tone and the same words in
+        // the sidebar, on Home and in the flyout (see `overlays`), not an amber "may not".
+        let ctrl = Arc::new(DemoController::sample_at(crate::ui::shot::fixed_now()));
+        let data = UiData::fetch(&*ctrl);
+        assert_eq!(
+            status_line(&data),
+            (Dot::Bad, "Devices can't connect".to_owned())
+        );
+        ctrl.edit_network(|n| n.interface = None);
+        let data = UiData::fetch(&*ctrl);
+        assert_eq!(
+            status_line(&data),
+            (Dot::Bad, "Not reachable yet".to_owned())
+        );
+        // Healthy: green.
+        assert_eq!(status_line(&UiData::fetch(&*healthy())).0, Dot::Ok);
+    }
+
+    #[test]
+    fn the_kill_bar_does_not_promise_reconnection_beside_a_paused_heading() {
+        let kill = KillReport {
+            at: "14:07".into(),
+            connections: 2,
+            stream: true,
+        };
+        // Paused: Home's heading says nothing can connect; the bar says what ended, and the way
+        // to keep a device out.
+        let ctrl = healthy();
+        ctrl.pause_listener(std::time::Duration::from_secs(592));
+        let mut h = window(Arc::clone(&ctrl), Page::Home);
+        h.state_mut().states.kill = Some(kill.clone());
+        h.run();
+        assert!(
+            h.query_by_label_contains("Paired devices can reconnect")
+                .is_none()
+        );
+        assert!(h.query_by_label_contains("revoke it").is_some());
+        assert_eq!(
+            h.query_all_by_label_contains("pairing is closed").count(),
+            1
+        );
+        // Not paused: they can reconnect at once, and the bar says so.
+        let mut h = window(healthy(), Page::Home);
+        h.state_mut().states.kill = Some(kill);
+        h.run();
+        assert!(
+            h.query_by_label_contains("Paired devices can reconnect")
+                .is_some()
+        );
     }
 
     #[test]
@@ -787,7 +862,7 @@ mod tests {
         let ctrl = streaming();
         let mut h = window(Arc::clone(&ctrl), Page::Devices);
         h.get_by_label("Pixel 9 is viewing PowerPoint");
-        h.get_by_label_contains("it can click and type in that window");
+        h.get_by_label("It can click and type in that window");
         h.get_by_label("Stop stream").click();
         h.run();
         assert_eq!(ctrl.calls(), vec![Call::StopStream]);

@@ -64,7 +64,7 @@ pub fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
                     ui,
                     Bar::Warn,
                     Icon::Pause,
-                    "The listener is paused",
+                    "Gander is paused",
                     &format!(
                         "No device can reach this computer for another {}. Resume from the tray \
                          or the Gander window.",
@@ -115,7 +115,7 @@ fn needs_attention(ui: &mut egui::Ui, cx: &Cx<'_>) {
             &format!("{who} through a relay"),
             "Browsing and previews work; streaming will be slow and blurry.",
             "A direct path usually appears within a minute. If it never does, a router or \
-             firewall is blocking UDP.",
+             firewall is blocking the direct connection.",
         );
     }
 }
@@ -338,7 +338,7 @@ fn checks(cx: &Cx<'_>) -> Vec<Check> {
                 Bar::Danger,
                 "Tailscale Shields Up is on",
                 "Tailscale is blocking every incoming connection, so no phone can reach this \
-                 computer over your tailnet.",
+                 computer over your private network.",
             )
             .fix("Turn on \"Allow incoming connections\" in the Tailscale menu."),
         ),
@@ -599,7 +599,7 @@ mod tests {
         ctrl.edit_network(|n| n.paused_for = Some(std::time::Duration::from_secs(425)));
         let mut h = harness(ctrl);
         h.run();
-        assert!(h.query_by_label("The listener is paused").is_some());
+        assert!(h.query_by_label("Gander is paused").is_some());
         assert!(h.query_by_label_contains("another 7:05").is_some());
     }
 }

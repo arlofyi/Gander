@@ -110,6 +110,35 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 2): the tray flyout names who is looking ("Being viewed by Pixel 9")
+  whenever a stream is live, whatever else is wrong (a firewall problem, no network, paused); it
+  used to show the firewall problem instead. A definite block has one severity and one name
+  everywhere: a firewall rule or Tailscale Shields Up is the error tone (a red dot, a red card, a
+  red "!" on Network) and says "Devices can't connect" in the sidebar, on Home and in the flyout,
+  where Network already said so. With no private network, Home shows only "Not reachable yet" and
+  the checklist step that fixes it: no second sentence, and no firewall card beside it.
+- host-ui (review round 2): paused says it once. Home's "Paused" heading is the one line ("No
+  device can connect and pairing is closed. Listening again in 9:52."); the kill-switch bar no
+  longer repeats "pairing is closed" or promises "paired devices can reconnect" beside it (it says
+  so only when Gander is not paused), and Network calls it "Gander is paused", not "The listener
+  is paused".
+- host-ui (review round 2): "This switch is not saved" is wording of the test double and the
+  demo data only; a real host reads its sign-in task from the Task Scheduler (or the autostart
+  file on Linux), so the switch is on only when the task is registered. The sample now shows the
+  switch on with no caveat, and the Settings test uses a caveat a real host produces.
+- host-ui (review round 2): less jargon and fewer repeated words. Refusals and closings are
+  sentences ("not a paired device", "you closed it"), "on a new network node" is "connected from a
+  different device", "Pairing opened" is "You opened Add a device", the login is not in the "was
+  paired" line, "tailnet" is "private network", UDP is "the direct connection", "list, preview,
+  fetch" is "can browse, preview and download", and Settings' "Listener" is "Connection". The
+  Stream approval toast says "It opens in PowerPoint, signed by Microsoft Corporation" with the
+  program's file name on hover; the pairing toast gives the code it should show and no login; no
+  toast tells the owner which button to press, and both Stream prompts end in Allow / Deny.
+- host-ui (review round 2): smaller things. The live band on every page shows the file and the
+  time, then a divider, then "It can click and type in that window", instead of one run-on line; the manual pairing
+  values are the same size; a Share a folder dialog dims a light page more (`dialog_scrim`); empty
+  states have a semibold title and a 13 px body; the overview tile caption is one line again; the
+  demo devices have their own addresses and "Acme" is capitalised.
 - host-ui (review round 1): a screen has one filled button. On Shares, "Share a folder" steps back
   to a secondary button while there are unsaved changes and Save is the filled one. A revoked
   device is a name and when it was revoked, without a network address.

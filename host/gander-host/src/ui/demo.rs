@@ -202,7 +202,15 @@ fn row(
         )),
         created_at: now - time::Duration::days(12),
         last_seen_at: seen_min.map(|m| now - time::Duration::minutes(m)),
-        last_address: seen_min.map(|_| "100.101.102.104".parse::<IpAddr>().unwrap()),
+        // Every device has its own address on the private network.
+        last_address: seen_min.map(|_| {
+            let host = match id {
+                PIXEL => 104,
+                TABLET => 105,
+                _ => 106,
+            };
+            format!("100.101.102.{host}").parse::<IpAddr>().unwrap()
+        }),
         connected,
         revoked_at: None,
     }
@@ -358,7 +366,7 @@ impl DemoController {
                         .device(&pixel)
                         .detail("action", "list")
                         .detail("share", "Projects")
-                        .detail("path", "/clients/acme"),
+                        .detail("path", "/clients/Acme"),
                 ),
                 ev(
                     60,
@@ -405,13 +413,10 @@ impl DemoController {
                 errors: Vec::new(),
             };
             s.settings.cache_used = Some(412 * 1024 * 1024);
+            // On, with nothing to add: the sample is a host whose sign-in task is registered.
             s.settings.autostart = AutostartView {
                 enabled: true,
-                note: Some(
-                    "Not connected to Windows yet: the installer will register the sign-in task. \
-                     This switch is not saved."
-                        .into(),
-                ),
+                note: None,
             };
         }
         demo
