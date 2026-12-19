@@ -43,6 +43,19 @@
   in ink and Stop as the on-live button instead of a full-orange strip (Home shows the live card
   instead of the band). The kill-switch and paused notice is a warning bar. Content is centred at
   most 960 px wide.
+- host-ui: the tray flyout, the toasts and the viewing pill are redrawn (`ui/overlays.rs`). They are
+  transparent windows with a clear gutter for their shadow, and the application now clears them to
+  nothing instead of eframe's 70 % dark grey, so the corners are really round. The flyout is a
+  320 px card: the Lens, the computer and a gear; where Gander stands; one row per connected device
+  (what it is doing, how it reaches this computer, Stop on the row that streams, on a
+  `live_container` tint); Add a device and Pause; Disconnect everyone in the same place every time
+  (filled while someone is connected, an outline when nobody is); and a footer with Open Gander and
+  Quit. Open Gander now opens Home, not Shares. The flyout fades in over 160 ms while it rises 8
+  points. Toasts are as tall as their text (each is measured, so a long prompt is no longer
+  clipped), slide in from the edge and sit on a raised card. The pill is a round ink capsule in
+  both themes with the breathing orange dot, "Pixel 9 is viewing PowerPoint", the elapsed time
+  and Stop, as wide as its sentence. The screenshots of the three keep their alpha channel
+  (`ui::raster::Backdrop::Transparent`), and the tray flyout has a second one while a device streams.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

@@ -22,8 +22,8 @@ use super::theme::{self, pal, pal_ctx};
 use super::widgets::{self, Bar, Btn, Dot, Kind};
 
 pub use super::overlays::{
-    FLYOUT_WIDTH, FlyoutOut, PILL_SIZE, TOAST_HEIGHT, flyout_height, toast_stack, tray_flyout,
-    viewing_pill,
+    FLYOUT_WIDTH, FlyoutOut, TOAST_WIDTH, flyout_size, pill_size, reveal, toast_stack,
+    toast_stack_size, tray_flyout, viewing_pill,
 };
 
 /// What the kill switch did, for the result band (mockup 48).
