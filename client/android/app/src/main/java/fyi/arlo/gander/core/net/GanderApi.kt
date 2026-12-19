@@ -21,7 +21,9 @@ import fyi.arlo.gander.core.net.protocol.StreamRequest
 import fyi.arlo.gander.core.net.protocol.TokenRotateResponse
 import fyi.arlo.gander.core.net.protocol.ZipPlan
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import okhttp3.Call
@@ -238,9 +240,11 @@ class GanderApi(private val client: OkHttpClient, private val endpoint: HostEndp
     private fun <T> encode(strategy: SerializationStrategy<T>, value: T): String =
         GanderJson.json.encodeToString(strategy, value)
 
-    private suspend fun <T> execute(request: Request, handle: (Response, String) -> T): T {
+    // The body is read after `await()` resumes on the caller's dispatcher, often Main; reading a
+    // body that is not yet buffered there throws NetworkOnMainThreadException, so read it on IO.
+    private suspend fun <T> execute(request: Request, handle: (Response, String) -> T): T = withContext(Dispatchers.IO) {
         try {
-            return client.newCall(request).await().use { response ->
+            client.newCall(request).await().use { response ->
                 if (response.body.contentLength() > MAX_JSON_BYTES) {
                     throw GanderError.MalformedResponse(IOException("response body over $MAX_JSON_BYTES bytes"))
                 }
