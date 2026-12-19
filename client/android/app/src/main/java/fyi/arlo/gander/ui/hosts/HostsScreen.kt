@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +91,6 @@ import fyi.arlo.gander.ui.theme.LensMark
 object HostsTags {
     fun card(hostId: String) = "host-card-$hostId"
     const val ADD = "hosts-add"
-    const val SETTINGS = "hosts-settings"
     const val STORAGE = "hosts-storage"
 
     fun details(hostId: String) = "host-details-$hostId"
@@ -114,7 +115,6 @@ fun HostsScreen(
     onOpenHost: (hostId: String) -> Unit,
     onAddHost: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSettings: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenDetails: (hostId: String) -> Unit = {},
 ) {
@@ -131,7 +131,6 @@ fun HostsScreen(
         onRename = viewModel::rename,
         onForget = viewModel::forget,
         modifier = modifier,
-        onOpenSettings = onOpenSettings,
         onOpenStorage = onOpenStorage,
         onOpenDetails = onOpenDetails,
     )
@@ -148,7 +147,6 @@ fun HostsContent(
     onRename: (hostId: String, name: String) -> Unit,
     onForget: (hostId: String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSettings: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenDetails: (hostId: String) -> Unit = {},
 ) {
@@ -166,19 +164,22 @@ fun HostsContent(
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.hosts_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // Settings is one tap away in the navigation bar, so it is not repeated here; what is
+                // left is the way to the saved files, with its name next to the glyph.
                 actions = {
-                    GanderIconButton(
-                        GanderIcons.Storage,
-                        stringResource(R.string.hosts_storage),
-                        onOpenStorage,
-                        modifier = Modifier.testTag(HostsTags.STORAGE),
-                    )
-                    GanderIconButton(
-                        GanderIcons.Settings,
-                        stringResource(R.string.hosts_settings),
-                        onOpenSettings,
-                        modifier = Modifier.testTag(HostsTags.SETTINGS),
-                    )
+                    val storageName = stringResource(R.string.hosts_storage)
+                    TextButton(
+                        onClick = onOpenStorage,
+                        modifier = Modifier
+                            .testTag(HostsTags.STORAGE)
+                            .semantics { contentDescription = storageName },
+                        colors = ButtonDefaults.textButtonColors(contentColor = c.text2),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Icon(GanderIcons.Storage, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.hosts_storage_label), style = MaterialTheme.typography.labelLarge)
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = c.bg,

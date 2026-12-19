@@ -325,6 +325,12 @@
   computer, then the share and each folder above this one; the folder itself is no longer repeated as
   the last crumb), the bar slides away on scroll up and comes back on the first scroll down, and the
   chips sit tight under the tabs.
+- Review round 1, Computers and wording: the gear on Computers is gone (Settings is one tap away in
+  the navigation bar and rail) and the ambiguous stacked-bars icon became an SD-card glyph with its
+  name next to it, "Storage". The app no longer says "this phone" or "this tablet" (about 40
+  strings, pairing, errors, fetch, settings, stream): it says "this device" or "your device", so a
+  tablet reads right too. The pairing summary keeps its "This phone" / "This tablet" label, which
+  names the device by type on purpose.
 
 ## 0.1.1 - 2026-11-03
 

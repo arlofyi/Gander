@@ -52,12 +52,12 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SignalCellularAlt
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material.icons.outlined.TouchApp
@@ -138,7 +138,7 @@ object GanderIcons {
     val Pointer: ImageVector get() = Icons.Outlined.Mouse
     val Touch: ImageVector get() = Icons.Outlined.TouchApp
     val Settings: ImageVector get() = Icons.Outlined.Settings
-    val Storage: ImageVector get() = Icons.Outlined.Storage
+    val Storage: ImageVector get() = Icons.Outlined.SdStorage
     val Refresh: ImageVector get() = Icons.Outlined.Refresh
     val Share: ImageVector get() = Icons.Outlined.Share
     val Open: ImageVector get() = Icons.AutoMirrored.Outlined.OpenInNew

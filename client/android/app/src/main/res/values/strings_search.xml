@@ -33,7 +33,7 @@
     <string name="type_text">Text</string>
     <string name="type_code">Code</string>
     <string name="type_archive">Archives</string>
-    <string name="search_filtered_on_phone">This computer can\'t filter searches yet, so the phone filtered the results.</string>
+    <string name="search_filtered_on_phone">This computer can\'t filter searches yet, so this device filtered the results.</string>
 
     <!-- Recent searches -->
     <string name="search_recent">Recent searches</string>

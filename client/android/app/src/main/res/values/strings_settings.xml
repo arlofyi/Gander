@@ -5,16 +5,16 @@
     <string name="lock_body">Unlock with your fingerprint, face or screen lock to see your computers.</string>
     <string name="lock_declined">Not unlocked yet. Try again when you are ready.</string>
     <string name="lock_unlock">Unlock</string>
-    <string name="lock_not_set_up">This phone has no screen lock, fingerprint or face set up any more, so Gander cannot check who is opening it. Turn app lock off, or set a screen lock in the phone\'s settings first.</string>
+    <string name="lock_not_set_up">This device has no screen lock, fingerprint or face set up any more, so Gander cannot check who is opening it. Turn app lock off, or set a screen lock in this device\'s settings first.</string>
     <string name="lock_turn_off">Turn off app lock</string>
-    <string name="lock_unavailable">The phone cannot check your fingerprint, face or screen lock right now.</string>
+    <string name="lock_unavailable">This device cannot check your fingerprint, face or screen lock right now.</string>
     <string name="lock_try_again">Try again</string>
     <string name="lock_prompt_title">Unlock Gander</string>
     <string name="lock_prompt_subtitle">Confirm it is you</string>
 
     <!-- Hosts screen entries -->
     <string name="hosts_storage">Storage and offline files</string>
-    <string name="hosts_settings">Settings</string>
+    <string name="hosts_storage_label">Storage</string>
     <string name="host_menu_details">Details</string>
 
     <!-- Settings -->
@@ -29,13 +29,13 @@
     <string name="settings_verify_never">Never</string>
     <string name="settings_verify_large">Files of %1$s or more</string>
     <string name="settings_verify_always">Every file</string>
-    <string name="settings_verify_dialog_body">When a download finishes, the phone can ask the computer for the file\'s checksum and compare it, to catch a damaged copy.</string>
+    <string name="settings_verify_dialog_body">When a download finishes, this device can ask the computer for the file\'s checksum and compare it, to catch a damaged copy.</string>
 
     <string name="settings_section_storage">Storage</string>
     <string name="settings_cache_title">Saved files size limit</string>
     <string name="settings_cache_dialog_body">When fetched files add up to more than this, the ones used least recently are deleted. Files you keep offline are never deleted.</string>
     <string name="settings_storage_open">Storage and offline files</string>
-    <string name="settings_storage_open_summary">See what is saved on this phone, per computer</string>
+    <string name="settings_storage_open_summary">See what is saved on this device, per computer</string>
 
     <string name="settings_section_opening">Opening files</string>
     <string name="settings_remembered_title">Remembered choices</string>
@@ -49,11 +49,11 @@
         <item quantity="other">%d file types</item>
     </plurals>
     <string name="settings_stream_types_dialog_title">File types to open on the computer</string>
-    <string name="settings_stream_types_dialog_body">Files with these extensions list Stream first, because a phone cannot show them well. Separate them with spaces or commas.</string>
+    <string name="settings_stream_types_dialog_body">Files with these extensions list Stream first, because this device cannot show them well. Separate them with spaces or commas.</string>
     <string name="settings_stream_types_label">Extensions</string>
     <string name="settings_stream_types_reset">Reset to the standard list</string>
     <string name="settings_files_app_title">Show computers in the Files app</string>
-    <string name="settings_files_app_summary">Other apps can open files from your computers, read only, through the Files app on this phone. With the app lock on, they ask you to unlock Gander first.</string>
+    <string name="settings_files_app_summary">Other apps can open files from your computers, read only, through the Files app on this device. With the app lock on, they ask you to unlock Gander first.</string>
 
     <!-- The Files-app provider (WP-60): what the Files app shows for Gander. -->
     <string name="files_app_root_summary">Gander</string>
@@ -74,16 +74,16 @@
     <string name="settings_lock_prompt_enable">Turn on app lock</string>
     <string name="settings_lock_prompt_disable">Turn off app lock</string>
     <string name="settings_lock_setup_title">Set up a screen lock first</string>
-    <string name="settings_lock_setup_body">App lock uses your phone\'s fingerprint, face or screen lock. Set one up in the phone\'s settings, then come back here.</string>
+    <string name="settings_lock_setup_body">App lock uses your device\'s fingerprint, face or screen lock. Set one up in this device\'s settings, then come back here.</string>
     <string name="settings_diagnostics_title">Export diagnostics</string>
-    <string name="settings_diagnostics_summary">A text file about this phone\'s state with tokens, addresses, names and paths left out. Look at it, then send it to whoever is helping you.</string>
+    <string name="settings_diagnostics_summary">A text file about this device\'s state with tokens, addresses, names and paths left out. Look at it, then send it to whoever is helping you.</string>
     <string name="settings_diagnostics_working">Preparing the report&#8230;</string>
     <string name="settings_diagnostics_failed">The report could not be created or shared.</string>
     <string name="settings_diagnostics_share_title">Share diagnostics</string>
     <string name="settings_diagnostics_subject">Gander diagnostics</string>
 
     <string name="settings_section_computers">Computers</string>
-    <string name="settings_computers_empty">No computers are paired with this phone.</string>
+    <string name="settings_computers_empty">No computers are paired with this device.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_version">Version %1$s</string>
 
@@ -117,7 +117,7 @@
     <!-- Host details -->
     <string name="host_details_title">Computer details</string>
     <string name="host_details_system">System</string>
-    <string name="host_details_paired_as">This phone is known as</string>
+    <string name="host_details_paired_as">This device is known as</string>
     <string name="host_details_last_seen">Last seen</string>
     <string name="host_details_addresses">Addresses</string>
     <string name="host_details_port">Port %1$d</string>
@@ -125,11 +125,11 @@
     <string name="host_details_fingerprint_hint">This is the identity Gander checks every time it connects. Only the computer that has the matching key can be reached.</string>
     <string name="host_details_access">Access</string>
     <string name="host_details_rotate">Replace access token</string>
-    <string name="host_details_rotate_summary">Gets a new token from the computer. The old one stops working at once. Do this if you think someone saw this phone\'s token.</string>
+    <string name="host_details_rotate_summary">Gets a new token from the computer. The old one stops working at once. Do this if you think someone saw this device\'s token.</string>
     <string name="host_details_forget">Forget this computer</string>
-    <string name="host_details_forget_summary">Removes the computer, its token and everything saved from it (files, thumbnails, previews) from this phone.</string>
+    <string name="host_details_forget_summary">Removes the computer, its token and everything saved from it (files, thumbnails, previews) from this device.</string>
     <string name="host_rotate_confirm_title">Replace the access token?</string>
-    <string name="host_rotate_confirm_body">%1$s will give this phone a new token and stop accepting the old one. Nothing else changes.</string>
+    <string name="host_rotate_confirm_body">%1$s will give this device a new token and stop accepting the old one. Nothing else changes.</string>
     <string name="host_rotate_confirm">Replace</string>
     <string name="host_rotate_done">The token was replaced. The old one no longer works.</string>
     <string name="host_rotate_failed">The token was not replaced. %1$s</string>
