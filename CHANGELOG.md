@@ -27,6 +27,13 @@
   has the 12 px radius, the e3 shadow and the scrim. The whole-drive warning also fires for the
   home folder on Linux and says "home folder" there. New in `ui/widgets.rs`: `danger_link`,
   `grid_row`, `field`, `group_card`, `group_row`, `group_row_with` and `Desc`.
+- host-ui: the Devices page has a card per device with a glyph tile, the name, a status dot with its
+  words (orange only while it streams), the network address in the mono caption beside how it
+  arrives (direct or relayed), and a quiet red Revoke whose confirmation names the device;
+  revoked devices are one muted list. Activity is a timeline: times in tabular figures, a band
+  per day, problems tinted and still marked by icon and words, and an empty result that offers to
+  clear the filter. With no devices the page shows one empty state with the one Add a device
+  action.
 - The licence texts of the bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1) end
   `THIRD-PARTY-NOTICES.txt` (`installer-check` looks for them) and ship in the Linux archive as
   `Inter-LICENSE.txt` and `JetBrainsMono-OFL.txt`, plain files beside the binaries because the

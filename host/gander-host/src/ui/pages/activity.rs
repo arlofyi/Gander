@@ -3,6 +3,7 @@
 //! 8: "Viewable in the tray UI"). The audit log never holds tokens or file contents, so everything
 //! in it can be shown.
 
+use egui::{Align, FontId, Layout, Sense, Vec2};
 use gander_core::protocol::DeviceId;
 
 use super::Cx;
@@ -10,7 +11,7 @@ use crate::audit::{AuditEvent, Outcome};
 use crate::ui::format;
 use crate::ui::glyphs::{self, Icon};
 use crate::ui::theme::{self, Palette, pal};
-use crate::ui::widgets::{self, Col};
+use crate::ui::widgets::{self, Btn, Col};
 
 /// What the window remembers.
 #[derive(Debug, Default)]
@@ -98,7 +99,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             st.only_problems = sel == 1;
         }
         ui.add(
-            widgets::text_field(&mut st.filter)
+            widgets::field(&mut st.filter)
                 .hint_text("Filter by device, file or event")
                 .desired_width(f32::INFINITY),
         );
@@ -127,32 +128,39 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
     );
 
     if rows.is_empty() {
+        let nothing_yet = cx.data.activity.is_empty();
         widgets::card(ui, |ui| {
-            ui.label(theme::text(
-                if cx.data.activity.is_empty() {
+            widgets::empty_state(
+                ui,
+                if nothing_yet {
                     "Nothing has happened yet."
                 } else {
                     "No events match."
                 },
-                theme::BODY,
-                p.text_2,
-            ));
+                |ui| {
+                    if !nothing_yet && ui.add(Btn::new("Clear the filter")).clicked() {
+                        st.filter.clear();
+                        st.only_problems = false;
+                    }
+                },
+            );
         });
+        ui.add_space(8.0);
         widgets::caption(ui, &footer);
         return;
     }
 
     let cols = [
         Col {
-            width: 70.0,
+            width: 72.0,
             centred: false,
         },
         Col {
-            width: 250.0,
+            width: 240.0,
             centred: false,
         },
         Col {
-            width: 140.0,
+            width: 128.0,
             centred: false,
         },
         Col {
@@ -160,19 +168,36 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
             centred: false,
         },
     ];
-    let footer_h = 28.0;
-    widgets::card_with(ui, egui::Margin::symmetric(10, 2), |ui| {
+    let footer_h = 32.0;
+    let offset = cx.data.offset;
+    let today = cx.data.now.to_offset(offset).date();
+    widgets::card_with(ui, egui::Margin::symmetric(8, 4), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
         widgets::table_header(ui, &cols, &["Time", "Event", "Device", "Detail"]);
         egui::ScrollArea::vertical()
             .max_height((ui.available_height() - footer_h).max(120.0))
             .auto_shrink([false, true])
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let mut day = None;
                 for (n, e) in rows.iter().enumerate() {
+                    let this_day = e.ts.to_offset(offset).date();
+                    if day != Some(this_day) {
+                        day_row(ui, &day_name(this_day, today));
+                        day = Some(this_day);
+                    }
+                    let fill = match e.outcome {
+                        Outcome::Error | Outcome::Refused => Some(p.danger_c.gamma_multiply(0.55)),
+                        Outcome::Warning => Some(p.warning_c.gamma_multiply(0.55)),
+                        Outcome::Ok => None,
+                    };
                     ui.push_id(n, |ui| {
-                        widgets::table_row(
+                        widgets::grid_row(
                             ui,
                             &cols,
-                            30.0,
+                            32.0,
+                            fill,
+                            n + 1 != rows.len(),
                             |_| None,
                             |c, ui| {
                                 event_cell(ui, p, cx, e, c, &name_of);
@@ -182,8 +207,37 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
                 }
             });
     });
-    ui.add_space(4.0);
+    ui.add_space(8.0);
     widgets::caption(ui, &footer);
+}
+
+/// "Today", "Yesterday" or the date.
+fn day_name(day: time::Date, today: time::Date) -> String {
+    if day == today {
+        "Today".to_owned()
+    } else if today.previous_day() == Some(day) {
+        "Yesterday".to_owned()
+    } else {
+        format!(
+            "{:04}-{:02}-{:02}",
+            day.year(),
+            u8::from(day.month()),
+            day.day()
+        )
+    }
+}
+
+/// A day's heading inside the list: a quiet band across the table.
+fn day_row(ui: &mut egui::Ui, text: &str) {
+    let p = pal(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0, p.surface_2);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(Vec2::new(8.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.label(theme::label(&child, text).color(p.text_2));
 }
 
 fn event_cell(
@@ -196,18 +250,15 @@ fn event_cell(
 ) {
     match column {
         0 => {
-            ui.label(theme::text(
-                format::clock(e.ts, cx.data.offset),
-                12.5,
-                p.text_2,
-            ));
+            let font = FontId::new(theme::LABEL, egui::FontFamily::Proportional);
+            widgets::tabular(ui, &format::clock(e.ts, cx.data.offset), font, p.text_2);
         }
         1 => {
             let (icon, color) = event_icon(p, e);
-            ui.spacing_mut().item_spacing.x = 6.0;
-            glyphs::icon(ui, icon, 14.0, color);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            glyphs::icon(ui, icon, 16.0, color);
             ui.add(
-                egui::Label::new(theme::text(format::event_label(&e.event), 12.5, p.text_1))
+                egui::Label::new(theme::body(ui, format::event_label(&e.event)).color(p.text_1))
                     .truncate(),
             );
         }
@@ -218,10 +269,10 @@ fn event_cell(
                 .map(|id| name_of(id).unwrap_or_else(|| id.to_string()));
             match who {
                 Some(w) => {
-                    ui.add(egui::Label::new(theme::text(w, 12.5, p.text_1)).truncate());
+                    ui.add(egui::Label::new(theme::body(ui, w).color(p.text_1)).truncate());
                 }
                 None => {
-                    ui.label(theme::text("unknown", 12.5, p.text_3));
+                    ui.label(theme::body(ui, "unknown").color(p.text_3));
                 }
             }
         }
@@ -233,7 +284,7 @@ fn event_cell(
                 }
                 detail.push_str(&format!("from {a}"));
             }
-            ui.add(egui::Label::new(theme::text(detail, 12.5, p.text_2)).truncate());
+            ui.add(egui::Label::new(theme::label(ui, detail).color(p.text_2)).truncate());
         }
     }
 }
@@ -328,6 +379,48 @@ mod tests {
             h.query_by_label_contains("Showing 2 of the last 6 events.")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn days_are_named_for_the_list() {
+        use time::{Date, Month};
+        let day = |m, d| Date::from_calendar_date(2026, m, d).unwrap();
+        let today = day(Month::November, 2);
+        assert_eq!(day_name(today, today), "Today");
+        assert_eq!(day_name(day(Month::November, 1), today), "Yesterday");
+        assert_eq!(day_name(day(Month::October, 31), today), "2026-10-31");
+        // Across a month boundary.
+        assert_eq!(
+            day_name(day(Month::October, 31), day(Month::November, 1)),
+            "Yesterday"
+        );
+    }
+
+    #[test]
+    fn a_filter_with_no_matches_offers_to_clear_itself() {
+        let ctrl = Arc::new(DemoController::sample());
+        let picker: Arc<dyn FolderPicker> = Arc::new(ScriptedPicker::new(Vec::new()));
+        let mut h = Harness::new_ui_state(
+            |ui, (ctrl, st, out): &mut (Arc<DemoController>, State, Outbox)| {
+                let data = UiData::fetch(&**ctrl);
+                let mut cx = Cx {
+                    data: &data,
+                    ctrl: &**ctrl,
+                    picker: &picker,
+                    out,
+                };
+                show(ui, st, &mut cx);
+            },
+            (ctrl, State::default(), Outbox::default()),
+        );
+        h.set_size(egui::vec2(1000.0, 700.0));
+        h.state_mut().1.filter = "zzzz".into();
+        h.run();
+        assert!(h.query_by_label("No events match.").is_some());
+        h.get_by_label("Clear the filter").click();
+        h.run();
+        assert!(h.state().1.filter.is_empty());
+        assert!(h.query_by_label("Device approved").is_some());
     }
 
     #[test]
