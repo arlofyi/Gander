@@ -1041,6 +1041,106 @@ fn dropdown_row(ui: &mut Ui, text: &str, chosen: bool) -> Response {
     resp
 }
 
+/// One entry of a [`more_menu`].
+#[derive(Debug, Clone, Copy)]
+pub struct MenuItem<'a> {
+    /// What the row says ("Revoke...").
+    pub text: &'a str,
+    /// Its accessible name, when it should say more than the text ("Revoke Pixel 9").
+    pub name: &'a str,
+    /// A destructive entry: its text is `danger`.
+    pub danger: bool,
+}
+
+/// A "More" button, a 28 px ghost square with the three-dot glyph, that opens a menu (an e2
+/// surface like the dropdown's) of rarely used or destructive commands, so a card does not carry a
+/// red button on every row. `name` is the button's accessible name ("More actions for Pixel 9").
+/// Returns the index of the entry that was clicked this frame.
+pub fn more_menu(ui: &mut Ui, name: &str, items: &[MenuItem<'_>]) -> Option<usize> {
+    let p = pal(ui);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(BTN_HEIGHT_COMPACT), Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
+    let response = if enabled {
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    if ui.is_rect_visible(rect) {
+        let hover = motion::flag(
+            ui.ctx(),
+            response.id.with("hover"),
+            enabled && (response.hovered() || open),
+            MICRO,
+        );
+        let radius = CornerRadius::same(CONTROL_RADIUS);
+        let painter = ui.painter();
+        painter.rect_filled(rect, radius, p.surface_3.gamma_multiply(0.6 * hover));
+        glyphs::paint(
+            painter,
+            egui::Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+            Icon::More,
+            theme::mix(p.text_2, p.text_1, hover),
+        );
+        focus_ring(ui, &response, rect, radius);
+    }
+    let menu_frame = egui::Frame::new()
+        .fill(if p.dark { p.surface_2 } else { p.surface_1 })
+        .stroke(Stroke::new(1.0_f32, p.line))
+        .corner_radius(CornerRadius::same(10))
+        .shadow(theme::shadow_e2(p))
+        .inner_margin(Margin::same(4));
+    let mut chosen = None;
+    egui::Popup::menu(&response)
+        .gap(4.0)
+        .align(egui::RectAlign::BOTTOM_END)
+        .width(176.0)
+        .frame(menu_frame)
+        .show(|ui| {
+            ui.set_min_width(168.0);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (i, item) in items.iter().enumerate() {
+                if menu_row(ui, item).clicked() {
+                    chosen = Some(i);
+                }
+            }
+        });
+    chosen
+}
+
+/// One row of a [`more_menu`]: 32 px, the text, `danger` for a destructive one.
+fn menu_row(ui: &mut Ui, item: &MenuItem<'_>) -> Response {
+    let p = pal(ui);
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, item.name));
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let radius = CornerRadius::same(6);
+    if resp.hovered() || resp.has_focus() {
+        let wash = if item.danger {
+            p.danger_c
+        } else {
+            p.surface_3.gamma_multiply(0.6)
+        };
+        ui.painter().rect_filled(rect, radius, wash);
+    }
+    let color = if item.danger { p.danger } else { p.text_1 };
+    let galley = WidgetText::from(theme::body(ui, item.text).color(color)).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        rect.width() - 16.0,
+        egui::TextStyle::Button,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        color,
+    );
+    focus_ring(ui, &resp, rect, radius);
+    resp
+}
+
 /// A small muted caption.
 pub fn caption(ui: &mut Ui, text: &str) {
     let p = pal(ui);

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Devices page (mockup 40, `hDevices`): one card per paired device with its identity,
-//! address and path, the shares it can use and what it is doing now, with Stop stream and Revoke;
-//! then the revoked devices, kept 30 days for the activity log (pairing spec, "Host-side
-//! visibility and audit").
+//! The Devices page (mockup 40, `hDevices`): one card per paired device, live ones first, with
+//! what it is doing now, the folders it can use and, in a quieter row, the technical facts
+//! (network login, address, model, app version), and Stop stream when it streams. Revoke is not on
+//! the card: it is in the device's More menu, and its confirmation names the device. Then the
+//! revoked devices, kept 30 days for the activity log (pairing spec, "Host-side visibility and
+//! audit").
 
 use egui::{Margin, Stroke};
 use gander_core::protocol::DeviceId;
@@ -33,7 +35,24 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>) {
         .iter()
         .filter(|d| d.revoked_at.is_none())
         .collect();
-    active.sort_by_key(|d| d.name.to_lowercase());
+    // Who is here now comes first: a device that streams, then the connected ones, then the rest
+    // by name.
+    let streaming_name = cx
+        .data
+        .status
+        .stream
+        .as_ref()
+        .map(|s| s.device_name.as_str());
+    active.sort_by_key(|d| {
+        let rank = if streaming_name == Some(d.name.as_str()) {
+            0
+        } else if d.connected {
+            1
+        } else {
+            2
+        };
+        (rank, d.name.to_lowercase())
+    });
     let revoked: Vec<&DeviceRow> = cx
         .data
         .devices
@@ -182,31 +201,34 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
                             theme::LABEL,
                         );
                     }
+                    // Plain facts here; the model code, the app version and the network login
+                    // are in the details row under the card's rule.
                     let platform = match d.platform.as_str() {
                         "android" => "Android".to_owned(),
                         other => other.to_owned(),
                     };
-                    let mut meta = platform;
-                    if !d.model.is_empty() && d.model != d.name {
-                        meta.push_str(&format!(" \u{b7} {}", d.model));
-                    }
-                    if !d.app_version.is_empty() {
-                        meta.push_str(&format!(" \u{b7} Gander {}", d.app_version));
-                    }
-                    meta.push_str(&format!(
-                        " \u{b7} paired {}",
-                        format::date_time(d.created_at, cx.data.offset)
-                            .chars()
-                            .take(10)
-                            .collect::<String>()
-                    ));
-                    ui.label(theme::label(ui, meta).color(p.text_2));
+                    ui.label(
+                        theme::label(
+                            ui,
+                            format!(
+                                "{platform} \u{b7} paired {}",
+                                format::date(d.created_at, cx.data.offset)
+                            ),
+                        )
+                        .color(p.text_2),
+                    );
                 },
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    // Right to left: Revoke ends the row, Stop stream sits before it.
-                    let name = format!("Revoke {}", d.name);
-                    if widgets::danger_link(ui, "Revoke", &name).clicked() {
+                    // Right to left: More ends the row, Stop stream sits before it.
+                    let more = [widgets::MenuItem {
+                        text: "Revoke\u{2026}",
+                        name: &format!("Revoke {}", d.name),
+                        danger: true,
+                    }];
+                    if widgets::more_menu(ui, &format!("More actions for {}", d.name), &more)
+                        == Some(0)
+                    {
                         st.confirm_revoke = Some(d.id.clone());
                     }
                     if streaming.is_some()
@@ -224,7 +246,8 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
             );
         });
 
-        // Who it is, how it reaches this computer, what it may use.
+        // What it may use and how it reaches this computer, in words; then, quieter, the facts a
+        // person debugging would want.
         ui.add_space(4.0);
         let y = ui.cursor().top();
         let r = ui.max_rect();
@@ -233,27 +256,6 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(24.0, 8.0);
-            let identity = d
-                .identity
-                .as_ref()
-                .map(|(login, node)| (login.as_str(), node.as_str()));
-            fact(ui, Icon::Shield, &format::identity_line(identity), p.text_2);
-            if let Some(addr) = d.last_address {
-                let (path, color) = match peer.and_then(|pp| pp.path) {
-                    Some(RelayState::Direct) => ("direct", p.text_2),
-                    Some(RelayState::Derp) => ("relayed (DERP)", p.warning),
-                    Some(_) => ("relayed", p.warning),
-                    None => ("", p.text_2),
-                };
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    glyphs::icon(ui, Icon::Net, 14.0, p.text_2);
-                    ui.label(theme::mono(ui, addr.to_string()).color(p.text_2));
-                    if !path.is_empty() {
-                        ui.label(theme::label(ui, path).color(color));
-                    }
-                });
-            }
             let shares: Vec<&str> = cx
                 .data
                 .shares
@@ -267,7 +269,16 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
                 shares.join(", ")
             };
             fact(ui, Icon::Folder, &shares, p.text_2);
+            let route = peer.and_then(|pp| pp.path).map(|r| match r {
+                RelayState::Direct => ("direct", p.text_2),
+                RelayState::PeerRelay | RelayState::Derp => ("relayed", p.warning),
+            });
+            if let Some((text, color)) = route {
+                fact(ui, Icon::Net, text, color)
+                    .on_hover_text(format::relay_text(peer.and_then(|pp| pp.path)));
+            }
         });
+        details_line(ui, p, d);
 
         if st.confirm_revoke.as_ref() == Some(&d.id) {
             ui.add_space(4.0);
@@ -296,12 +307,53 @@ fn device_card(ui: &mut egui::Ui, st: &mut State, cx: &mut Cx<'_>, d: &DeviceRow
 }
 
 /// An icon and a line of text, side by side.
-fn fact(ui: &mut egui::Ui, icon: Icon, text: &str, color: egui::Color32) {
+fn fact(ui: &mut egui::Ui, icon: Icon, text: &str, color: egui::Color32) -> egui::Response {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         glyphs::icon(ui, icon, 14.0, color);
         ui.label(theme::label(ui, text).color(color));
-    });
+    })
+    .response
+}
+
+/// The technical facts of a device, in one quiet wrapped line: who it is on the private network,
+/// the address it last came from (mono), its model and the app version. Everything a person needs
+/// to tell two devices apart or to debug one, and nothing the card's headline repeats.
+fn details_line(ui: &mut egui::Ui, p: &theme::Palette, d: &DeviceRow) {
+    let ctx = ui.ctx().clone();
+    let plain = egui::TextFormat {
+        font_id: egui::FontId::new(theme::CAPTION, theme::medium(&ctx)),
+        color: p.text_3,
+        ..Default::default()
+    };
+    let mono = egui::TextFormat {
+        font_id: egui::FontId::new(theme::CAPTION, egui::FontFamily::Monospace),
+        color: p.text_3,
+        ..Default::default()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    let part = |job: &mut egui::text::LayoutJob, text: &str, format: &egui::TextFormat| {
+        if !job.is_empty() {
+            job.append("  \u{b7}  ", 0.0, plain.clone());
+        }
+        job.append(text, 0.0, format.clone());
+    };
+    let identity = d
+        .identity
+        .as_ref()
+        .map(|(login, node)| (login.as_str(), node.as_str()));
+    part(&mut job, &format::identity_line(identity), &plain);
+    if let Some(addr) = d.last_address {
+        part(&mut job, &addr.to_string(), &mono);
+    }
+    if !d.model.is_empty() && d.model != d.name {
+        part(&mut job, &d.model, &plain);
+    }
+    if !d.app_version.is_empty() {
+        part(&mut job, &format!("Gander {}", d.app_version), &plain);
+    }
+    ui.add_space(2.0);
+    ui.add(egui::Label::new(job).wrap());
 }
 
 /// A revoked device: muted icon, name and when it was revoked, 48 high.
@@ -388,6 +440,13 @@ mod tests {
         h
     }
 
+    /// Opens the More menu of `device` (Revoke is in it, not on the card).
+    fn open_more(h: &mut Harness<'_, Fixture>, device: &str) {
+        h.get_by_label(&format!("More actions for {device}"))
+            .click();
+        h.run();
+    }
+
     #[test]
     fn lists_active_and_revoked_devices_without_a_revoke_button_on_revoked_ones() {
         let ctrl = Arc::new(DemoController::sample());
@@ -401,9 +460,53 @@ mod tests {
             h.query_by_label_contains("alice@example.com's pixel-9")
                 .is_some()
         );
+        // Revoke is not on the cards: each live device has a More menu, and it holds Revoke.
+        assert!(h.query_by_label("Revoke Pixel 9").is_none());
+        assert!(h.query_by_label("More actions for Pixel 9").is_some());
+        assert!(h.query_by_label("More actions for Galaxy Tab S9").is_some());
+        assert!(h.query_by_label("More actions for Old Galaxy").is_none());
+        open_more(&mut h, "Pixel 9");
         assert!(h.query_by_label("Revoke Pixel 9").is_some());
-        assert!(h.query_by_label("Revoke Galaxy Tab S9").is_some());
         assert!(h.query_by_label("Revoke Old Galaxy").is_none());
+        assert!(
+            h.query_by_label("Revoke Galaxy Tab S9").is_none(),
+            "one menu at a time"
+        );
+    }
+
+    #[test]
+    fn a_connected_device_is_listed_before_an_offline_one() {
+        let ctrl = Arc::new(DemoController::sample());
+        let mut h = harness(ctrl);
+        h.run();
+        // Alphabetically the tablet is first; it is offline, so the connected phone leads.
+        let top = |label: &str| h.get_by_label(label).rect().top();
+        assert!(top("Pixel 9") < top("Galaxy Tab S9"));
+    }
+
+    #[test]
+    fn the_technical_facts_are_one_quiet_line_and_not_the_headline() {
+        let ctrl = Arc::new(DemoController::sample());
+        let mut h = harness(ctrl);
+        h.run();
+        // The headline facts are the platform and the paired date, with the month spelled out.
+        assert_eq!(
+            h.query_all_by_label_contains("Android \u{b7} paired ")
+                .count(),
+            2
+        );
+        assert!(
+            h.query_by_label_contains("Android \u{b7} SM-X710")
+                .is_none()
+        );
+        assert!(h.query_by_label_contains("DERP").is_none());
+        assert!(
+            h.query_by_label_contains("2026-1").is_none(),
+            "no ISO dates"
+        );
+        // The model code and the app version are in the details line.
+        assert!(h.query_by_label_contains("SM-X710").is_some());
+        assert!(h.query_all_by_label_contains("Gander 0.1.0").count() >= 1);
     }
 
     #[test]
@@ -426,6 +529,7 @@ mod tests {
         let ctrl = Arc::new(DemoController::sample());
         let mut h = harness(Arc::clone(&ctrl));
         h.run();
+        open_more(&mut h, "Galaxy Tab S9");
         h.get_by_label("Revoke Galaxy Tab S9").click();
         h.run();
         assert!(ctrl.calls().is_empty(), "one click only asks");
@@ -435,6 +539,7 @@ mod tests {
         h.step();
         assert!(ctrl.calls().is_empty());
 
+        open_more(&mut h, "Galaxy Tab S9");
         h.get_by_label("Revoke Galaxy Tab S9").click();
         h.run();
         h.get_by_label("Yes, revoke").click();
@@ -455,6 +560,7 @@ mod tests {
         let mut h = harness(ctrl);
         h.run();
         assert!(h.query_by_label("Revoked devices").is_some());
+        open_more(&mut h, "Pixel 9");
         h.get_by_label("Revoke Pixel 9").click();
         h.run();
         assert!(h.query_by_label("Revoke Pixel 9?").is_some());

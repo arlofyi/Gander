@@ -110,6 +110,13 @@
   `docs/release/releasing.md`.
 ### Fixed
 
+- host-ui (review round 1): Devices lists the devices that are here now first (a device that
+  streams, then the connected ones, then the rest by name) and no longer puts a red Revoke on every
+  card. Each card has a More menu (`more_menu` in `ui/widgets.rs`) with Revoke, and the named
+  confirmation ("Revoke Pixel 9?", Cancel, Yes, revoke) is unchanged. The headline is the status
+  and "Android, paired 21 Oct 2026"; the folders and how the device reaches this computer ("direct",
+  "relayed") are one plain row, and the technical facts (network login, address, model code, app
+  version) are a quiet line under it.
 - host-ui (review round 1): Network puts the problem first. "Needs attention" is the top of the page
   and holds every failed check and a relayed device, each with what to do; "See details" on Home
   lands on it. What works follows (the sockets, how devices are identified, who is connected, the
