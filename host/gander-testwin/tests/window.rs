@@ -415,8 +415,11 @@ fn window_pipe_and_pixels_end_to_end() {
             1,
             "exactly one ACE expected: {sddl}"
         );
+        // SDDL writes the built-in Administrator (RID 500, the CI runner's account) as `LA`.
+        let alias = sid.ends_with("-500").then_some("LA");
         assert!(
-            sddl.contains(&format!(";;;{sid})")),
+            sddl.contains(&format!(";;;{sid})"))
+                || alias.is_some_and(|a| sddl.contains(&format!(";;;{a})"))),
             "ACE must be for {sid}: {sddl}"
         );
     }

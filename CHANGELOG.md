@@ -14,6 +14,20 @@
   resumed there; when the body was not yet buffered, Android threw `NetworkOnMainThreadException`,
   which the client mapped to a connectivity error. API calls, previews and thumbnails now read
   their bodies on `Dispatchers.IO`.
+- host-windows: `gander-stream`'s `build.rs` exports the GPU-selection symbols from every test
+  and example, but the Linux-only `linux_gst` test and `portal_probe` example linked nothing from
+  the crate on Windows, so `link.exe` failed (LNK2001 `NvOptimusEnablement`). Both now keep the
+  symbols linked there; the `linux_gst` suite moved to `tests/linux_gst/suite.rs`.
+- host-linux: `real_monitor_reports_this_computer` skips on a machine with no desktop session
+  (the CI runner has neither GNOME ScreenSaver nor a logind session) instead of panicking.
+- Tests that had never run in CI (an earlier failure stopped `cargo test`): the index test marks
+  `.hidden` with the hidden attribute on Windows (Windows hides by attribute, not by a leading
+  dot); the worker's wall-clock test raises the memory cap so the 1 GB picture cannot hit it
+  first; host-linux installs `gstreamer1.0-libav` so video posters can decode H.264.
+- The test window's pipe-DACL check accepts SDDL's `LA` alias: the Windows runner runs as the
+  built-in Administrator (RID 500), which SDDL does not write as a full SID.
+- client-android and docs run on every pull request (no path filter), so they can be required
+  checks on `main`.
 
 ### Docs
 

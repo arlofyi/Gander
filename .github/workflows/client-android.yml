@@ -16,13 +16,9 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/client-android.yml"
+  # Every pull request runs it: it is a required check on main, and a check skipped by a path
+  # filter would never report, leaving the pull request waiting.
   pull_request:
-    paths:
-      - "client/android/**"
-      - "xtask/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/client-android.yml"
   workflow_dispatch:
 
 permissions:
